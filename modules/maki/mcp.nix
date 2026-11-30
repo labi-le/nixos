@@ -6,6 +6,13 @@
 
 let
   toml = pkgs.formats.toml { };
+  telegramPort = 8932;
+  telegramSecret = config.age.secrets.telegram-mcp or null;
+  telegramUrl =
+    if telegramSecret != null then
+      "http://127.0.0.1:${toString telegramPort}/mcp"
+    else
+      "http://${config.network.serverAddress}:${toString telegramPort}/mcp";
 
   chromaScript = ''
     import functools
@@ -47,7 +54,7 @@ let
       url = "https://mcp.context7.com/mcp";
     };
     telegram = {
-      url = "http://127.0.0.1:8932/mcp";
+      url = telegramUrl;
     };
   };
 in
