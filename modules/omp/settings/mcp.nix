@@ -46,6 +46,8 @@ let
     export MCP_HOST=0.0.0.0
     export MCP_PORT=${toString telegramPort}
     export MCP_ALLOWED_HOSTS="127.0.0.1:${toString telegramPort},localhost:${toString telegramPort},${config.network.serverAddress}:${toString telegramPort}"
+    export TELEGRAM_ALLOWED_ROOTS="$HOME/nix,/tmp"
+    export TELEGRAM_SERVER_ROOTS_ONLY=1
     exec ${pkgs.uv}/bin/uvx --from \
       'git+https://github.com/labi-le/telegram-mcp.git@f086f7a8276fa4dcf368fa7eea7d918e5cd5ed72' \
       telegram-mcp
