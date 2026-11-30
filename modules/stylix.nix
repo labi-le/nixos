@@ -8,6 +8,7 @@
 
   stylix = {
     enable = true;
+    enableReleaseChecks = false;
     image = ../assets/wallpaper.jpg;
     base16Scheme = "${pkgs.base16-schemes}/share/themes/dracula.yaml";
     polarity = "dark";
