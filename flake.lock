@@ -698,11 +698,11 @@
         "treefmt-nix": "treefmt-nix"
       },
       "locked": {
-        "lastModified": 1795940014,
-        "narHash": "sha256-4b3ruDKTtkiwe87hAB37LqNFZ7850sPsMruqT4h7pFo=",
+        "lastModified": 1796023183,
+        "narHash": "sha256-ztHGYLB6srW8YYeEIFwNIkO5GxJb9gZnSoTh1c2t6d4=",
         "owner": "numtide",
         "repo": "llm-agents.nix",
-        "rev": "258e063b4dc28f433c3e3a3ec490905a466513ae",
+        "rev": "e9bd83900ed60d13f70c85a69de5d7e39d2fe2bd",
         "type": "github"
       },
       "original": {
@@ -1029,11 +1029,11 @@
     },
     "nixpkgs_8": {
       "locked": {
-        "lastModified": 1795866654,
-        "narHash": "sha256-GQaco7rqSvNRvle/ovUilH8+DOKHQCsgecY0SHQp0Ww=",
+        "lastModified": 1795959198,
+        "narHash": "sha256-HunDlGCH5bjca3BHwRWYAEysLtHazGhqteeKXWH04Pk=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "89db5ee865dba0736efc680a51a726e7fb4152d7",
+        "rev": "d9479961b0aad699cf4ab2f6b5b4d8751dabeaea",
         "type": "github"
       },
       "original": {
@@ -1150,11 +1150,11 @@
         "rust-overlay": "rust-overlay"
       },
       "locked": {
-        "lastModified": 1795981589,
-        "narHash": "sha256-J20eUxtLvvg24w1qhqDK9W0bEpwhPhdGSY8LbPMUSWc=",
+        "lastModified": 1796066764,
+        "narHash": "sha256-nJRjQNlnQdSZ13v2NEtHwYsfw5rkuollPBBM6OmXOV0=",
         "owner": "can1357",
         "repo": "oh-my-pi",
-        "rev": "e84d6ccc6e8558a6b9fba175a4fbf87d36d10760",
+        "rev": "e69e49b8ef78e8f1d00256c78196fdff76c123b1",
         "type": "github"
       },
       "original": {
