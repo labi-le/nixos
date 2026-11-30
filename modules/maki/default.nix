@@ -29,6 +29,7 @@ in
     "L+ ${configDir}/lua/plusvibe.lua - - - - ${./lua/plusvibe.lua}"
     "L+ ${configDir}/lua/closerouter.lua - - - - ${./lua/closerouter.lua}"
     "L+ ${configDir}/lua/llm_labile.lua - - - - ${./lua/llm_labile.lua}"
+    "L+ ${configDir}/lua/inkling.lua - - - - ${./lua/inkling.lua}"
     "L+ ${configDir}/lua/secret.lua - - - - ${./lua/secret.lua}"
     "L+ ${configDir}/lua/commit_gate.lua - - - - ${./lua/commit_gate.lua}"
     "L+ ${configDir}/lua/comment_gate.lua - - - - ${./lua/comment_gate.lua}"

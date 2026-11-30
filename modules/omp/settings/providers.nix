@@ -72,6 +72,21 @@ let
             type = "litellm";
           };
         };
+      }
+      // {
+        inkling = {
+          baseUrl = "http://127.0.0.1:8195/v1";
+          api = "openai-completions";
+          auth = "none";
+          discovery = {
+            type = "openai-models-list";
+          };
+          modelOverrides = {
+            inkling2-mini-ie = {
+              input = [ "text" "image" ];
+            };
+          };
+        };
       };
     }
   );
