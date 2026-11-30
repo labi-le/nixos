@@ -84,6 +84,7 @@ let
           modelOverrides = {
             inkling2-mini-ie = {
               input = [ "text" "image" ];
+              imageInputDecoder = "stb";
             };
           };
         };
