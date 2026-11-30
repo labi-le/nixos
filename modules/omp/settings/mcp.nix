@@ -96,7 +96,7 @@ let
       description = "OMP Telegram MCP server";
       wantedBy = [ "default.target" ];
       after = [ "network-online.target" ];
-      path = [ pkgs.git ];
+      path = [ pkgs.git pkgs.openssh ];
       unitConfig.StartLimitIntervalSec = 0;
       serviceConfig = {
         ExecStart = "${telegramCommand}";
