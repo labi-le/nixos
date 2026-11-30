@@ -15,7 +15,7 @@ maki.setup({
     thinking_lines = -1,
   },
   agent = {
-    compaction_buffer = "40%",
+    compaction_buffer = "30%",
   },
   provider = {
     low_speed_timeout_secs = 90,
