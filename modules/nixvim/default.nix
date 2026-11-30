@@ -7,6 +7,7 @@
   ];
   programs.nixvim = {
     enable = true;
+    version.enableNixpkgsReleaseCheck = false;
     nixpkgs.useGlobalPackages = true;
     colorschemes.catppuccin.enable = true;
     clipboard = {
