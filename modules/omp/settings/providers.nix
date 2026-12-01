@@ -75,7 +75,8 @@ let
       }
       // {
         inkling = {
-          baseUrl = "http://127.0.0.1:8195/v1";
+          # baseUrl = "http://192.168.1.3:8195/v1";
+          baseUrl = "http://pc:8195/v1";
           api = "openai-completions";
           auth = "none";
           discovery = {
@@ -83,7 +84,10 @@ let
           };
           modelOverrides = {
             inkling2-mini-ie = {
-              input = [ "text" "image" ];
+              input = [
+                "text"
+                "image"
+              ];
               imageInputDecoder = "stb";
             };
           };
