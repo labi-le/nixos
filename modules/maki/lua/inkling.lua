@@ -4,9 +4,6 @@ maki.provider.register({
   codec = "openai",
   family = "generic",
   base_url = "http://127.0.0.1:8195/v1",
-  auth = function()
-    return { headers = {} }
-  end,
   default_model = "inkling2-mini-ie",
   models = {
     {
