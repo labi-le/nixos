@@ -189,10 +189,45 @@ evict_remote() {
   ssh -o BatchMode=yes "$remote_host" bash -c "$(printf '%q' "$script")"
 }
 
+file_hash() {
+  if [ -f "$1" ]; then
+    sha256sum "$1" 2>/dev/null | cut -d' ' -f1
+  else
+    echo absent
+  fi
+}
+
+remote_file_hash() {
+  local path
+  path=$(printf '%q' "$1")
+  ssh -o BatchMode=yes "$remote_host" \
+    "if [ -f $path ]; then sha256sum $path; else echo absent; fi" 2>/dev/null |
+    cut -d' ' -f1
+}
+
+sync_back_lock() {
+  local local_lock=$1 remote_lock=$2 before=$3 remote now tmp
+  remote=$(remote_file_hash "$remote_lock")
+  [ -n "$remote" ] || return 0
+  [ "$remote" = "$before" ] && return 0
+  now=$(file_hash "$local_lock")
+  if [ "$now" != "$before" ]; then
+    echo "cargo-slot: local Cargo.lock changed during the run; skipping sync-back" >&2
+    return 0
+  fi
+  tmp="$local_lock.cargo-slot.$$"
+  if ssh -o BatchMode=yes "$remote_host" cat "$(printf '%q' "$remote_lock")" >"$tmp" 2>/dev/null && [ -s "$tmp" ]; then
+    mv -f "$tmp" "$local_lock"
+    echo "cargo-slot: synced Cargo.lock from $remote_host" >&2
+  else
+    rm -f "$tmp"
+  fi
+}
+
 run_remote() {
   local slot=$1
   shift
-  local target_dir root quoted envs remote_cmd unit scope rc name
+  local target_dir root quoted envs remote_cmd unit scope rc name mirror lock_before
   root=$(project_root)
   [ -n "$root" ] || root=$PWD
   if [ -n "${CARGO_TARGET_DIR+x}" ]; then
@@ -218,8 +253,11 @@ run_remote() {
   quoted=$(printf '%q ' "$@")
   remote_cmd="env ${envs[*]} CARGO_TARGET_DIR=$(printf '%q' "$target_dir") bash -c $(printf '%q' "$quoted")"
   remote_root=$root
+  mirror=0
+  lock_before=$(file_hash "$root/Cargo.lock")
   if ! ssh -o BatchMode=yes "$remote_host" test -d "$(printf '%q' "$root")" 2>/dev/null; then
     remote_root="$remote_sources/$(printf '%s' "$root" | sha256sum | cut -c1-16)"
+    mirror=1
     ssh -o BatchMode=yes "$remote_host" mkdir -p "$(printf '%q' "$remote_root")"
     rsync -a --delete --exclude target --exclude .git "$root/" "$remote_host:$remote_root/" || return 255
   fi
@@ -237,6 +275,9 @@ run_remote() {
   ssh -o BatchMode=yes "$remote_host" bash -c "$(printf '%q' "$scope $(printf '%q' "$remote_cmd")")"
   rc=$?
   ssh -o BatchMode=yes "$remote_host" systemctl --user stop "$unit" 2>/dev/null
+  if [ "$mirror" = 1 ]; then
+    sync_back_lock "$root/Cargo.lock" "$remote_root/Cargo.lock" "$lock_before"
+  fi
   return "$rc"
 }
 
