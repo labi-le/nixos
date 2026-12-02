@@ -1227,6 +1227,13 @@ hosts = ["pc", "fx516", "notebook", "server"]
 
 [[route]]
 group = "System Modules"
+task = "OMP keeps file reads and edits on the dedicated tools (all OMP hosts)"
+note = "The `tool_call` hook refuses inline Python through bash (`python -c`, `python - <<EOF`), in-place `sed` edits, file `sed -n` reads (piped filters are left alone), bash `grep`/`rg` (piped filters are left alone), and Python eval cells that would mutate files (`open(..., 'w')`, pathlib/os/shutil mutations, `%%writefile`, `!` shell writes, write-shaped subprocess calls). `sed`/`grep` refusals carry the exact replacement tool call, and a repeated target re-repeats with its count and a non-transient notice. Verification: `bun test modules/omp/file-edit-gate.test.ts`."
+paths = ["modules/omp/extensions/file-edit-gate.ts", "modules/omp/file-edit-gate.test.ts"]
+hosts = ["pc", "fx516", "notebook", "server"]
+
+[[route]]
+group = "System Modules"
 task = "OMP commit and MR text gate (all OMP hosts)"
 note = "The `tool_call` hook parses bash and eval before they run: `git commit` messages, `omp commit`, `gh`/`glab` MR text, and eval's `commit.draft()`/`d.commit(subject, body, { fixes, amend })`. Generated, edited, runtime-built or unreadable text is refused; `--dry-run` and metadata-only edits pass. Rule: `modules/omp/rules/commit-style.md`; verification: `bun test modules/omp/commit-gate.test.ts`."
 paths = ["modules/omp/extensions/commit-gate.ts", "modules/omp/commit-gate.test.ts", "modules/omp/rules/commit-style.md"]

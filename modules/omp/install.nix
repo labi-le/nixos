@@ -27,6 +27,7 @@ in
     "L+ ${files.agentDir}/rules/project-naming.md - - - - ${./rules/project-naming.md}"
     "L+ ${files.agentDir}/extensions/commit-gate.ts - - - - ${./extensions/commit-gate.ts}"
     "L+ ${files.agentDir}/extensions/comment-gate.ts - - - - ${./extensions/comment-gate.ts}"
+    "L+ ${files.agentDir}/extensions/file-edit-gate.ts - - - - ${./extensions/file-edit-gate.ts}"
     "L+ ${files.agentDir}/extensions/git-upstream-gate.ts - - - - ${./extensions/git-upstream-gate.ts}"
     "L+ ${files.agentDir}/extensions/content-filter-retry.ts - - - - ${./extensions/content-filter-retry.ts}"
     "L+ ${files.agentDir}/extensions/delegation-gate.ts - - - - ${files.delegationGate}/delegation-gate.ts"
