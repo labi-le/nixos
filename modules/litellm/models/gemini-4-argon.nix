@@ -1,7 +1,9 @@
 {
   name = "gemini-4-argon";
   provider = "byesu";
-  upstream = "byesu/gemini-4-argon";
+  # byesu retired `gemini-4-argon`; the group keeps its name so existing clients
+  # and keys stay valid, and routes to the successor tier.
+  upstream = "byesu/gemini-4-neon";
   apiBase = "https://byesu.com/v1";
   apiKeyEnv = "os.environ/BYESU_API_KEY";
   retries = 0;
