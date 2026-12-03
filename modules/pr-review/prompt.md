@@ -20,7 +20,8 @@ catch, or speculation. Every finding must name a file that appears in `.pr.diff`
 `line`, when present, must be a line the diff adds. `evidence` quotes the exact code or
 document text that proves the claim.
 
-Write exactly one JSON object to `findings.json` in the current directory:
+Write exactly one JSON object to the path in the `PR_REVIEW_FINDINGS` environment
+variable (an absolute path outside the checkout):
 
 ```json
 {
