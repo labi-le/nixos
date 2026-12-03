@@ -3,6 +3,9 @@
 # background because GitHub times out the delivery after ten seconds while a
 # review takes minutes; the webhook server then answers 200 immediately.
 set -euo pipefail
+# The host's global git config rewrites github.com https URLs to SSH; the
+# service has no key and fetches public repositories over https.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
 
 state=${PR_REVIEW_STATE_DIR:?PR_REVIEW_STATE_DIR is not set}
 if [[ ${PR_REVIEW_DETACHED:-0} != 1 ]]; then
