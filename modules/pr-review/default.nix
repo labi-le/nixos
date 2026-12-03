@@ -113,7 +113,7 @@ in
     };
     envFile = lib.mkOption {
       type = lib.types.str;
-      default = "/home/labile/projects/maksut/.secrets/pr-review.env";
+      default = config.age.secrets.pr-review-env.path;
       description = "Environment file with PR_REVIEW_GITHUB_TOKEN and PR_REVIEW_WEBHOOK_SECRET.";
     };
     model = lib.mkOption {
@@ -121,10 +121,10 @@ in
       default = "llm-labile-cc/gemini-4-argon";
       description = "Model spec passed to maki.";
     };
-    repo = lib.mkOption {
-      type = lib.types.str;
-      default = "labi-le/maksut";
-      description = "Only pull requests in this repository are reviewed.";
+    repositories = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ "labi-le/maksut" ];
+      description = "Only pull requests in these repositories are reviewed; each repository needs its own webhook pointing at this endpoint.";
     };
     author = lib.mkOption {
       type = lib.types.str;
@@ -139,6 +139,13 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    age.secrets.pr-review-env = {
+      file = ../../secrets/pr-review-env.age;
+      owner = user.name;
+      group = config.users.users.${user.name}.group;
+      mode = "0400";
+    };
+
     systemd.services.pr-review-hook = {
       description = "GitHub pull-request review webhook";
       after = [ "network-online.target" ];
@@ -150,7 +157,7 @@ in
       environment = {
         PR_REVIEW_STATE_DIR = cfg.stateDir;
         PR_REVIEW_MODEL = cfg.model;
-        PR_REVIEW_REPO = cfg.repo;
+        PR_REVIEW_REPOS = lib.concatStringsSep " " cfg.repositories;
         PR_REVIEW_AUTHOR = cfg.author;
         PR_REVIEW_PROMPT = "${./prompt.md}";
         PR_REVIEW_TIMEOUT = toString cfg.timeoutSeconds;

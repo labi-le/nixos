@@ -14,7 +14,10 @@ fi
 
 action=$1 number=$2 draft=$3 head=$4 base=$5 author=$6 repo=$7
 
-[[ $repo == "${PR_REVIEW_REPO:-labi-le/maksut}" ]] || exit 0
+case " ${PR_REVIEW_REPOS:-} " in
+  *" $repo "*) ;;
+  *) exit 0 ;;
+esac
 [[ $author == "${PR_REVIEW_AUTHOR:-int8-ptr}" ]] || exit 0
 [[ $draft == "false" ]] || exit 0
 case $action in
@@ -22,23 +25,24 @@ case $action in
   *) exit 0 ;;
 esac
 
+slug=${repo//\//-}
 mkdir -p "$state/repos" "$state/work" "$state/out" "$state/done"
 exec 9>"$state/lock"
 flock -w 7200 9 || { echo "pr-review: lock timeout" >&2; exit 1; }
-[[ -e "$state/done/$head" ]] && exit 0
+[[ -e "$state/done/$slug-$head" ]] && exit 0
 
-mirror=$state/repos/maksut.git
+mirror=$state/repos/$slug.git
 [[ -d $mirror ]] || git init -q --bare "$mirror"
 git -C "$mirror" fetch -q --no-tags "https://github.com/$repo.git" \
   "+$head:refs/review/head" "+$base:refs/review/base"
 
-worktree=$state/work/$number-$head
+worktree=$state/work/$slug-$number-$head
 git -C "$mirror" worktree prune
 rm -rf "$worktree"
 git -C "$mirror" worktree add -q --detach "$worktree" "$head"
 git -C "$mirror" diff "$base...$head" >"$worktree/.pr.diff"
 
-out=$state/out/$number-$head
+out=$state/out/$slug-$number-$head
 rm -rf "$out"
 mkdir -p "$out"
 prompt="Review this pull request now. The unified diff against the base commit is .pr.diff in the current directory. Read AGENTS.md and the guides it points at, then write findings.json in the current directory exactly as your instructions require."
@@ -109,7 +113,7 @@ if [[ $code != 200 && $code != 201 ]]; then
   exit 1
 fi
 
-touch "$state/done/$head"
+touch "$state/done/$slug-$head"
 git -C "$mirror" worktree remove --force "$worktree" || true
 find "$state/out" -mindepth 1 -maxdepth 1 -mtime +14 -exec rm -rf {} +
 find "$state/done" -type f -mtime +14 -delete
