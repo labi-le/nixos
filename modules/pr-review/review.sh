@@ -15,7 +15,12 @@ runtime=${RUNTIME_DIRECTORY:-/run/pr-review}
 
 if [[ ${PR_REVIEW_DETACHED:-0} != 1 ]]; then
   export PR_REVIEW_DETACHED=1
-  setsid --fork "$0" "$@" </dev/null || true
+  # The webhook captures the command's stdout into a pipe and logs it only when
+  # the command exits, so a detached child that inherits it would hide the whole
+  # review until the end. systemd-cat forwards the child's stdout/stderr to
+  # journald line by line, and its own streams go nowhere.
+  setsid --fork /run/current-system/sw/bin/systemd-cat -t pr-review -- \
+    "$0" "$@" </dev/null >/dev/null 2>&1 || true
   exit 0
 fi
 
