@@ -1,0 +1,176 @@
+{
+  config,
+  lib,
+  pkgs,
+  user,
+  ...
+}:
+
+let
+  cfg = config.services.pr-review;
+
+  runner = pkgs.writeShellApplication {
+    name = "pr-review-run";
+    runtimeInputs = with pkgs; [
+      coreutils
+      curl
+      git
+      jq
+      maki
+      util-linux
+    ];
+    text = builtins.readFile ./review.sh;
+  };
+
+  # The webhook secret never reaches the store: the unit fills it in at start.
+  hookTemplate = pkgs.writeText "pr-review-hooks.json" (
+    builtins.toJSON [
+      {
+        id = "pr-review";
+        execute-command = "${runner}/bin/pr-review-run";
+        command-working-directory = cfg.stateDir;
+        pass-arguments-to-command = [
+          {
+            source = "payload";
+            name = "action";
+          }
+          {
+            source = "payload";
+            name = "number";
+          }
+          {
+            source = "payload";
+            name = "pull_request.draft";
+          }
+          {
+            source = "payload";
+            name = "pull_request.head.sha";
+          }
+          {
+            source = "payload";
+            name = "pull_request.base.sha";
+          }
+          {
+            source = "payload";
+            name = "pull_request.user.login";
+          }
+          {
+            source = "payload";
+            name = "repository.full_name";
+          }
+        ];
+        trigger-rule = {
+          and = [
+            {
+              match = {
+                type = "value";
+                value = "pull_request";
+                parameter = {
+                  source = "header";
+                  name = "X-GitHub-Event";
+                };
+              };
+            }
+            {
+              match = {
+                type = "payload-hmac-sha256";
+                secret = "";
+                parameter = {
+                  source = "header";
+                  name = "X-Hub-Signature-256";
+                };
+              };
+            }
+          ];
+        };
+      }
+    ]
+  );
+
+  writeHooks = pkgs.writeShellApplication {
+    name = "pr-review-hooks";
+    runtimeInputs = [ pkgs.jq ];
+    text = ''
+      umask 077
+      jq --arg secret "$PR_REVIEW_WEBHOOK_SECRET" \
+        '.trigger-rule.and[1].match.secret = $secret' \
+        ${hookTemplate} > "$RUNTIME_DIRECTORY/hooks.json"
+    '';
+  };
+in
+{
+  options.services.pr-review = {
+    enable = lib.mkEnableOption "GitHub pull-request reviewer";
+    port = lib.mkOption {
+      type = lib.types.port;
+      default = 6552;
+      description = "Loopback port the webhook listener binds.";
+    };
+    stateDir = lib.mkOption {
+      type = lib.types.str;
+      default = "/drive/state/pr-review";
+      description = "Clone cache, worktrees, output and the reviewed-head markers.";
+    };
+    envFile = lib.mkOption {
+      type = lib.types.str;
+      default = "/home/labile/projects/maksut/.secrets/pr-review.env";
+      description = "Environment file with PR_REVIEW_GITHUB_TOKEN and PR_REVIEW_WEBHOOK_SECRET.";
+    };
+    model = lib.mkOption {
+      type = lib.types.str;
+      default = "llm-labile-cc/gemini-4-argon";
+      description = "Model spec passed to maki.";
+    };
+    repo = lib.mkOption {
+      type = lib.types.str;
+      default = "labi-le/maksut";
+      description = "Only pull requests in this repository are reviewed.";
+    };
+    author = lib.mkOption {
+      type = lib.types.str;
+      default = "int8-ptr";
+      description = "Only pull requests by this author are reviewed; other authors stay with buer.";
+    };
+    timeoutSeconds = lib.mkOption {
+      type = lib.types.int;
+      default = 2400;
+      description = "Wall-clock limit for one agent review.";
+    };
+  };
+
+  config = lib.mkIf cfg.enable {
+    systemd.services.pr-review-hook = {
+      description = "GitHub pull-request review webhook";
+      after = [ "network-online.target" ];
+      wants = [ "network-online.target" ];
+      path = [
+        runner
+        pkgs.jq
+      ];
+      environment = {
+        PR_REVIEW_STATE_DIR = cfg.stateDir;
+        PR_REVIEW_MODEL = cfg.model;
+        PR_REVIEW_REPO = cfg.repo;
+        PR_REVIEW_AUTHOR = cfg.author;
+        PR_REVIEW_PROMPT = "${./prompt.md}";
+        PR_REVIEW_TIMEOUT = toString cfg.timeoutSeconds;
+      };
+      serviceConfig = {
+        User = user.name;
+        Group = config.users.users.${user.name}.group;
+        EnvironmentFile = cfg.envFile;
+        RuntimeDirectory = "pr-review";
+        RuntimeDirectoryMode = "0700";
+        ExecStartPre = [
+          "+${pkgs.coreutils}/bin/install -d -o ${user.name} -g ${config.users.users.${user.name}.group} ${cfg.stateDir}"
+          "${writeHooks}/bin/pr-review-hooks"
+        ];
+        ExecStart = "${pkgs.webhook}/bin/webhook -hooks /run/pr-review/hooks.json -ip 127.0.0.1 -port ${toString cfg.port} -verbose";
+        Restart = "on-failure";
+        RestartSec = 5;
+        NoNewPrivileges = true;
+      };
+      wantedBy = [ "multi-user.target" ];
+    };
+  };
+}

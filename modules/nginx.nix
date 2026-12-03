@@ -229,23 +229,38 @@ in
             // lib.genAttrs [ "/static/" "/api/" "/events" "/issues" ] (_: internalLocation { inherit addr; })
           )
         );
+      githubHookAcl = ''
+        allow 9.234.106.48/28;
+        allow 9.234.98.160/28;
+        allow 9.234.98.176/28;
+        allow 192.30.252.0/22;
+        allow 185.199.108.0/22;
+        allow 140.82.112.0/20;
+        allow 143.55.64.0/20;
+        allow 2a0a:a440::/29;
+        allow 2606:50c0::/32;
+        deny all;
+      '';
       maksutHook =
         { addr }:
         tlsVhost (base {
           "/".return = "404";
           "/webhook/maksut-deploy" = proxyLocation {
             inherit addr;
-            extraConfig = ''
-              allow 9.234.106.48/28;
-              allow 9.234.98.160/28;
-              allow 9.234.98.176/28;
-              allow 192.30.252.0/22;
-              allow 185.199.108.0/22;
-              allow 140.82.112.0/20;
-              allow 143.55.64.0/20;
-              allow 2a0a:a440::/29;
-              allow 2606:50c0::/32;
-              deny all;
+            extraConfig = githubHookAcl + ''
+              client_max_body_size 1m;
+              proxy_read_timeout 30s;
+              proxy_send_timeout 30s;
+            '';
+          };
+        });
+      prReview =
+        { addr }:
+        tlsVhost (base {
+          "/".return = "404";
+          "/hooks/pr-review" = proxyLocation {
+            inherit addr;
+            extraConfig = githubHookAcl + ''
               client_max_body_size 1m;
               proxy_read_timeout 30s;
               proxy_send_timeout 30s;
@@ -373,6 +388,7 @@ in
         kTLS = false;
       };
       "hook.labile.cc" = maksutHook { addr = "http://127.0.0.1:6551"; };
+      "review.labile.cc" = prReview { addr = "http://127.0.0.1:6552"; };
       "maksut.labile.cc" = proxy { addr = "http://127.0.0.1:8090"; };
       "buer.labile.cc" = buer { addr = "http://127.0.0.1:6543"; };
       "llm.labile.cc" = llmGateway { addr = "http://127.0.0.1:27015"; };

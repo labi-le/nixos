@@ -43,6 +43,7 @@ in
     ./../modules/ifconfig.nix
     ./../modules/btop.nix
     ./../modules/maki
+    ./../modules/pr-review
   ];
 
   services.btop.enable = true;
@@ -105,6 +106,8 @@ in
     startLimitIntervalSec = 0;
     serviceConfig.RestartSec = 5;
   };
+
+  services.pr-review.enable = true;
 
   systemd.services.maksut-deploy-hook = {
     description = "Maksut GitHub deploy webhook";
