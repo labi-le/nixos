@@ -93,7 +93,7 @@ let
     text = ''
       umask 077
       jq --arg secret "$PR_REVIEW_WEBHOOK_SECRET" \
-        '.trigger-rule.and[1].match.secret = $secret' \
+        '."trigger-rule".and[1].match.secret = $secret' \
         ${hookTemplate} > "$RUNTIME_DIRECTORY/hooks.json"
     '';
   };
