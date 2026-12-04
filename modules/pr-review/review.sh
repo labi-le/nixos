@@ -90,7 +90,7 @@ set +e
     --model "${PR_REVIEW_MODEL:-llm-labile-cc/gemini-4-neon-medium}" \
     --append-system-prompt "$(cat "${PR_REVIEW_PROMPT:?}")" \
     --allowed-tools read,grep,glob,list,write \
-    --max-turns 60 --max-budget-usd 3 \
+    --max-turns 60 \
     "$prompt"
 )
 agent_rc=$?
