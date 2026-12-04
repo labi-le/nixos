@@ -8,6 +8,7 @@
     ./../modules/sound.nix
     ./../modules/greeter.nix
     ./../modules/uxplay.nix
+    ./../modules/obs.nix
     ./../modules/wayland.nix
     ./../modules/niri.nix
     ./../modules/nfs.nix

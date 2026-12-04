@@ -384,6 +384,13 @@ hosts = ["pc"]
 
 [[route]]
 group = "PC-Specific Modules"
+task = "OBS Studio with the v4l2loopback virtual camera"
+note = "`enableVirtualCamera` supplies the module package, `boot.kernelModules`, `exclusive_caps=1` and polkit; the resulting card shows up as `OBS Cam`. The binary is wrapped to seed the scene collection and profile from `modules/obs/files/` when their sha256 changes, so the repo wins on change while OBS keeps its own edits otherwise."
+paths = ["modules/obs.nix"]
+hosts = ["pc"]
+
+[[route]]
+group = "PC-Specific Modules"
 task = "Virtual machines / libvirt"
 note = "(disabled)"
 paths = ["modules/vm.nix"]

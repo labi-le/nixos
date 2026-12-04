@@ -81,6 +81,7 @@ per-service documents under `docs/`.
 | PC-Specific Modules | AMD GPU (Radeon) | `modules/radeon.nix` | pc |  |
 | PC-Specific Modules | AMD GPU (extra) | `modules/amd/default.nix` | pc |  |
 | PC-Specific Modules | UxPlay (AirPlay) | `modules/uxplay.nix` | pc |  |
+| PC-Specific Modules | OBS Studio with the v4l2loopback virtual camera | `modules/obs.nix` | pc |  |
 | PC-Specific Modules | Virtual machines / libvirt | `modules/vm.nix` | pc | (disabled) |
 | PC-Specific Modules | Kernel (CachyOS) | `modules/kernel-cachyos.nix` | pc |  |
 | PC-Specific Modules | Swap: zram hot tier only | `modules/swap.nix` | pc, server | docs/routes-notes.md#swap |
