@@ -351,6 +351,14 @@ The per-repository outcome lands in
   upstream response collapsed to one line and stripped of angle brackets, so
   the alert summary shows the actual reason instead of only the class.
 
+The webhook only reacts to pushes, so a failed run or a lost delivery would
+leave a pull request unreviewed until the next push. `pr-review-sweep.timer`
+therefore re-checks every open pull request every 15 minutes and dispatches one
+review for any head without a reviewer review; the head and
+reviewed-at-head checks inside `review.sh` make the sweep idempotent and safe to
+run while a review is in progress. Each sweep runs synchronously, so the timer
+never starts a second sweep while one is still dispatching.
+
 `pr-review-exhausted` (warning, `telegram-admin`, `for = 2m`) fires on
 `max by (repo, error, head) (pr_review_last_error_info) > 0`, so the summary
 names the repository, head and error class; it resolves when a run publishes.

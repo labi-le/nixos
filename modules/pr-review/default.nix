@@ -22,6 +22,25 @@ let
     text = builtins.readFile ./review.sh;
   };
 
+  sweep = pkgs.writeShellApplication {
+    name = "pr-review-sweep";
+    runtimeInputs = with pkgs; [
+      coreutils
+      curl
+      jq
+    ];
+    text = builtins.readFile ./sweep.sh;
+  };
+
+  commonEnv = {
+    PR_REVIEW_STATE_DIR = cfg.stateDir;
+    PR_REVIEW_MODEL = cfg.model;
+    PR_REVIEW_REPOS = lib.concatStringsSep " " cfg.repositories;
+    PR_REVIEW_AUTHOR = cfg.author;
+    PR_REVIEW_PROMPT = "${./prompt.md}";
+    PR_REVIEW_TIMEOUT = toString cfg.timeoutSeconds;
+  };
+
   # The webhook secret never reaches the store: the unit fills it in at start.
   hookTemplate = pkgs.writeText "pr-review-hooks.json" (
     builtins.toJSON [
@@ -154,14 +173,7 @@ in
         runner
         pkgs.jq
       ];
-      environment = {
-        PR_REVIEW_STATE_DIR = cfg.stateDir;
-        PR_REVIEW_MODEL = cfg.model;
-        PR_REVIEW_REPOS = lib.concatStringsSep " " cfg.repositories;
-        PR_REVIEW_AUTHOR = cfg.author;
-        PR_REVIEW_PROMPT = "${./prompt.md}";
-        PR_REVIEW_TIMEOUT = toString cfg.timeoutSeconds;
-      };
+      environment = commonEnv;
       serviceConfig = {
         User = user.name;
         Group = config.users.users.${user.name}.group;
@@ -178,6 +190,39 @@ in
         NoNewPrivileges = true;
       };
       wantedBy = [ "multi-user.target" ];
+    };
+
+    systemd.services.pr-review-sweep = {
+      description = "Dispatch reviews for pull requests the webhook missed";
+      after = [ "network-online.target" ];
+      wants = [ "network-online.target" ];
+      path = [
+        pkgs.curl
+        pkgs.jq
+      ];
+      environment = commonEnv // {
+        PR_REVIEW_RUNNER = "${runner}/bin/pr-review-run";
+        PR_REVIEW_DETACHED = "1";
+      };
+      serviceConfig = {
+        Type = "oneshot";
+        User = user.name;
+        Group = config.users.users.${user.name}.group;
+        EnvironmentFile = cfg.envFile;
+        ExecStart = "${sweep}/bin/pr-review-sweep";
+        TimeoutStartSec = "6h";
+        NoNewPrivileges = true;
+      };
+    };
+
+    systemd.timers.pr-review-sweep = {
+      description = "Re-dispatch unreviewed pull requests";
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnBootSec = "10min";
+        OnUnitActiveSec = "15min";
+        Unit = "pr-review-sweep.service";
+      };
     };
   };
 }
