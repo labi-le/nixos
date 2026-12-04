@@ -86,7 +86,7 @@ export PR_REVIEW_FINDINGS=$run/findings.json
 prompt="Review this pull request now. The unified diff against the base commit is .pr.diff in the current directory. Read AGENTS.md and the guides it points at, then write findings JSON to $PR_REVIEW_FINDINGS exactly as your instructions require."
 
 record_run() {
-  local outcome=$1 used=$2 error=${3:-} now
+  local outcome=$1 used=$2 error=${3:-} detail=${4:-} now
   now=$(date +%s)
   run_last_success=$(jq -r '.last_success_at // 0' "$metrics_file" 2>/dev/null || echo 0)
   run_failures=$(jq -r '.consecutive_failures // 0' "$metrics_file" 2>/dev/null || echo 0)
@@ -97,12 +97,14 @@ record_run() {
     run_failures=$((run_failures + 1))
   fi
   jq -n --arg repo "$repo" --arg head "$head" --arg outcome "$outcome" --arg error "$error" \
+    --arg upstream "$detail" \
     --argjson attempts "$used" --argjson duration "$((now - run_start))" --argjson finished_at "$now" \
     --argjson last_success_at "$run_last_success" --argjson failures "$run_failures" \
     '{repo: $repo, head: $head, outcome: $outcome, attempts: $attempts,
       duration_seconds: $duration, finished_at: $finished_at,
       last_success_at: $last_success_at, consecutive_failures: $failures}
-     + (if $error == "" then {} else {error: $error} end)' >"$metrics_file.tmp"
+     + (if $error == "" then {} else {error: $error} end)
+     + (if $upstream == "" then {} else {upstream: $upstream} end)' >"$metrics_file.tmp"
   mv -f "$metrics_file.tmp" "$metrics_file"
 }
 
@@ -175,7 +177,7 @@ for attempt in $(seq 1 "$attempts"); do
 done
 
 if ! [[ $agent_rc -eq 0 && -s $PR_REVIEW_FINDINGS ]]; then
-  record_run failed "$attempt_used" "$error"
+  record_run failed "$attempt_used" "$error" "$ERROR_DETAIL"
   echo "pr-review: run=failed repo=$repo head=${head:0:8} attempts=$attempt_used error=$error consecutive_failures=$run_failures last_success_at=$run_last_success upstream=\"$ERROR_DETAIL\" duration=$(( $(date +%s) - run_start ))s" >&2
   exit 1
 fi
@@ -262,7 +264,11 @@ code=$(github -o "$response" -w '%{http_code}' -X POST --data @"$payload" \
 if [[ $code != 200 && $code != 201 ]]; then
   echo "pr-review: POST review returned $code" >&2
   cat "$response" >&2
-  record_run failed "$attempt_used" "publish_$code"
+  ERROR_DETAIL=$(jq -r '.message // empty' "$response" 2>/dev/null | tr '\n\t' '  ' | cut -c1-240 || true)
+  if [[ -z $ERROR_DETAIL ]]; then
+    ERROR_DETAIL=$(tr '\n\t' '  ' <"$response" | cut -c1-240)
+  fi
+  record_run failed "$attempt_used" "publish_$code" "$ERROR_DETAIL"
   exit 1
 fi
 
