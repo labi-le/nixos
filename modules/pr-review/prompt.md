@@ -4,6 +4,12 @@ against its base commit. You have no network access and must not run builds, tes
 linters, formatters, or anything that changes the checkout. Read files, reason, and
 write one result file.
 
+`.pr.diff` can be several megabytes long. Never read it whole and never walk it in
+fixed-size chunks turn after turn: the accumulating context exhausts the gateway and
+the review times out. Start with `grep '^diff --git' .pr.diff` to list the touched
+files, then read only the hunks of the files the rules below point at (`grep -n -A30`
+on the file's `diff --git` header, or `read` at the offset that header reports).
+
 Read the repository's own rules from the checkout, in this order, and apply the ones
 that touch the changed files:
 
@@ -41,4 +47,5 @@ variable (an absolute path outside the checkout):
 
 P0/P1 mean the change must not merge; P2 is a real defect that should be fixed in this
 change; P3 is an optional improvement. `{"summary": "...", "verdict": "approve",
-"findings": []}` is the correct answer when the change holds up.
+"findings": []}` is the correct answer when the change holds up. Write that file
+before your final message, in every case, including an empty approval.
