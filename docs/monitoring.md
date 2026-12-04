@@ -325,7 +325,7 @@ The webhook service (`services.pr-review`, `modules/pr-review`) reviews every
 `farm/*` pull request with `maki` and the `deepseek-v4.1-flash` group at maximum
 reasoning effort. A run
 retries the agent up to ten times with 10/20/30/45/60/90/120/150/180-second
-waits and a 900-second retry budget, because the byesu upstream intermittently
+waits and a 900-second retry budget, because the upstream intermittently
 answers `400 Invalid request parameter` for the first request of a session.
 Maki exits 0 on that API error, so a run counts as failed when no
 `findings.json` appears; a rejected publication POST is a failure too. Every
