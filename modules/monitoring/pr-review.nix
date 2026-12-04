@@ -13,7 +13,7 @@ let
       "pr_review_consecutive_failures{repo=\($repo)} \(.consecutive_failures)",
       "pr_review_failed_last_run{repo=\($repo)} \(if .outcome == "failed" then 1 else 0 end)",
       (if (.error // "") == "" then empty
-       else "pr_review_last_error_info{repo=\($repo),error=\(.error | tojson)} 1" end)
+       else "pr_review_last_error_info{repo=\($repo),error=\(.error | tojson),head=\((.head // "")[0:8] | tojson)} 1" end)
   '';
 
   script = pkgs.writeShellScript "pr-review-metrics" ''
@@ -191,11 +191,11 @@ in
           (rule {
             uid = "pr-review-exhausted";
             title = "The pull-request reviewer exhausted every attempt";
-            expr = "max by (repo) (pr_review_failed_last_run) > 0";
+            expr = "max by (repo, error, head) (pr_review_last_error_info) > 0";
             for = "2m";
             severity = "warning";
-            summary = "Every review attempt for {{ $labels.repo }} failed; the pull request keeps its last review or has none.";
-            command = "journalctl -u pr-review-hook -n 120\ncat /drive/state/pr-review/metrics/*.json";
+            summary = "Every review attempt for {{ $labels.repo }} at {{ $labels.head }} failed ({{ $labels.error }}); the pull request keeps its last review or has none.";
+            command = "journalctl -u pr-review-hook -n 160; cat /drive/state/pr-review/metrics/*.json; curl -s 'http://127.0.0.1:3020/api/v1/query?query=pr_review_last_error_info'; https://logs.labile.cc/d/pr-review";
           })
         ];
       }
