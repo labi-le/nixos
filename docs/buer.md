@@ -1,10 +1,10 @@
 # buer — GitHub triage / fix bot
 
 `buer` is [upstream robomp](https://github.com/can1357/oh-my-pi/tree/main/python/robomp)
-with local image and publishing-policy overlays: three containers on the server,
+with a local image overlay: three containers on the server,
 wired to one webhook endpoint. It triages issues opened in the allowlisted
 repositories, labels them, then either reproduces and fixes them on a fresh branch
-with a PR (empty description; verification evidence goes in an issue comment),
+with a PR (the upstream four-section body ending in `Fixes #N`, so the issue auto-closes on merge),
 answers a question, or comments on a proposal. It also reviews pull requests opened by
 someone other than the bot. Follow-up comments from `labi-le` resume the same
 omp session on the same per-issue worktree.
@@ -25,11 +25,11 @@ The container *is* the trust boundary, and Nix cannot reproduce it cheaply:
   `Dockerfile` stage `pi-base`) and the `omp_rpc` client robomp drives over
   `omp --mode rpc`; vendoring one rev keeps the RPC protocol and the client
   identical. Rebuilding `Dockerfile.robomp` in `dockerTools` would mean
-  reimplementing the pi toolchain (bun, lazy rustup, pi-natives, the omp shim,
+  reimplementing the omp toolchain (bun, lazy rustup, omp-natives, the omp shim,
   the dashboard bundle) plus robomp's own slot users.
 
-The pinned rev is `v18.14.2` (upgraded from `v18.10.0` on 2026-11-01; the)
-`empty-pr-body.patch` still applies, one hunk shifted by eleven lines). The host
+The pinned rev is `v19.4.3` (upgraded from `v18.14.2` on 2026-12-04; no local
+patches, only the two textual substitutions described below). The host
 `omp` from `inputs.llm-agents` is a separate build and does not have to match:
 only the container-internal pair does, and it does, because robomp's `omp_rpc`
 client and the image's baked `/pi` binary both ship from that source, never from
@@ -43,13 +43,12 @@ the host's `omp`. The wire format changed between `v18.8.9` and `v18.10.0`
 | `modules/buer/default.nix` | NixOS module: images build unit, compose unit, watchdog unit plus timer, agenix secret (the nginx vhost lives in `modules/nginx.nix`) |
 | `modules/buer/docker-compose.yml` | Worker, GitHub proxy and secretless Nix daemon; versioned private store volume and per-service environment allowlists |
 | `modules/buer/agent-AGENTS.md` | Global instruction file staged into the agent's `~/.agent/AGENTS.md` |
-| `modules/buer/empty-pr-body.patch` | Publishing guard and prompts enforcing empty PR descriptions, short single-line titles, and issue-comment verification evidence |
 | `secrets/buer-env.age` | `GITHUB_TOKEN`, `ROBOMP_LITELLM_KEY`, `GITHUB_WEBHOOK_SECRET`, `ROBOMP_GH_PROXY_HMAC_KEY` — recipients in `agenix-rules.nix` (server key) |
 
 ## Wiring
 
-- **Source pin**: `fetchFromGitHub` on `can1357/oh-my-pi` tag `v18.14.2`,
-  hash `sha256-2ql/3YrFfEycm7JrC7fshlauNYfuFo/W7gBEEMMc0XA=`. That tree is the
+- **Source pin**: `fetchFromGitHub` on `can1357/oh-my-pi` tag `v19.4.3`,
+  hash `sha256-9QhiDk0ig9gxhrCO4o8HGz1ohZOJ2BxLvcR4naP3XP8=`. That tree is the
   docker build context only. At runtime the `omp` shim runs the **image's own
   baked copy** (`PI_ROOT=/pi`), not a mounted checkout: `Dockerfile.dockerignore`
   keeps `**/node_modules` out of the build context, so a tree mounted from the
@@ -58,14 +57,14 @@ the host's `omp`. The wire format changed between `v18.8.9` and `v18.10.0`
   stage the images are built from (default target of `Dockerfile`) is the same
   rev plus `bun install --frozen-lockfile`, i.e. `/pi/node_modules` with the
   workspace links the CLI resolves.
-- **Images**: `buer-images.service` builds `oh-my-pi/pi:v18.14.2` and the
-  patched upstream `robomp:v18.14.2-policy-<source-revision>`, then worker
-  `robomp:v18.14.2-nix-<revision>` and daemon
-  `robomp-nix:v18.14.2-<revision>`. The proxy uses the source-versioned policy
-  image; only the worker receives the Nix client/toolchain layer. `<revision>` is the first 12
-  hex digits of the generated context and patched source paths' hash. The marker
+- **Images**: `buer-images.service` builds `oh-my-pi/pi:v19.4.3` and the
+  upstream `robomp:v19.4.3-src-<source-revision>`, then worker
+  `robomp:v19.4.3-nix-<revision>` and daemon
+  `robomp-nix:v19.4.3-<revision>`. The proxy uses the source-versioned image;
+  only the worker receives the Nix client/toolchain layer. `<revision>` is the first 12
+  hex digits of the generated context and substituted source paths' hash. The marker
   `/drive/state/buer/image-rev` includes both source paths, the generated
-  context and every image tag. First build compiles pi-natives and realizes
+  context and every image tag. First build compiles omp-natives and realizes
   the pinned toolchain closure; `TimeoutStartSec=infinity`.
 - **State**: `/drive/state/buer` on the ZFS `data/state` dataset is bind-mounted at
   `/data` — clone pool, per-issue worktrees, cargo toolchain/target caches,
@@ -77,12 +76,9 @@ the host's `omp`. The wire format changed between `v18.8.9` and `v18.10.0`
   /drive/state/buer …` rule is dead weight here.
 - **Model**: a LiteLLM virtual key (alias `buer-agent`) with no `models`
   restriction, so discovery sees every proxy group; it is injected as
-  `ROBOMP_LITELLM_KEY`. The bot's own `ROBOMP_MODEL` still pins
-  `llm-labile/deepseek-v4.1-flash`, and `ROBOMP_MODEL_ROLES` maps task kinds to
-  their own pools (`review_pr=llm-labile/gemini-4-neon-medium`), so reviews run on
-  the Neon medium tier while coding stays on deepseek. The role map is a local patch
-  (`model-roles.patch`): upstream only has `ROBOMP_RELEASE_MODEL` for
-  `handle_release_ci`, and unlisted kinds fall back to `ROBOMP_MODEL`. The generated
+  `ROBOMP_LITELLM_KEY`. The bot's own `ROBOMP_MODEL` pins
+  `llm-labile/deepseek-v4.1-flash` for every task kind; upstream's per-kind
+  `ROBOMP_RELEASE_MODEL` stays unset. The generated
   `models.yml` declares one provider, `llm-labile`, base URL
   `http://litellm:4000/v1` over the external docker network `litellm` that
   `modules/litellm` creates — not `https://llm.labile.cc`, because a container
@@ -197,9 +193,9 @@ the host's `omp`. The wire format changed between `v18.8.9` and `v18.10.0`
   `restartTriggers`: an `EnvironmentFile` that is a store path changes its *path*
   without changing the unit text, so an env edit alone would leave the running
   container on the old values.
-- **Local patches over the pinned tag**: `robompSource` applies the
-  `empty-pr-body.patch` publishing guard and prompt changes plus two textual
-  substitutions. Only robomp builds from it; pi keeps the pinned checkout.
+- **Local source edits over the pinned tag**: `robompSource` copies the pinned
+  tree and makes two textual substitutions. Only robomp builds from it; pi
+  keeps the pinned checkout.
   (1) `max_event_history` in
   `python/robomp/src/worker.py` goes 50 000 → 500 000: `omp_rpc` retains every
   notification of the current turn and aborts the task with "Event history
@@ -233,8 +229,9 @@ the worker is funnelled through `cargo-slot`, which runs it on `pc`:
 
 - `pkgs/cargo-slot.nix` builds `pkgs/cargo-slot.sh` as `cargo-slot`. Slots are
   lock files in `/drive/tmp/cargo-slots` (`r1`…`r5`, shared with `pc` because
-  the `/drive` export is mounted on both hosts), so three concurrent agents do
-  not oversubscribe `pc`. The command runs there under `nix develop <root>#default`
+  the `/drive` export is mounted on both hosts), so at most five remote builds
+  run at once and a sixth waits for a slot instead of oversubscribing `pc`.
+  The command runs there under `nix develop <root>#default`
   when the checkout has a `flake.nix`, under `nix-shell <root>` when it only has
   `shell.nix`, else directly, wrapped in `systemd-run --user --scope` with
   `MemoryMax=11G`.
@@ -284,9 +281,9 @@ The proxy does not mount the store. Versioned volumes prevent an older store
 from hiding a newer image's toolchain; old volumes are deliberately retained
 for rollback and require operator cleanup once rollback is no longer needed.
 
-The daemon trusts only root and permits root plus slot users `omp-1`…`omp-3`
-(UID/GID 2001–2003). Builds run as `nixbld1`…`nixbld3` (UID 30001–30003,
-GID 30000), one build user per slot, so three concurrent tasks that each start
+The daemon trusts only root and permits root plus slot users `omp-1`…`omp-6`
+(UID/GID 2001–2006). Builds run as `nixbld1`…`nixbld6` (UID 30001–30006,
+GID 30000), one build user per slot, so six concurrent tasks that each start
 a Nix build do not queue behind each other. `sandbox=false` avoids requiring
 privileged containers or namespace capabilities: the **secretless daemon
 container is the build boundary**, not a Nix per-build sandbox. Build processes
@@ -426,16 +423,18 @@ sqlite3 /drive/state/buer/robomp.sqlite 'select * from issues order by updated_a
 - The pre-publish gates upstream runs before `gh_open_pr` (`bun run fix`,
   `bun check`, `bun run test`) only fire when the repository defines them.
   Neither `labi-le/murmur` nor `labi-le/sub-preprocessor` defines those Bun
-  scripts. Their issue verification comment records agent-run Rust/Go gates,
-  not an enforced suite; PR descriptions remain empty. Verify with each repo's
-  explicit Makefile targets and required review passes rather than trusting
-  the comment. In sub-preprocessor, run those targets through `nix-shell`.
+  scripts. Their PR bodies come from the upstream template, but the only
+  evidence behind them is the agent's own Rust/Go runs, not an enforced suite.
+  Verify with each repo's explicit Makefile targets and required review passes
+  rather than trusting the PR body. In sub-preprocessor, run those targets
+  through `nix-shell`.
 - Reviews are submitted as `COMMENT` only (upstream never approves or requests
   changes) and a pull request authored by the bot is never reviewed by the bot —
   that path is dropped in `github_events.route` as `bot-authored PR`.
 - The release sentinel is disabled; enabling it requires the *Workflow runs*
   webhook event, `Actions: Read` on the PAT, and the fact that it may push to the
   default branch and move an existing release tag.
-- `ROBOMP_MAX_CONCURRENCY=3` on this host: each task may compile murmur, and
-  the server is not a fast builder, so three slots is the deliberate ceiling
-  rather than a default.
+- `ROBOMP_MAX_CONCURRENCY=6` on this host. Each task may build through the
+  private Nix daemon, which allows one job and two cores per invocation;
+  Rust compilation still funnels through the five `pc` cargo slots, so a sixth
+  concurrent cargo task waits for a slot instead of oversubscribing `pc`.

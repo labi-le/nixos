@@ -6,7 +6,7 @@
 }:
 
 let
-  tag = "v18.14.2";
+  tag = "v19.4.3";
   botLogin = "int8-ptr";
   botId = "126324301";
   bindPort = 6543;
@@ -17,8 +17,7 @@ let
   reviewerBots = "chatgpt-codex-connector,gemini-code-assist";
   reviewerBotLogin = lib.concatMapStringsSep "," (bot: "${bot}[bot]") (lib.splitString "," reviewerBots);
   model = "llm-labile/deepseek-v4.1-flash";
-  modelRoles = "review_pr=llm-labile/gemini-4-neon-medium";
-  maxConcurrency = 3;
+  maxConcurrency = 6;
   toolchainNixpkgs = pkgs.fetchFromGitHub {
     owner = "NixOS";
     repo = "nixpkgs";
@@ -144,18 +143,16 @@ let
     owner = "can1357";
     repo = "oh-my-pi";
     tag = tag;
-    hash = "sha256-g6448jF2+YKrrw8MOeptvOvXrRFYcpr4hqQQLogyzrc=";
+    hash = "sha256-9QhiDk0ig9gxhrCO4o8HGz1ohZOJ2BxLvcR4naP3XP8=";
   };
 
   piImage = "oh-my-pi/pi:${tag}";
-  upstreamBotImage = "robomp:${tag}-policy-${builtins.substring 0 12 (builtins.hashString "sha256" (toString robompSource))}";
+  upstreamBotImage = "robomp:${tag}-src-${builtins.substring 0 12 (builtins.hashString "sha256" (toString robompSource))}";
   botImage = "robomp:${tag}-nix-${toolchainRevision}";
   daemonImage = "robomp-nix:${tag}-${toolchainRevision}";
 
   robompSource = pkgs.runCommand "robomp-src-${tag}-500k-local-logs" { } ''
     cp -r --no-preserve=mode,ownership ${src}/. $out/
-    ${pkgs.patch}/bin/patch --directory="$out" -p1 < ${./empty-pr-body.patch}
-    ${pkgs.patch}/bin/patch --directory="$out" -p1 < ${./model-roles.patch}
     ${pkgs.gnused}/bin/sed -i 's/max_event_history=50_000/max_event_history=500_000/' $out/python/robomp/src/worker.py
     ${pkgs.gnugrep}/bin/grep -q 'max_event_history=500_000' $out/python/robomp/src/worker.py
     ${pkgs.gnused}/bin/sed -i 's/time\.strftime("%H:%M:%S", time\.gmtime(record\.created))/time.strftime("%H:%M:%S", time.localtime(record.created))/' $out/python/robomp/src/logging_config.py
@@ -199,7 +196,6 @@ let
     ROBOMP_REVIEWER_BOTS=${reviewerBots}
     ROBOMP_RATE_LIMIT_UNLIMITED=${reviewerBotLogin}
     ROBOMP_MODEL=${model}
-    ROBOMP_MODEL_ROLES=${modelRoles}
     ROBOMP_THINKING=high
     ROBOMP_MAX_CONCURRENCY=${toString maxConcurrency}
     ROBOMP_RATE_LIMIT_DEFAULT=10

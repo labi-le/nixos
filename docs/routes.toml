@@ -877,9 +877,9 @@ hosts = ["server"]
 
 [[route]]
 group = "Server-Specific Modules"
-task = "Buer Go/Nix toolchain and publication policy"
-note = "`murmur` and `sub-preprocessor` share the existing bot. A container-local Nix daemon owns a private store; worker slots mount it read-only. The upstream publishing patch requires empty PR descriptions and keeps verification evidence in issue comments."
-paths = ["modules/buer/default.nix", "modules/buer/docker-compose.yml", "modules/buer/agent-AGENTS.md", "modules/buer/empty-pr-body.patch", "docs/buer.md"]
+task = "Buer Go/Nix toolchain and isolation"
+note = "`murmur` and `sub-preprocessor` share the existing bot. A container-local Nix daemon owns a private store; worker slots mount it read-only."
+paths = ["modules/buer/default.nix", "modules/buer/docker-compose.yml", "modules/buer/agent-AGENTS.md", "docs/buer.md"]
 hosts = ["server"]
 
 [[route]]
