@@ -52,6 +52,11 @@ github() {
 
 login=$(github "$api/user" | jq -r '.login // empty')
 [[ -n $login ]] || { echo "pr-review: cannot read the token owner" >&2; exit 1; }
+current=$(github "$api/repos/$repo/pulls/$number" | jq -r '.head.sha // empty')
+if [[ -n $current && $current != "$head" ]]; then
+  echo "pr-review: $repo#$number head moved to $current; skipping stale $head"
+  exit 0
+fi
 if github "$api/repos/$repo/pulls/$number/reviews?per_page=100" |
   jq -e --arg sha "$head" --arg login "$login" \
     'any(.[]; .commit_id == $sha and ((.user.login // "") | ascii_downcase) == ($login | ascii_downcase))' >/dev/null; then
