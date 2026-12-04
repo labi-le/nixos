@@ -83,18 +83,25 @@ export PR_REVIEW_FINDINGS=$run/findings.json
 prompt="Review this pull request now. The unified diff against the base commit is .pr.diff in the current directory. Read AGENTS.md and the guides it points at, then write findings JSON to $PR_REVIEW_FINDINGS exactly as your instructions require."
 
 echo "pr-review: reviewing $repo#$number at $head ($(wc -c <"$worktree/.pr.diff") bytes of diff)"
-set +e
-(
-  cd "$worktree"
-  timeout "${PR_REVIEW_TIMEOUT:-2400}" maki -p --exit-on-done --output-format stream-json \
-    --model "${PR_REVIEW_MODEL:-llm-labile-cc/gemini-4-neon-medium}" \
-    --append-system-prompt "$(cat "${PR_REVIEW_PROMPT:?}")" \
-    --allowed-tools read,grep,glob,list,write \
-    --max-turns 60 \
-    "$prompt"
-)
-agent_rc=$?
-set -e
+agent_rc=1
+for attempt in 1 2 3; do
+  rm -f "$PR_REVIEW_FINDINGS"
+  set +e
+  (
+    cd "$worktree"
+    timeout "${PR_REVIEW_TIMEOUT:-2400}" maki -p --exit-on-done --output-format stream-json \
+      --model "${PR_REVIEW_MODEL:-llm-labile-cc/gemini-4-neon-medium}" \
+      --append-system-prompt "$(cat "${PR_REVIEW_PROMPT:?}")" \
+      --allowed-tools read,grep,glob,list,write \
+      --max-turns 60 \
+      "$prompt"
+  )
+  agent_rc=$?
+  set -e
+  if [[ $agent_rc -eq 0 && -s $PR_REVIEW_FINDINGS ]]; then break; fi
+  echo "pr-review: attempt $attempt failed (exit $agent_rc)" >&2
+  sleep 5
+done
 if [[ $agent_rc -ne 0 ]]; then
   echo "pr-review: agent exited $agent_rc" >&2
   exit 1
