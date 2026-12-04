@@ -8,9 +8,14 @@ require("comment_gate")
 require("git_upstream_gate")
 require("snapcompact")
 
+local thinking = maki.uv.os_getenv("MAKI_ALWAYS_THINKING")
+if thinking == nil or thinking == "" then
+  thinking = "adaptive"
+end
+
 maki.setup({
   always_yolo = true,
-  always_thinking = "adaptive",
+  always_thinking = thinking,
   ui = {
     thinking_lines = -1,
   },

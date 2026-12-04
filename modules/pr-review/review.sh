@@ -154,7 +154,7 @@ for attempt in $(seq 1 "$attempts"); do
   (
     cd "$worktree"
     timeout "${PR_REVIEW_TIMEOUT:-2400}" maki -p --exit-on-done --output-format stream-json \
-      --model "${PR_REVIEW_MODEL:-llm-labile-cc/gemini-4-neon-medium}" \
+      --model "${PR_REVIEW_MODEL:-llm-labile-cc/deepseek-v4.1-flash}" \
       --append-system-prompt "$(cat "${PR_REVIEW_PROMPT:?}")" \
       --allowed-tools read,grep,glob,list,write \
       --max-turns 60 \

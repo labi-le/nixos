@@ -35,6 +35,7 @@ let
   commonEnv = {
     PR_REVIEW_STATE_DIR = cfg.stateDir;
     PR_REVIEW_MODEL = cfg.model;
+    MAKI_ALWAYS_THINKING = cfg.thinkingEffort;
     PR_REVIEW_REPOS = lib.concatStringsSep " " cfg.repositories;
     PR_REVIEW_AUTHOR = cfg.author;
     PR_REVIEW_PROMPT = "${./prompt.md}";
@@ -137,8 +138,13 @@ in
     };
     model = lib.mkOption {
       type = lib.types.str;
-      default = "llm-labile-cc/gemini-4-neon-medium";
+      default = "llm-labile-cc/deepseek-v4.1-flash";
       description = "Model spec passed to maki.";
+    };
+    thinkingEffort = lib.mkOption {
+      type = lib.types.str;
+      default = "max";
+      description = "Reasoning effort maki requests; empty keeps maki's adaptive default.";
     };
     repositories = lib.mkOption {
       type = lib.types.listOf lib.types.str;

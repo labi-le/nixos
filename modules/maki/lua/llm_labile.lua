@@ -34,6 +34,7 @@ local function parse_row(entry)
       info.cache_read_input_token_cost
     ),
     supports_thinking = parse.as_bool(info.supports_reasoning),
+    effort = { supported = info.reasoning_effort_levels or {} },
     supports_vision = info.supports_vision == true,
   }
 end
@@ -42,6 +43,7 @@ maki.provider.register({
   slug = "llm-labile-cc",
   display_name = "llm.labile.cc",
   codec = "openai",
+  openai = { thinking = { dialect = "standard", requires_support = true, effort = { supported = { "minimal", "low", "medium", "high", "xhigh", "max" } } } },
   base_url = "https://llm.labile.cc/v1",
   default_model = "deepseek-v4.1-flash",
   auth = function()
