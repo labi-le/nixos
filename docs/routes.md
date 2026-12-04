@@ -29,7 +29,7 @@ per-service documents under `docs/`.
 | System Modules | Systemd manager settings | `modules/systemd.nix` | pc, fx516, notebook, server |  |
 | System Modules | Journald logging | `modules/journald.nix` | pc, fx516, notebook, server |  |
 | System Modules | ZSH configuration | `modules/shell.nix` | pc, fx516, notebook, server |  |
-| System Modules | tmux terminal multiplexer | `modules/tmux.nix` | pc, fx516, notebook, server | (prefix `Ctrl+a`) |
+| System Modules | tmux terminal multiplexer | `modules/tmux.nix` | pc, fx516, notebook, server | docs/routes-notes.md#tmux |
 | System Modules | Terminal switch | `modules/terminal.nix` | pc, fx516, notebook, server | docs/routes-notes.md#terminal |
 | System Modules | Display monitors | `modules/monitors.nix` | pc, fx516, notebook, server | (declarations); Values set in per-host config |
 | System Modules | Internal panel backlight capability flag | `modules/backlight.nix` | pc, fx516, notebook, server | (per-host); consumed by the waybar `backlight` module and the brightness keys, false on desktops |

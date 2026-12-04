@@ -6,6 +6,12 @@
 
 one place to change the default terminal: `terminal.name` (`ghostty`, `foot` or `alacritty`; default `ghostty`) derives `desktop`, `appId`, `launch`, `launchTmuxSwitcher` argv lists, `imageProtocol` and the `TERMINAL` env (plus `PI_FORCE_IMAGE_PROTOCOL` for terminals without a kitty protocol); Home Manager consumers (enable gates, `xdg-terminal-exec`, mimeapps terminal association, niri/sway keybinds and app_id window rules) read `osConfig.terminal`
 
+## tmux
+
+**Session restore**
+
+`tmux-resurrect` + `tmux-continuum` restore sessions, windows, panes, cwd, layout and the captured pane text. `@continuum-restore on` runs resurrect's restore ~1 s after a server start, so restore happens on the first `tmux` command after a reboot, not at boot: a server started from a systemd unit would hand the restored panes the unit environment (no `WAYLAND_DISPLAY`, no session `PATH`) instead of the desktop one. `exit-empty off` keeps the server that `tmux start-server` creates alive, otherwise it exits before the background restore starts. Processes are deliberately not restarted (`@resurrect-processes false`): the restore runs with no attached client, and resurrect's process restore starts with `switch-client`/`select-pane`, which needs one. `pkgs/tmux-session-switcher.nix` calls `tmux start-server` and, when that server just started, waits up to 4 s for restored sessions before showing fzf, so the first `Mod+Return` after a reboot lists them. Save interval 10 min, saves in `~/.tmux/resurrect`.
+
 ## nvme
 
 **NVMe drive tuning**

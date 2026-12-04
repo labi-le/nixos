@@ -6,6 +6,17 @@
 
 writeShellScriptBin "tmux-session-switcher" ''
     sessions=$(tmux list-sessions -F '#S' 2>/dev/null || true)
+    if [ -z "$sessions" ] && [ -e "''${HOME}/.tmux/resurrect/last" ]; then
+      tmux start-server
+      started=$(tmux display-message -p '#{start_time}' 2>/dev/null || true)
+      if [ -n "$started" ] && [ $(($(date +%s) - started)) -le 10 ]; then
+        for _ in $(seq 1 20); do
+          sleep 0.2
+          sessions=$(tmux list-sessions -F '#S' 2>/dev/null || true)
+          [ -n "$sessions" ] && break
+        done
+      fi
+    fi
     kill_bind=$(cat <<'BIND'
   bspace:transform:if [ -n "$FZF_QUERY" ]; then echo backward-delete-char; else echo "execute-silent(s={}; tmux kill-session -t \"=\$s\" 2>/dev/null)+reload(tmux list-sessions -F \"#S\" 2>/dev/null || true)"; fi
   BIND

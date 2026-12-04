@@ -43,7 +43,8 @@ hosts = ["pc", "fx516", "notebook", "server"]
 [[route]]
 group = "System Modules"
 task = "tmux terminal multiplexer"
-note = "(prefix `Ctrl+a`)"
+note = "(prefix `Ctrl+a`; resurrect/continuum session restore)"
+doc = "docs/routes-notes.md#tmux"
 paths = ["modules/tmux.nix"]
 hosts = ["pc", "fx516", "notebook", "server"]
 

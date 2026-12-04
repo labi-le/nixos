@@ -9,10 +9,18 @@
 
     plugins = with pkgs.tmuxPlugins; [
       tmux-window-name
+      resurrect
+      continuum
     ];
 
     # Plugin @options must precede the plugins' run-shell lines.
     extraConfigBeforePlugins = ''
+      set -g @continuum-restore 'on'
+      set -g @continuum-save-interval '10'
+      set -g @resurrect-processes 'false'
+      set -g @resurrect-capture-pane-contents 'on'
+      set -g exit-empty off
+
       # NixOS window names: tmux-window-name names each window after the pane's
       # foreground program's full argv. On NixOS that argv is a store path
       # (/nix/store/<hash>-<pkg>/{bin,libexec}/<prog>) and, for makeWrapper'd tools, a
