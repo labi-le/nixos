@@ -214,6 +214,21 @@ in
             };
           }
           {
+            name = "pr-review";
+            type = "file";
+            disableDeletion = true;
+            folder = "pr-review";
+            options = {
+              foldersFromFilesStructure = false;
+              path = pkgs.runCommand "grafana-pr-review-dashboards" { nativeBuildInputs = [ pkgs.jq ]; } ''
+                mkdir -p $out
+                jq 'del(.__inputs, .__requires)' \
+                  ${./monitoring/dashboards/pr-review.json} \
+                  > $out/pr-review.json
+              '';
+            };
+          }
+          {
             name = "fail2ban";
             type = "file";
             disableDeletion = true;
@@ -473,11 +488,12 @@ in
 
   # Grafana Alloy ships logs into Loki so they are viewable/greppable in Grafana.
   # (services.promtail was removed in NixOS 26.05 — Alloy is the supported replacement.)
-  # Four sources feed a single loki.write sink:
+  # Five sources feed a single loki.write sink:
   #   - nginx/angie access+error files    -> job="nginx"   (see modules/nginx.nix)
   #   - docker container stdout/stderr    -> job="docker"  (label container=<name>)
   #   - fail2ban (logs to SYSLOG=journal) -> job="fail2ban"
   #   - frp-server (journal)                 -> job="frp"
+  #   - pr-review-hook (journal)             -> job="pr-review"
   services.alloy.enable = true;
 
   environment.etc."alloy/config.alloy".text = ''
@@ -542,6 +558,15 @@ in
     loki.source.journal "frp" {
       matches    = "_SYSTEMD_UNIT=frp-server.service"
       labels     = { job = "frp" }
+      forward_to = [loki.write.local.receiver]
+    }
+
+    // The pull-request reviewer logs attempt outcomes and run summaries to the
+    // journal; ship its unit so the PR review dashboard shows them next to the
+    // retry metrics.
+    loki.source.journal "pr_review" {
+      matches    = "_SYSTEMD_UNIT=pr-review-hook.service"
+      labels     = { job = "pr-review" }
       forward_to = [loki.write.local.receiver]
     }
 

@@ -67,6 +67,9 @@ fi
 run=$runtime/$slug-$number-$head
 rm -rf "$run"
 mkdir -p "$run"
+metrics_dir=$state/metrics
+mkdir -p "$metrics_dir"
+metrics_file=$metrics_dir/$slug.json
 # A failed run must not leave its worktree or findings behind on the tmpfs.
 trap 'git -C "$mirror" worktree prune >/dev/null 2>&1 || true; rm -rf "$run"' EXIT
 
@@ -82,9 +85,62 @@ git -C "$mirror" diff "$base...$head" >"$worktree/.pr.diff"
 export PR_REVIEW_FINDINGS=$run/findings.json
 prompt="Review this pull request now. The unified diff against the base commit is .pr.diff in the current directory. Read AGENTS.md and the guides it points at, then write findings JSON to $PR_REVIEW_FINDINGS exactly as your instructions require."
 
-echo "pr-review: reviewing $repo#$number at $head ($(wc -c <"$worktree/.pr.diff") bytes of diff)"
+record_run() {
+  local outcome=$1 used=$2 error=${3:-} now last_success failures
+  now=$(date +%s)
+  last_success=$(jq -r '.last_success_at // 0' "$metrics_file" 2>/dev/null || echo 0)
+  failures=$(jq -r '.consecutive_failures // 0' "$metrics_file" 2>/dev/null || echo 0)
+  if [[ $outcome == success ]]; then
+    last_success=$now
+    failures=0
+  else
+    failures=$((failures + 1))
+  fi
+  jq -n --arg repo "$repo" --arg head "$head" --arg outcome "$outcome" --arg error "$error" \
+    --argjson attempts "$used" --argjson duration "$((now - run_start))" --argjson finished_at "$now" \
+    --argjson last_success_at "$last_success" --argjson failures "$failures" \
+    '{repo: $repo, head: $head, outcome: $outcome, attempts: $attempts,
+      duration_seconds: $duration, finished_at: $finished_at,
+      last_success_at: $last_success_at, consecutive_failures: $failures}
+     + (if $error == "" then {} else {error: $error} end)' >"$metrics_file.tmp"
+  mv -f "$metrics_file.tmp" "$metrics_file"
+}
+
+error_class() {
+  local rc=$1 file=$2 result
+  result=$(jq -r 'select(.type == "result" and (.is_error // false)) | .result // empty' "$file" 2>/dev/null | tail -1)
+  if [[ -z $result ]]; then
+    if [[ $rc -ne 0 ]]; then printf 'exit_%s' "$rc"; else printf 'no_findings'; fi
+    return
+  fi
+  case $result in
+    *408* | *Timeout* | *timeout*) printf 'timeout' ;;
+    *429* | *"rate limit"*) printf 'rate_limited' ;;
+    *"(400)"* | *BadRequest*) printf 'api_400' ;;
+    *500* | *502* | *503* | *504*) printf 'upstream_5xx' ;;
+    *) printf 'agent_error' ;;
+  esac
+}
+
+backoff() {
+  case $1 in
+    1) printf 10 ;;
+    2) printf 20 ;;
+    3) printf 30 ;;
+    4) printf 45 ;;
+    *) printf 60 ;;
+  esac
+}
+
+attempts=${PR_REVIEW_ATTEMPTS:-10}
+run_start=$(date +%s)
 agent_rc=1
-for attempt in 1 2 3; do
+attempt_used=0
+error=""
+echo "pr-review: reviewing $repo#$number at $head ($(wc -c <"$worktree/.pr.diff") bytes of diff)"
+for attempt in $(seq 1 "$attempts"); do
+  attempt_used=$attempt
+  attempt_start=$(date +%s)
   rm -f "$PR_REVIEW_FINDINGS"
   set +e
   (
@@ -95,20 +151,29 @@ for attempt in 1 2 3; do
       --allowed-tools read,grep,glob,list,write \
       --max-turns 60 \
       "$prompt"
-  )
-  agent_rc=$?
+  ) | tee "$run/attempt-$attempt.jsonl"
+  agent_rc=${PIPESTATUS[0]}
   set -e
-  if [[ $agent_rc -eq 0 && -s $PR_REVIEW_FINDINGS ]]; then break; fi
-  echo "pr-review: attempt $attempt failed (exit $agent_rc)" >&2
-  case $attempt in 1) sleep 20 ;; 2) sleep 90 ;; esac
+  if [[ $agent_rc -eq 0 && -s $PR_REVIEW_FINDINGS ]]; then
+    echo "pr-review: attempt $attempt/$attempts succeeded duration=$(( $(date +%s) - attempt_start ))s"
+    break
+  fi
+  error=$(error_class "$agent_rc" "$run/attempt-$attempt.jsonl")
+  echo "pr-review: attempt $attempt/$attempts failed exit=$agent_rc error=$error duration=$(( $(date +%s) - attempt_start ))s" >&2
+  if [[ $attempt -lt $attempts ]] && [[ $(( $(date +%s) - run_start )) -lt ${PR_REVIEW_RETRY_BUDGET:-900} ]]; then
+    sleep "$(backoff "$attempt")"
+  else
+    break
+  fi
 done
-if [[ $agent_rc -ne 0 ]]; then
-  echo "pr-review: agent exited $agent_rc" >&2
+
+if ! [[ $agent_rc -eq 0 && -s $PR_REVIEW_FINDINGS ]]; then
+  record_run failed "$attempt_used" "$error"
+  echo "pr-review: run=failed repo=$repo head=$head attempts=$attempt_used error=$error duration=$(( $(date +%s) - run_start ))s" >&2
   exit 1
 fi
 
 findings=$PR_REVIEW_FINDINGS
-[[ -s $findings ]] || { echo "pr-review: agent wrote no findings" >&2; exit 1; }
 
 jq --rawfile diff "$worktree/.pr.diff" '
   {
@@ -190,9 +255,12 @@ code=$(github -o "$response" -w '%{http_code}' -X POST --data @"$payload" \
 if [[ $code != 200 && $code != 201 ]]; then
   echo "pr-review: POST review returned $code" >&2
   cat "$response" >&2
+  record_run failed "$attempt_used" "publish_$code"
   exit 1
 fi
 
 echo "pr-review: $event posted for $repo#$number at $head ($(jq '.findings | length' "$run/review.json") finding(s))"
+record_run success "$attempt_used" ""
+echo "pr-review: run=success repo=$repo head=$head attempts=$attempt_used duration=$(( $(date +%s) - run_start ))s"
 git -C "$mirror" worktree remove --force "$worktree" || true
 rm -rf "$run"

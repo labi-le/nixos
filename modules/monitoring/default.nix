@@ -16,6 +16,7 @@
     ./frp.nix
     ./litellm.nix
     ./openwrt-murmur.nix
+    ./pr-review.nix
     ./storage.nix
     ./tidal-syncer.nix
   ];
