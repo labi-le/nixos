@@ -158,7 +158,7 @@ in
     };
     timeoutSeconds = lib.mkOption {
       type = lib.types.int;
-      default = 2400;
+      default = 3600;
       description = "Wall-clock limit for one agent review.";
     };
   };
