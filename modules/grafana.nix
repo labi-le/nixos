@@ -561,9 +561,6 @@ in
       forward_to = [loki.write.local.receiver]
     }
 
-    // The pull-request reviewer logs attempt outcomes and run summaries to the
-    // journal; ship its unit so the PR review dashboard shows them next to the
-    // retry metrics.
     loki.source.journal "pr_review" {
       matches    = "_SYSTEMD_UNIT=pr-review-hook.service"
       labels     = { job = "pr-review" }

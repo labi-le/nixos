@@ -7,7 +7,9 @@ let
   jqFilter = pkgs.writeText "pr-review-metrics.jq" ''
     (.repo | tojson) as $repo
     | "pr_review_last_run_timestamp_seconds{repo=\($repo)} \(.finished_at)",
-      "pr_review_last_success_timestamp_seconds{repo=\($repo)} \(.last_success_at)",
+      (if (.last_success_at // 0) > 0 then
+        "pr_review_last_success_timestamp_seconds{repo=\($repo)} \(.last_success_at)"
+       else empty end),
       "pr_review_last_run_duration_seconds{repo=\($repo)} \(.duration_seconds)",
       "pr_review_last_run_attempts{repo=\($repo)} \(.attempts)",
       "pr_review_consecutive_failures{repo=\($repo)} \(.consecutive_failures)",
@@ -26,15 +28,15 @@ let
     {
       echo '# HELP pr_review_last_run_timestamp_seconds Unix timestamp of the last finished review run.'
       echo '# TYPE pr_review_last_run_timestamp_seconds gauge'
-      echo '# HELP pr_review_last_success_timestamp_seconds Unix timestamp of the last review that was published.'
+      echo '# HELP pr_review_last_success_timestamp_seconds Unix timestamp of the last review that was published; omitted until the first one.'
       echo '# TYPE pr_review_last_success_timestamp_seconds gauge'
       echo '# HELP pr_review_last_run_duration_seconds Wall-clock duration of the last review run.'
       echo '# TYPE pr_review_last_run_duration_seconds gauge'
       echo '# HELP pr_review_last_run_attempts Number of agent attempts the last review run used.'
       echo '# TYPE pr_review_last_run_attempts gauge'
-      echo '# HELP pr_review_consecutive_failures Consecutive runs that exhausted every attempt without publishing a review.'
+      echo '# HELP pr_review_consecutive_failures Consecutive runs that ended without publishing a review.'
       echo '# TYPE pr_review_consecutive_failures gauge'
-      echo '# HELP pr_review_failed_last_run 1 when the last review run exhausted every attempt, 0 otherwise.'
+      echo '# HELP pr_review_failed_last_run 1 when the last review run failed to publish a review, 0 otherwise.'
       echo '# TYPE pr_review_failed_last_run gauge'
       echo '# HELP pr_review_last_error_info Error class of the last failed run; value is always 1.'
       echo '# TYPE pr_review_last_error_info gauge'
@@ -190,12 +192,12 @@ in
         rules = [
           (rule {
             uid = "pr-review-exhausted";
-            title = "The pull-request reviewer exhausted every attempt";
+            title = "The pull-request reviewer failed to publish a review";
             expr = "max by (repo, error, head) (pr_review_last_error_info) > 0";
             for = "2m";
             severity = "warning";
-            summary = "Every review attempt for {{ $labels.repo }} at {{ $labels.head }} failed ({{ $labels.error }}); the pull request keeps its last review or has none.";
-            command = "journalctl -u pr-review-hook -n 160; cat /drive/state/pr-review/metrics/*.json; curl -s 'http://127.0.0.1:3020/api/v1/query?query=pr_review_last_error_info'; https://logs.labile.cc/d/pr-review";
+            summary = "The last review run for {{ $labels.repo }} at {{ $labels.head }} failed to publish ({{ $labels.error }}); the pull request keeps its last review or has none.";
+            command = "journalctl -u pr-review-hook -n 160 --no-pager; cat /drive/state/pr-review/metrics/*.json; curl -s 'http://127.0.0.1:3020/api/v1/query?query=pr_review_last_error_info'; https://logs.labile.cc/d/pr-review";
           })
         ];
       }

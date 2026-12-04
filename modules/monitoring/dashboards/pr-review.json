@@ -13,7 +13,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Age of the last review the service published. A run that exhausts every attempt does not update this timestamp.",
+      "description": "Age of the last review the service published. A run that fails to publish does not update this timestamp; No data means no successful publication since the state file was created.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -82,7 +82,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Runs in a row that used every attempt and still published nothing. One means the alert fired; a published review resets it to zero.",
+      "description": "Runs in a row that ended without publishing a review. One means the alert fired; a published review resets it to zero.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -147,7 +147,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Outcome of the most recent run: FAILED means the agent used every attempt and published nothing.",
+      "description": "Outcome of the most recent run: FAILED means it ended without publishing a review, whether the agent failed or GitHub rejected the POST.",
       "fieldConfig": {
         "defaults": {
           "color": {

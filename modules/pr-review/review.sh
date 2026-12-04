@@ -2,9 +2,9 @@
 # Triggered by the GitHub pull_request webhook. Re-execs itself in the background
 # because GitHub times out the delivery after ten seconds while a review takes
 # minutes; the webhook server answers 200 immediately. Everything this script and
-# the agent print goes to journald, and every intermediate file lives under the
-# service's /run directory, so a review leaves nothing behind on disk except the
-# bare clone cache.
+# the agent print goes to journald, intermediate files live under the service's
+# /run directory, and the outcome is written to metrics/<repo>.json for the
+# Prometheus textfile exporter.
 set -euo pipefail
 # The host's global git config rewrites github.com https URLs to SSH; the
 # service has no key and fetches public repositories over https.
@@ -130,7 +130,11 @@ backoff() {
     2) printf 20 ;;
     3) printf 30 ;;
     4) printf 45 ;;
-    *) printf 60 ;;
+    5) printf 60 ;;
+    6) printf 90 ;;
+    7) printf 120 ;;
+    8) printf 150 ;;
+    *) printf 180 ;;
   esac
 }
 

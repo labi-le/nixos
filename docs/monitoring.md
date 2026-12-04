@@ -318,3 +318,43 @@ memory-exhaustion hang,
 by `groupname` in Grafana identifies which command was holding the memory
 that `oom-kill` (or a hang with no OOM kill at all, as happened on
 2026-09-23 since swap absorbed the pressure instead) could not.
+
+## Pull-request reviewer (`modules/monitoring/pr-review.nix`)
+
+The webhook service (`services.pr-review`, `modules/pr-review`) reviews every
+`farm/*` pull request with `maki` and the `gemini-4-neon-medium` group. A run
+retries the agent up to ten times with 10/20/30/45/60/90/120/150/180-second
+waits and a 900-second retry budget, because the byesu upstream intermittently
+answers `400 Invalid request parameter` for the first request of a session.
+Maki exits 0 on that API error, so a run counts as failed when no
+`findings.json` appears; a rejected publication POST is a failure too. Every
+attempt (exit code, error class, upstream text, duration) and the final
+`run=success` / `run=failed` line go to journald and, through Alloy, to Loki as
+`job="pr-review"`.
+
+The per-repository outcome lands in
+`/drive/state/pr-review/metrics/<repo>.json`. A oneshot
+`pr-review-metrics.service` plus a one-minute timer renders it atomically into
+`/var/lib/prometheus-node-textfile-collector/pr-review.prom`:
+
+- `pr_review_last_run_timestamp_seconds{repo}`;
+- `pr_review_last_success_timestamp_seconds{repo}` — omitted until the first
+  successful publication, so the dashboard shows No data instead of an age
+  measured from the epoch;
+- `pr_review_last_run_duration_seconds{repo}`;
+- `pr_review_last_run_attempts{repo}`;
+- `pr_review_consecutive_failures{repo}`;
+- `pr_review_failed_last_run{repo}` — 1 when the last run failed to publish;
+- `pr_review_last_error_info{repo,error,head}` — present only while the last
+  run failed; carries the error class (`api_400`, `timeout`, `publish_500`, …)
+  and the reviewed head.
+
+`pr-review-exhausted` (warning, `telegram-admin`, `for = 2m`) fires on
+`max by (repo, error, head) (pr_review_last_error_info) > 0`, so the summary
+names the repository, head and error class; it resolves when a run publishes.
+The `PR review` dashboard (`/d/pr-review`) shows the last successful
+publication, the failure streak, the last run's status and attempts, a
+last-failure label table, duration and attempts over time, and the journal
+stream. Operational checks: `systemctl status pr-review-hook
+pr-review-metrics.timer`, `journalctl -u pr-review-hook -n 80`, and `cat
+/drive/state/pr-review/metrics/*.json`.
