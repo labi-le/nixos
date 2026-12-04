@@ -118,7 +118,7 @@ in
     };
     model = lib.mkOption {
       type = lib.types.str;
-      default = "llm-labile-cc/gemini-4-argon";
+      default = "llm-labile-cc/gemini-4-neon-medium";
       description = "Model spec passed to maki.";
     };
     repositories = lib.mkOption {

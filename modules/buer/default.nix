@@ -17,7 +17,7 @@ let
   reviewerBots = "chatgpt-codex-connector,gemini-code-assist";
   reviewerBotLogin = lib.concatMapStringsSep "," (bot: "${bot}[bot]") (lib.splitString "," reviewerBots);
   model = "llm-labile/deepseek-v4.1-flash";
-  modelRoles = "review_pr=llm-labile/gemini-4-argon";
+  modelRoles = "review_pr=llm-labile/gemini-4-neon-medium";
   maxConcurrency = 3;
   toolchainNixpkgs = pkgs.fetchFromGitHub {
     owner = "NixOS";

@@ -79,8 +79,8 @@ the host's `omp`. The wire format changed between `v18.8.9` and `v18.10.0`
   restriction, so discovery sees every proxy group; it is injected as
   `ROBOMP_LITELLM_KEY`. The bot's own `ROBOMP_MODEL` still pins
   `llm-labile/deepseek-v4.1-flash`, and `ROBOMP_MODEL_ROLES` maps task kinds to
-  their own pools (`review_pr=llm-labile/gemini-4-argon`), so reviews run on
-  Argon while coding stays on deepseek. The role map is a local patch
+  their own pools (`review_pr=llm-labile/gemini-4-neon-medium`), so reviews run on
+  the Neon medium tier while coding stays on deepseek. The role map is a local patch
   (`model-roles.patch`): upstream only has `ROBOMP_RELEASE_MODEL` for
   `handle_release_ci`, and unlisted kinds fall back to `ROBOMP_MODEL`. The generated
   `models.yml` declares one provider, `llm-labile`, base URL
