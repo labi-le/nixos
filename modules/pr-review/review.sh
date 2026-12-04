@@ -100,7 +100,7 @@ for attempt in 1 2 3; do
   set -e
   if [[ $agent_rc -eq 0 && -s $PR_REVIEW_FINDINGS ]]; then break; fi
   echo "pr-review: attempt $attempt failed (exit $agent_rc)" >&2
-  sleep 5
+  case $attempt in 1) sleep 20 ;; 2) sleep 90 ;; esac
 done
 if [[ $agent_rc -ne 0 ]]; then
   echo "pr-review: agent exited $agent_rc" >&2
