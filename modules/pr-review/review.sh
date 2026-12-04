@@ -115,21 +115,60 @@ if [[ $blocking -gt 0 || $(jq -r '.verdict' "$run/review.json") == request_chang
 fi
 
 body=$run/body.md
-jq -r '
-  ([.summary | select(. != "")])
-  + [
-      .findings[]
-      | "\n#### " + .severity + " — `" + .file
-        + (if .line then ":" + (.line | tostring) else "" end)
-        + "`\n" + .claim
-        + (if (.evidence // "") != "" then "\n\n> " + .evidence else "" end)
-    ]
-  | join("\n")
-' "$run/review.json" >"$body"
+# Right-side ("new file") line numbers present in the diff, so every inline
+# comment anchors to a line GitHub can attach it to; anything else stays in the
+# review body.
+jq -R -n --rawfile diff "$worktree/.pr.diff" '
+  ($diff | split("\n")) as $lines
+  | reduce range(0; $lines | length) as $i (
+      {file: null, next: 0, anchors: {}};
+      $lines[$i] as $text
+      | if ($text | startswith("diff --git ")) then
+          .file = null | .next = 0
+        elif ($text | startswith("+++ b/")) then
+          .file = ($text | ltrimstr("+++ b/")) | .next = 0
+        elif ($text | test("^@@ -[0-9]+(,[0-9]+)? \\+[0-9]+")) then
+          .next = ($text | capture("\\+(?<n>[0-9]+)").n | tonumber)
+        elif ($text == "" or ($text | startswith("\\"))) then .
+        elif .file != null and .next > 0 then
+          if ($text | startswith("-")) then .
+          else
+            (.anchors["\(.file):\(.next)"] = true) | .next += 1
+          end
+        else . end)
+  | .anchors
+' >"$run/anchors.json"
+
+jq -n --slurpfile anchors "$run/anchors.json" --slurpfile review "$run/review.json" '
+  def anchor($set; $file; $line):
+    first(($line, $line + 1, $line - 1, $line + 2, $line - 2, $line + 3, $line - 3)
+          | select($set["\($file):\(.)"] != null)) // null;
+  ($anchors[0] // {}) as $set
+  | [ $review[0].findings[]
+      | . as $f
+      | {f: $f,
+         at: (if $f.line != null then anchor($set; $f.file; $f.line) else null end)} ] as $rows
+  | {
+      comments: [
+        $rows[] | select(.at != null)
+        | {path: .f.file, line: .at, side: "RIGHT",
+           body: ("**" + .f.severity + "**\n\n" + .f.claim
+                  + (if (.f.evidence // "") != "" then "\n\n> " + .f.evidence else "" end))}
+      ],
+      body: ([ $review[0].summary | select(. != "") ]
+             + [ $rows[] | select(.at == null)
+                 | "\n#### " + .f.severity + " — `" + .f.file
+                   + (if .f.line then ":" + (.f.line | tostring) else "" end)
+                   + "`\n" + .f.claim
+                   + (if (.f.evidence // "") != "" then "\n\n> " + .f.evidence else "" end) ]
+             | join("\n"))
+    }
+' >"$run/render.json"
+jq -r '.body' "$run/render.json" >"$body"
 
 payload=$run/payload.json
-jq -n --arg sha "$head" --arg event "$event" --rawfile body "$body" \
-  '{commit_id: $sha, event: $event, body: $body}' >"$payload"
+jq -n --arg sha "$head" --arg event "$event" --slurpfile render "$run/render.json" \
+  '{commit_id: $sha, event: $event, body: $render[0].body, comments: $render[0].comments}' >"$payload"
 
 response=$run/response.json
 code=$(github -o "$response" -w '%{http_code}' -X POST --data @"$payload" \
