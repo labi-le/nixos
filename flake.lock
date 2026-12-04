@@ -1539,11 +1539,11 @@
     },
     "tidal-syncer": {
       "locked": {
-        "lastModified": 1796373026,
-        "narHash": "sha256-gtTN6JIire09keHS5SQGCwuy8YCa7IdyuG6sBYbPFEo=",
+        "lastModified": 1796374985,
+        "narHash": "sha256-SM+TkczOM+dYuNHnZiUvAATizB9jTF1Td5HFFkMWv9U=",
         "ref": "refs/heads/main",
-        "rev": "f55109ef8be5ff5d436a41247a4989c47a86f4de",
-        "revCount": 112,
+        "rev": "5314fd96c32116fbbae2924174b51c31b026f963",
+        "revCount": 121,
         "type": "git",
         "url": "ssh://git@github.com/labi-le/tidal-syncer"
       },
