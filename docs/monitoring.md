@@ -345,9 +345,11 @@ The per-repository outcome lands in
 - `pr_review_last_run_attempts{repo}`;
 - `pr_review_consecutive_failures{repo}`;
 - `pr_review_failed_last_run{repo}` — 1 when the last run failed to publish;
-- `pr_review_last_error_info{repo,error,head}` — present only while the last
-  run failed; carries the error class (`api_400`, `timeout`, `publish_500`, …)
-  and the reviewed head.
+- `pr_review_last_error_info{repo,error,head,upstream}` — present only while the
+  last run failed; carries the error class (`api_400`, `timeout`,
+  `publish_500`, …), the reviewed head, and up to 200 characters of the
+  upstream response collapsed to one line and stripped of angle brackets, so
+  the alert summary shows the actual reason instead of only the class.
 
 `pr-review-exhausted` (warning, `telegram-admin`, `for = 2m`) fires on
 `max by (repo, error, head) (pr_review_last_error_info) > 0`, so the summary
