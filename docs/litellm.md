@@ -664,34 +664,20 @@ Verify: `omp models llm-labile --json` lists exactly the key's groups with
 `403 key_model_access_denied` on first use means the client pinned its roster
 instead of discovering it.
 
-### Daily request limit for one group
+### Access to `gemini-4-argon`
 
-`gemini-4-argon` is billed by byesu's own tariff and records zero spend
-locally, so no dollar budget can throttle it. The hook
-`modules/litellm/argon-daily-limit.py` is another
-`LITELLM_WORKER_STARTUP_HOOKS` entry: it counts admitted requests per API key
-per UTC day and raises `ProxyRateLimitError` — a 429 carrying `retry-after` to
-midnight UTC — once a key has used `ARGON_DAILY_REQUEST_LIMIT` (50). The
-counter is keyed by the key's hash, so revoking and reissuing a key starts from
-zero, and it persists to `/var/lib/litellm-limits/argon-daily.json`, one small
-rewrite per admitted request. The day is a field in that file, so a restart
-neither wipes the count nor resets the day; a rejected request does not consume
-quota.
+`gemini-4-argon` is reserved for the master key and four aliases: `labile`,
+`pr-reviewer`, `murmur-pr-reviewer` and `buer-agent`. The hook
+`modules/litellm/argon-access.py` is another `LITELLM_WORKER_STARTUP_HOOKS`
+entry: `async_pre_call_hook` looks at the requested model's last path segment,
+admits the master key by role (`proxy_admin` / `proxy_admin_viewer`) and keys
+whose alias is in `ARGON_ALLOWED_ALIASES`, and answers every other key with
+`403 invalid_request_error` naming the allowed aliases. There is no counter and
+no state file: the hook is a gate, not a quota.
 
-`ARGON_DAILY_REQUEST_LIMIT_EXEMPT` lists aliases that never reach the counter:
-`labile`, `pr-reviewer`, `murmur-pr-reviewer` and `buer-agent`. Requests with
-the master key are exempt by role (`proxy_admin`), which keeps the console, the
-spend tooling and `litellm-key` working even with every user key spent.
-Exemption is by alias, so a key created with one of those names skips the cap —
-the price of naming people rather than hashes, and why the list lives in
-`default.nix` next to the limit.
-
-Measured 2026-11-09 on the deployed proxy with a throwaway key scoped to
-`gemini-4-argon` and a 52-request loop: `{"200": 50, "429": 2}`, the 51st
-answering `gemini-4-argon accepts 50 requests per key per UTC day; this key
-used 50. The counter resets at 00:00 UTC.`, while the master key still got
-`200` on the same group and a key carrying an exempt alias at the limit was
-admitted.
+Measured 2026-12-04 on the deployed proxy: a throwaway key outside the list
+answers `403` with `"type": "invalid_request_error"`, while the master key
+passes the gate and reaches byesu (`503` until byesu serves the model).
 
 ## Keys and usage from the command line
 
@@ -1179,16 +1165,14 @@ login.
   attempts per pool request. A stalled pool upstream must show three attempts
   and then `408`; a fourth attempt or a `429` with `retry-after` means a bench
   crept back in.
-- The argon daily limit is installed: `docker logs litellm 2>&1 | grep
-  'argon daily limit'` → `argon daily limit: gemini-4-argon 50 requests per key
-  per UTC day, exempt aliases ['buer-agent', 'labile', 'murmur-pr-reviewer',
-  'pr-reviewer'], state /var/lib/litellm-limits/argon-daily.json`. The counters
-  themselves: `docker exec litellm cat /var/lib/litellm-limits/argon-daily.json`
-  → `{"day": "2026-11-09", "counts": {"<key hash>": 12}}`. A key at its cap
-  answers `429` with `"type": "daily_request_limit"`; a key whose alias is on the
-  exempt list, and any request made with the master key, stays at `200` — if one
-  of those 429s, the hook read the wrong field and the counter is being written
-  for the wrong identity.
+- The argon access gate is installed: `docker logs litellm 2>&1 | grep
+  'argon access'` → `argon access: gemini-4-argon limited to the master key and
+  aliases ['buer-agent', 'labile', 'murmur-pr-reviewer', 'pr-reviewer']`. A key
+  outside that list answers `403` with `"type": "invalid_request_error"` and a
+  message naming the aliases; an allowed alias and the master key pass the gate
+  and reach byesu (`503` until byesu serves `gemini-4-argon`). No line means
+  `LITELLM_WORKER_STARTUP_HOOKS` lost the entry or `argon-access.py` is not
+  mounted, and every key can then call the group.
 - Provider limits are published:
   `cat /var/lib/prometheus-node-textfile-collector/litellm-provider-limits.prom`
   → five pool accounts with three windows each, then the Codex block;
