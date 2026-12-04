@@ -24,7 +24,9 @@ a regression, a security or resource bound, a falsified document, or a weakened 
 Do not report style preferences, missing tests without a concrete failure they would
 catch, or speculation. Every finding must name a file that appears in `.pr.diff`, and
 `line`, when present, must be a line the diff adds. `evidence` quotes the exact code or
-document text that proves the claim.
+document text that proves the claim — plain text with its original indentation, no
+markdown fences, no backticks and no `>` quote markers; the publisher wraps it in a
+code block itself.
 
 Write exactly one JSON object to the path in the `PR_REVIEW_FINDINGS` environment
 variable (an absolute path outside the checkout):

@@ -159,15 +159,15 @@ jq -n --slurpfile anchors "$run/anchors.json" --slurpfile review "$run/review.js
       comments: [
         $rows[] | select(.at != null)
         | {path: .f.file, line: .at, side: "RIGHT",
-           body: ("**" + .f.severity + "**\n\n" + .f.claim
-                  + (if (.f.evidence // "") != "" then "\n\n> " + .f.evidence else "" end))}
+           body: ("**" + .f.severity + "**\n\n" + (.f.claim | rtrimstr("\n"))
+                  + (if (.f.evidence // "") != "" then "\n\n```\n" + (.f.evidence | rtrimstr("\n")) + "\n```" else "" end))}
       ],
       body: ([ $review[0].summary | select(. != "") ]
              + [ $rows[] | select(.at == null)
                  | "\n#### " + .f.severity + " — `" + .f.file
                    + (if .f.line then ":" + (.f.line | tostring) else "" end)
-                   + "`\n" + .f.claim
-                   + (if (.f.evidence // "") != "" then "\n\n> " + .f.evidence else "" end) ]
+                   + "`\n" + (.f.claim | rtrimstr("\n"))
+                   + (if (.f.evidence // "") != "" then "\n\n```\n" + (.f.evidence | rtrimstr("\n")) + "\n```" else "" end) ]
              | join("\n"))
     }
 ' >"$run/render.json"
