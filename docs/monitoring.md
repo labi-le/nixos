@@ -323,7 +323,9 @@ that `oom-kill` (or a hang with no OOM kill at all, as happened on
 
 The webhook service (`services.pr-review`, `modules/pr-review`) reviews every
 `farm/*` pull request with `maki` and the `deepseek-v4.1-flash` group at maximum
-reasoning effort. A run
+reasoning effort. Up to five reviews run at once (`services.pr-review.concurrency`);
+further dispatches wait for a free slot, and a duplicate dispatch of the same pull
+request exits instead of reviewing it twice. A run
 retries the agent up to ten times with 10/20/30/45/60/90/120/150/180-second
 waits and a 900-second retry budget, because the upstream intermittently
 answers `400 Invalid request parameter` for the first request of a session.

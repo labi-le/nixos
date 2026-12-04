@@ -40,8 +40,29 @@ esac
 slug=${repo//\//-}
 mirror=$state/repos/$slug.git
 mkdir -p "$state/repos"
-exec 9>"$runtime/lock"
-flock -w 7200 9 || { echo "pr-review: lock timeout" >&2; exit 1; }
+exec 8>"$runtime/pr-$slug-$number.lock"
+flock -n 8 || { echo "pr-review: $repo#$number is already being reviewed" >&2; exit 0; }
+
+concurrency=${PR_REVIEW_CONCURRENCY:-5}
+slot_deadline=$(( $(date +%s) + 7200 ))
+slot=""
+while [[ -z $slot ]]; do
+  for candidate in $(seq 1 "$concurrency"); do
+    exec {slot_fd}>"$runtime/slot-$candidate.lock"
+    if flock -n "$slot_fd"; then
+      slot=$candidate
+      break
+    fi
+    exec {slot_fd}>&-
+  done
+  if [[ -z $slot ]]; then
+    if [[ $(date +%s) -ge $slot_deadline ]]; then
+      echo "pr-review: timed out waiting for a free review slot" >&2
+      exit 1
+    fi
+    sleep 2
+  fi
+done
 
 token=${PR_REVIEW_GITHUB_TOKEN:?PR_REVIEW_GITHUB_TOKEN is not set}
 api=https://api.github.com
@@ -104,8 +125,8 @@ record_run() {
       duration_seconds: $duration, finished_at: $finished_at,
       last_success_at: $last_success_at, consecutive_failures: $failures}
      + (if $error == "" then {} else {error: $error} end)
-     + (if $upstream == "" then {} else {upstream: $upstream} end)' >"$metrics_file.tmp"
-  mv -f "$metrics_file.tmp" "$metrics_file"
+     + (if $upstream == "" then {} else {upstream: $upstream} end)' >"$metrics_file.$$.tmp"
+  mv -f "$metrics_file.$$.tmp" "$metrics_file"
 }
 
 classify_failure() {

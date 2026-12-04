@@ -40,6 +40,7 @@ let
     PR_REVIEW_AUTHOR = cfg.author;
     PR_REVIEW_PROMPT = "${./prompt.md}";
     PR_REVIEW_TIMEOUT = toString cfg.timeoutSeconds;
+    PR_REVIEW_CONCURRENCY = toString cfg.concurrency;
   };
 
   # The webhook secret never reaches the store: the unit fills it in at start.
@@ -160,6 +161,11 @@ in
       type = lib.types.int;
       default = 3600;
       description = "Wall-clock limit for one agent review.";
+    };
+    concurrency = lib.mkOption {
+      type = lib.types.int;
+      default = 5;
+      description = "Reviews allowed at once; further dispatches wait for a free slot.";
     };
   };
 
