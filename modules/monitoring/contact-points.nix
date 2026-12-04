@@ -38,7 +38,7 @@
     let
       template = ''
         {{ if eq .Status "resolved" }}<b>RESOLVED · {{ .GroupLabels.alertname }}</b>{{ else }}<b>FIRING · {{ .GroupLabels.alertname }}</b>{{ end }}
-        {{ range .Alerts }}{{ .Annotations.summary }}
+        {{ range .Alerts }}— {{ .Annotations.summary }}
         {{ if and (ne $.Status "resolved") .Labels.message }}<pre>{{ .Labels.message }}</pre>
         {{ end }}{{ if and (ne $.Status "resolved") .Annotations.command }}<pre>{{ .Annotations.command }}</pre>
         {{ end }}{{ if .Annotations.Error }}<pre>evaluation error: {{ .Annotations.Error }}</pre>
