@@ -67,6 +67,8 @@ fi
 run=$runtime/$slug-$number-$head
 rm -rf "$run"
 mkdir -p "$run"
+# A failed run must not leave its worktree or findings behind on the tmpfs.
+trap 'git -C "$mirror" worktree prune >/dev/null 2>&1 || true; rm -rf "$run"' EXIT
 
 [[ -d $mirror ]] || git init -q --bare "$mirror"
 git -C "$mirror" fetch -q --no-tags "https://github.com/$repo.git" \
