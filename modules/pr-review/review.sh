@@ -91,9 +91,18 @@ mkdir -p "$run"
 metrics_dir=$state/metrics
 mkdir -p "$metrics_dir"
 metrics_file=$metrics_dir/$slug.json
+git_lock=$runtime/git-$slug.lock
 # A failed run must not leave its worktree or findings behind on the tmpfs.
-trap 'git -C "$mirror" worktree prune >/dev/null 2>&1 || true; rm -rf "$run"' EXIT
+cleanup() {
+  exec 7>"$git_lock"
+  flock 7
+  git -C "$mirror" worktree prune >/dev/null 2>&1 || true
+  rm -rf "$run"
+}
+trap cleanup EXIT
 
+exec 7>"$git_lock"
+flock 7
 [[ -d $mirror ]] || git init -q --bare "$mirror"
 git -C "$mirror" fetch -q --no-tags "https://github.com/$repo.git" \
   "+$head:refs/review/head" "+$base:refs/review/base"
@@ -102,6 +111,7 @@ worktree=$run/work
 git -C "$mirror" worktree prune
 git -C "$mirror" worktree add -q --detach "$worktree" "$head"
 git -C "$mirror" diff "$base...$head" >"$worktree/.pr.diff"
+flock -u 7
 
 export PR_REVIEW_FINDINGS=$run/findings.json
 prompt="Review this pull request now. The unified diff against the base commit is .pr.diff in the current directory. Read AGENTS.md and the guides it points at, then write findings JSON to $PR_REVIEW_FINDINGS exactly as your instructions require."

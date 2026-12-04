@@ -24,6 +24,7 @@ for repo in ${PR_REVIEW_REPOS:-}; do
                    and ((.user.login // "") | ascii_downcase) == ($login | ascii_downcase))')
       [[ $reviewed == true ]] && continue
       echo "pr-review-sweep: $repo#$number at ${head:0:8} has no reviewer review; dispatching"
-      "$runner" synchronize "$number" false "$head" "$base" "$author" "$repo" || true
+      "$runner" synchronize "$number" false "$head" "$base" "$author" "$repo" &
     done
+    wait || true
 done
