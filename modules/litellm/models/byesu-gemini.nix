@@ -4,6 +4,7 @@ let
     apiBase = "https://byesu.com/v1";
     apiKeyEnv = "os.environ/BYESU_API_KEY";
     retries = 0;
+    streamTimeout = 300;
     inputCostPerToken = 0;
     outputCostPerToken = 0;
     cacheReadInputTokenCost = 0;

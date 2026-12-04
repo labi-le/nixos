@@ -123,7 +123,7 @@ let
       litellm_params = {
         model = group.upstream;
         timeout = 900;
-        stream_timeout = 60;
+        stream_timeout = group.streamTimeout or 60;
         max_retries = retries;
         num_retries = retries;
         input_cost_per_token = group.inputCostPerToken;
