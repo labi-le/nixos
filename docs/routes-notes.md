@@ -22,7 +22,7 @@ DRAM-less Patriot M.2 P300 512GB: `services.fstrim.interval` is `daily` (upstrea
 
 **LLM gateway and provider API keys for omp/maki hosts**
 
-(agenix `llm-labile-env` holds the scoped LiteLLM key behind omp's `llm-labile` provider in `modules/omp/settings/providers.nix`; `byesu-env` and `plusvibe-env` hold the direct providers' keys; agenix `opencode-litellm-master-key` stays the admin key for the gateway and the `closerouter` key; the gateway's own `opencode-go` account keys are a separate secret, `secrets/opencode-go-pool-env.age`, server-only, declared in `modules/litellm/default.nix`); Enabled for pc, server, notebook (hosts listed in the module)
+(agenix `llm-labile-env` holds the scoped LiteLLM key behind omp's `llm-labile` provider in `modules/omp/settings/providers.nix`; `byesu-env`, `plusvibe-env` and `refuseless-env` hold the direct providers' keys; agenix `opencode-litellm-master-key` stays the admin key for the gateway and the `closerouter` key; the gateway's own `opencode-go` account keys are a separate secret, `secrets/opencode-go-pool-env.age`, server-only, declared in `modules/litellm/default.nix`); Enabled for pc, server, notebook (hosts listed in the module)
 
 ## firewall
 

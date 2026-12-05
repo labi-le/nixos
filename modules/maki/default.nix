@@ -27,6 +27,7 @@ in
     "L+ ${configDir}/AGENTS.md - - - - ${./AGENTS.md}"
     "L+ ${configDir}/lua/byesu.lua - - - - ${./lua/byesu.lua}"
     "L+ ${configDir}/lua/plusvibe.lua - - - - ${./lua/plusvibe.lua}"
+    "L+ ${configDir}/lua/refuseless.lua - - - - ${./lua/refuseless.lua}"
     "L+ ${configDir}/lua/closerouter.lua - - - - ${./lua/closerouter.lua}"
     "L+ ${configDir}/lua/llm_labile.lua - - - - ${./lua/llm_labile.lua}"
     "L+ ${configDir}/lua/inkling.lua - - - - ${./lua/inkling.lua}"

@@ -35,6 +35,13 @@ let
     else
       "PLUSVIBE_API_KEY";
 
+  refuselessSecret = config.age.secrets.refuseless-env or null;
+  refuselessKey =
+    if refuselessSecret != null then
+      "!${pkgs.gnused}/bin/sed -n 's/^REFUSELESS_API_KEY=//p' ${refuselessSecret.path}"
+    else
+      "REFUSELESS_API_KEY";
+
   modelsYml = pkgs.writeText "models.yml" (
     builtins.toJSON {
       providers = {
@@ -58,6 +65,14 @@ let
           baseUrl = "https://plusvibeapi.ru/v1";
           api = "openai-completions";
           apiKey = plusvibeKey;
+          discovery = {
+            type = "openai-models-list";
+          };
+        };
+        refuseless = {
+          baseUrl = "https://api.refuseless.com/v1";
+          api = "openai-completions";
+          apiKey = refuselessKey;
           discovery = {
             type = "openai-models-list";
           };

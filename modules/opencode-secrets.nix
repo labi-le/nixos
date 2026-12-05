@@ -42,5 +42,12 @@ in
       mode = "0400";
     };
 
+    age.secrets.refuseless-env = {
+      file = ../secrets/refuseless-env.age;
+      owner = user.name;
+      group = config.users.users.${user.name}.group;
+      mode = "0400";
+    };
+
   };
 }
