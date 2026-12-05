@@ -77,7 +77,7 @@ in
       environment = {
         PYTHONPATH = "/app";
         LITELLM_WORKER_STARTUP_HOOKS = "opencode_go_usage:install_usage_route,opencode_session:install_session_forwarder,reasoning_params:install_reasoning_effort_params,stream_gate:install_stream_gate,byesu_provider:install_byesu_provider,chatgpt_guard:install_chatgpt_guard,argon_access:install_argon_access";
-        ARGON_ALLOWED_ALIASES = "labile,pr-reviewer,murmur-pr-reviewer,buer-agent";
+        ARGON_ALLOWED_ALIASES = "labile,pr-reviewer,buer-agent";
         OPENCODE_USAGE_LIMIT_PERCENT = "100";
         TZ = ":/etc/localtime-host";
       };

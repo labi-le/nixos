@@ -667,8 +667,8 @@ instead of discovering it.
 
 ### Access to `gemini-4-argon`
 
-`gemini-4-argon` is reserved for the master key and four aliases: `labile`,
-`pr-reviewer`, `murmur-pr-reviewer` and `buer-agent`. The hook
+`gemini-4-argon` is reserved for the master key and three aliases: `labile`,
+`pr-reviewer` and `buer-agent`. The hook
 `modules/litellm/argon-access.py` is another `LITELLM_WORKER_STARTUP_HOOKS`
 entry: `async_pre_call_hook` looks at the requested model's last path segment,
 admits the master key by role (`proxy_admin` / `proxy_admin_viewer`) and keys
@@ -1168,7 +1168,7 @@ login.
   crept back in.
 - The argon access gate is installed: `docker logs litellm 2>&1 | grep
   'argon access'` → `argon access: gemini-4-argon limited to the master key and
-  aliases ['buer-agent', 'labile', 'murmur-pr-reviewer', 'pr-reviewer']`. A key
+  aliases ['buer-agent', 'labile', 'pr-reviewer']`. A key
   outside that list answers `403` with `"type": "invalid_request_error"` and a
   message naming the aliases; an allowed alias and the master key pass the gate
   and reach byesu (`503` until byesu serves `gemini-4-argon`). No line means

@@ -6,7 +6,7 @@ from litellm.integrations.custom_logger import CustomLogger
 from litellm.proxy._types import ProxyException
 
 MODEL = "gemini-4-argon"
-DEFAULT_ALLOWED = "labile,pr-reviewer,murmur-pr-reviewer,buer-agent"
+DEFAULT_ALLOWED = "labile,pr-reviewer,buer-agent"
 
 
 def _allowed_aliases():
