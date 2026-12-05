@@ -103,6 +103,9 @@ let
         Restart = "always";
         RestartSec = 5;
       };
+      restartTriggers = [
+        (builtins.hashFile "sha256" config.age.secrets.telegram-mcp.file)
+      ];
     };
   };
 in
