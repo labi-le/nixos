@@ -90,7 +90,10 @@ rm -rf "$run"
 mkdir -p "$run"
 metrics_dir=$state/metrics
 mkdir -p "$metrics_dir"
+backoff_dir=$state/backoff
+mkdir -p "$backoff_dir"
 metrics_file=$metrics_dir/$slug.json
+backoff_file=$backoff_dir/$slug-$number.json
 git_lock=$runtime/git-$slug.lock
 # A failed run must not leave its worktree or findings behind on the tmpfs.
 cleanup() {
@@ -124,8 +127,15 @@ record_run() {
   if [[ $outcome == success ]]; then
     run_last_success=$now
     run_failures=0
+    rm -f "$backoff_file"
   else
     run_failures=$((run_failures + 1))
+    # The sweep runs every minute; a head that just exhausted its retries must
+    # not be dispatched again on the next tick.
+    jq -n --arg head "$head" --argjson finished_at "$now" \
+      '{head: $head, finished_at: $finished_at}' >"$backoff_file.$$.tmp" &&
+      mv -f "$backoff_file.$$.tmp" "$backoff_file" ||
+      true
   fi
   jq -n --arg repo "$repo" --arg head "$head" --arg outcome "$outcome" --arg error "$error" \
     --arg upstream "$detail" \

@@ -356,11 +356,18 @@ The per-repository outcome lands in
 
 The webhook only reacts to pushes, so a failed run or a lost delivery would
 leave a pull request unreviewed until the next push. `pr-review-sweep.timer`
-therefore re-checks every open pull request every 15 minutes and dispatches one
-review for any head without a reviewer review; the head and
-reviewed-at-head checks inside `review.sh` make the sweep idempotent and safe to
-run while a review is in progress. Each sweep runs synchronously, so the timer
-never starts a second sweep while one is still dispatching.
+therefore checks every open pull request every minute and re-delivers a signed
+`pull_request` payload to the webhook for any head without a reviewer review;
+the head, reviewed-at-head, per-PR lock and failure-backoff checks make the
+sweep idempotent and safe to run while a review is in progress. The sweep
+finishes in seconds and never runs a review itself, so a busy reviewer does not
+delay the next reconciliation, and a missed delivery is retried within about a
+minute of the hook coming back.
+
+A head whose run exhausted its retries is not dispatched again for 15 minutes:
+`review.sh` writes `backoff/<repo>-<number>.json` on failure and removes it on
+success, and the sweep honours that marker. The sweep only lists the first 100
+open pull requests per repository.
 
 `pr-review-exhausted` (warning, `telegram-admin`, `for = 2m`) fires on
 `max by (repo, error, head) (pr_review_last_error_info) > 0`, so the summary

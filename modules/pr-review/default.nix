@@ -28,6 +28,8 @@ let
       coreutils
       curl
       jq
+      openssl
+      util-linux
     ];
     text = builtins.readFile ./sweep.sh;
   };
@@ -41,6 +43,7 @@ let
     PR_REVIEW_PROMPT = "${./prompt.md}";
     PR_REVIEW_TIMEOUT = toString cfg.timeoutSeconds;
     PR_REVIEW_CONCURRENCY = toString cfg.concurrency;
+    PR_REVIEW_PORT = toString cfg.port;
   };
 
   # The webhook secret never reaches the store: the unit fills it in at start.
@@ -206,23 +209,20 @@ in
 
     systemd.services.pr-review-sweep = {
       description = "Dispatch reviews for pull requests the webhook missed";
-      after = [ "network-online.target" ];
+      after = [ "network-online.target" "pr-review-hook.service" ];
       wants = [ "network-online.target" ];
       path = [
         pkgs.curl
         pkgs.jq
       ];
-      environment = commonEnv // {
-        PR_REVIEW_RUNNER = "${runner}/bin/pr-review-run";
-        PR_REVIEW_DETACHED = "1";
-      };
+      environment = commonEnv;
       serviceConfig = {
         Type = "oneshot";
         User = user.name;
         Group = config.users.users.${user.name}.group;
         EnvironmentFile = cfg.envFile;
         ExecStart = "${sweep}/bin/pr-review-sweep";
-        TimeoutStartSec = "6h";
+        TimeoutStartSec = "2min";
         NoNewPrivileges = true;
       };
     };
@@ -231,8 +231,9 @@ in
       description = "Re-dispatch unreviewed pull requests";
       wantedBy = [ "timers.target" ];
       timerConfig = {
-        OnBootSec = "10min";
-        OnUnitActiveSec = "15min";
+        OnBootSec = "1min";
+        OnUnitActiveSec = "1min";
+        AccuracySec = "10s";
         Unit = "pr-review-sweep.service";
       };
     };
