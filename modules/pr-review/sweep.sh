@@ -73,6 +73,7 @@ for repo in ${PR_REVIEW_REPOS:-}; do
       warn "cannot reach the webhook for $repo#$number"
     fi
   done < <(github "$api/repos/$repo/pulls?state=open&per_page=100" |
-    jq -r '.[] | select(.draft == false)
+    jq -r --arg author "${PR_REVIEW_AUTHOR:-int8-ptr}" \
+      '.[] | select(.draft == false and .user.login == $author)
            | [.number, .head.sha, .base.sha, .user.login] | @tsv')
 done
