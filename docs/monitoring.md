@@ -359,7 +359,9 @@ leave a pull request unreviewed until the next push. `pr-review-sweep.timer`
 therefore checks every open pull request every minute and re-delivers a signed
 `pull_request` payload to the webhook for any head without a reviewer review;
 the head, reviewed-at-head, per-PR lock and failure-backoff checks make the
-sweep idempotent and safe to run while a review is in progress. The sweep
+sweep idempotent and safe to run while a review is in progress. A run whose head
+moved while the agent was working drops the result instead of posting it against
+the old commit, so the next tick reviews the new head. The sweep
 finishes in seconds and never runs a review itself, so a busy reviewer does not
 delay the next reconciliation, and a missed delivery is retried within about a
 minute of the hook coming back.

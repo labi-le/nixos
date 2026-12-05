@@ -294,6 +294,15 @@ jq -n --slurpfile anchors "$run/anchors.json" --slurpfile review "$run/review.js
 ' >"$run/render.json"
 jq -r '.body' "$run/render.json" >"$body"
 
+# The run lasts minutes; a review for the head it started on would land after
+# the head moved and overwrite the badge with a verdict on an older commit. The
+# sweep re-dispatches the new head within a minute, so drop this one instead.
+current=$(github "$api/repos/$repo/pulls/$number" | jq -r '.head.sha // empty')
+if [[ -n $current && $current != "$head" ]]; then
+  echo "pr-review: $repo#$number head moved to $current; not posting stale $head"
+  exit 0
+fi
+
 payload=$run/payload.json
 jq -n --arg sha "$head" --arg event "$event" --slurpfile render "$run/render.json" \
   '{commit_id: $sha, event: $event, body: $render[0].body, comments: $render[0].comments}' >"$payload"
