@@ -107,7 +107,13 @@ in
     serviceConfig.RestartSec = 5;
   };
 
-  services.pr-review.enable = true;
+  services.pr-review = {
+    enable = true;
+    repositories = [
+      "labi-le/maksut"
+      "labi-le/murmur"
+    ];
+  };
 
   systemd.services.maksut-deploy-hook = {
     description = "Maksut GitHub deploy webhook";
