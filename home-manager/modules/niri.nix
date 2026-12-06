@@ -32,6 +32,8 @@ let
         ${pkgs.coreutils}/bin/rm -f "$marker"
         ;;
       off)
+        ${pkgs.coreutils}/bin/date -Is >> /var/tmp/niri-power.log
+        ${pkgs.coreutils}/bin/sync
         ${pkgs.niri}/bin/niri msg action power-off-monitors
         ${openrgbProfile} off
         ${keychronBacklight} off
