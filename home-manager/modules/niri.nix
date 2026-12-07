@@ -46,6 +46,34 @@ let
     esac
   '';
 
+  niriShot = pkgs.writeShellScript "niri-shot" ''
+    mode="''${1:-edit}"
+    output=$(${pkgs.niri}/bin/niri msg --json focused-output 2>/dev/null | ${pkgs.jq}/bin/jq -r '.name // empty')
+    capture() {
+      if [ -n "$output" ]; then
+        ${pkgs.grim}/bin/grim -o "$output" -
+      else
+        ${pkgs.grim}/bin/grim -
+      fi
+    }
+
+    case "$mode" in
+      copy)
+        capture | ${pkgs.wl-clipboard}/bin/wl-copy --type image/png
+        ;;
+      edit)
+        capture | ${pkgs.swappy}/bin/swappy -f -
+        ;;
+      window)
+        if ${pkgs.niri}/bin/niri msg --json focused-window 2>/dev/null | ${pkgs.jq}/bin/jq -e '.id' >/dev/null; then
+          ${pkgs.niri}/bin/niri msg action screenshot-window
+        else
+          capture | ${pkgs.swappy}/bin/swappy -f -
+        fi
+        ;;
+    esac
+  '';
+
   niriIdlePower = pkgs.writeShellScript "niri-idle-power" ''
     exec ${pkgs.swayidle}/bin/swayidle -w \
       timeout 1200 '${niriPower} off' \
@@ -309,7 +337,9 @@ let
     "Mod+z".spawn = [ "pkill" "-SIGUSR2" "-f" "^waybar" ];
     "Mod+Shift+i".spawn = [ "${niriPower}" "toggle" ];
     "Print".spawn = [ grimshot "copy" "area" ];
-    "Mod+Print".spawn = [ "niri" "msg" "action" "screenshot-window" ];
+    "Mod+Print".spawn = [ "${niriShot}" "edit" ];
+    "Mod+Alt+Print".spawn = [ "${niriShot}" "copy" ];
+    "Mod+Shift+Print".spawn = [ "${niriShot}" "window" ];
     "Mod+p".spawn = [ "wl-uploader" ];
     "Mod+Shift+p".spawn = [ "wl-uploader" "--ocr" ];
     "XF86AudioRaiseVolume".spawn = [ pactl "set-sink-volume" "@DEFAULT_SINK@" "+2%" ];
