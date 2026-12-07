@@ -27,7 +27,7 @@ real packets — decorative, since the source stays the edge.
 
 ## The exemption list is per jail, not `[DEFAULT]`
 
-`nginxJailIgnoreIp` in `modules/nginx.nix` is attached to each of the four
+`nginxJailIgnoreIp` in `modules/nginx.nix` is attached to each of the three
 nginx jails individually, not `[DEFAULT]`: a `[DEFAULT]` entry would also
 disarm `sshd`, and `services.openssh.settings.PasswordAuthentication` is
 `true`. `104.28.0.0/16` is Cloudflare WARP egress, missing from Cloudflare's
@@ -50,13 +50,27 @@ spans (`[^"]*`, never `.*`). `js` in the same list exempted 49 of 90 ignored
 lines in the sample — `/config.js`, `/env.js`, `/credentials.js` probes, not
 static assets — so it was dropped.
 
+## `nginx-bad-request` removed (2026-12-07)
+
+The stock filter matches every nginx `400`, whatever the request line looks
+like. In the 2026-12-06–07 `access.log` its 231 matches split into 153
+well-formed requests and 78 malformed protocol payloads (TLS handshakes on
+80/443, SMB, SSH banners, MQTT, BitTorrent). 134 of the well-formed lines were
+`GET /v2/user/info` answered `400` by the `llm.labile.cc` gateway from omp
+clients; `94.181.132.21` produced 5 in ten minutes and was banned at 18:57 on
+2026-12-06. A `400` returned for an application-level rejection is not a
+malformed request, and the access log cannot tell the two apart, so the jail is
+gone from `modules/nginx.nix` rather than narrowed. Cost: protocol scanners
+that only send garbage to 80/443 no longer get a firewall ban; the `404` and
+secret-probe jails never matched those requests either.
+
 ## Bans are scoped to the ports nginx actually serves
 
 A jail name outside fail2ban's stock set inherits `port = 0:65535` from
 `[DEFAULT]`, per
 [jail.conf(5)](https://manpages.debian.org/testing/fail2ban/jail.conf.5.en.html)
 — an HTTP 404 ban used to remove ssh (22), DoT (853) and NFS (2049) too. nginx
-serves 80, 443 and `93.100.194.40`'s `38264` vhost, so all four jails carry
+serves 80, 443 and `93.100.194.40`'s `38264` vhost, so all three jails carry
 `port = "http,https,38264"`.
 
 ## The frp control-port jail

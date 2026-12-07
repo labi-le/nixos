@@ -84,14 +84,6 @@ in
       maxretry = 2;
       ignoreip = lib.concatStringsSep " " nginxJailIgnoreIp;
     };
-    nginx-bad-request.settings = {
-      enabled = true;
-      filter = "nginx-bad-request";
-      logpath = "/var/log/nginx/access.log";
-      backend = "auto";
-      port = "http,https,38264";
-      ignoreip = lib.concatStringsSep " " nginxJailIgnoreIp;
-    };
     nginx-scan-404.settings = {
       enabled = true;
       filter = "nginx-404";
