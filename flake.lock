@@ -1183,7 +1183,6 @@
         "nixvim": "nixvim",
         "nur": "nur",
         "omp": "omp",
-        "sls-steam": "sls-steam",
         "stylix": "stylix",
         "sub-preprocessor": "sub-preprocessor",
         "tidal-syncer": "tidal-syncer",
@@ -1293,24 +1292,6 @@
       "original": {
         "type": "file",
         "url": "https://devimages-cdn.apple.com/design/resources/download/SF-Pro.dmg"
-      }
-    },
-    "sls-steam": {
-      "inputs": {
-        "nixpkgs": "nixpkgs_13"
-      },
-      "locked": {
-        "lastModified": 1794605168,
-        "narHash": "sha256-CZbUyU5MhQLSkaQuNuUPnYO92n9De7TPzdatdu/b1iw=",
-        "owner": "AceSLS",
-        "repo": "SLSsteam",
-        "rev": "db6314bce380d94c709c4b1b0c45591271a38e04",
-        "type": "github"
-      },
-      "original": {
-        "owner": "AceSLS",
-        "repo": "SLSsteam",
-        "type": "github"
       }
     },
     "stylix": {

@@ -50,9 +50,6 @@ in
               libxtst
               libxxf86vm
             ];
-          extraProfile = ''
-            export LD_AUDIT="${sls-steam}/library-inject.so:${sls-steam}/SLSsteam.so"
-          '';
         };
 
       extraCompatPackages = [ pkgs.steamtinkerlaunch ];
@@ -80,8 +77,6 @@ in
 
     environment.systemPackages = with pkgs; [
       steamtinkerlaunch
-      sls-steam
-      sls-steam-wrapped
       lutris
       winetricks
       wineWow64Packages.stable
