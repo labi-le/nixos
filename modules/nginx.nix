@@ -278,7 +278,15 @@ in
       llmGateway =
         { addr }:
         let
-          apiLocation = proxyLocation {
+          proxyHeaders = ''
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $remote_addr;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_set_header X-Forwarded-Host $host;
+            proxy_set_header X-Forwarded-Server $hostname;
+          '';
+          apiLocation = (proxyLocation {
             inherit addr;
             extraConfig = ''
               proxy_read_timeout 300s;
@@ -287,9 +295,13 @@ in
               proxy_buffer_size 16k;
               proxy_buffers 8 16k;
               proxy_busy_buffers_size 32k;
+              ${proxyHeaders}
             '';
-          };
-          uiLocation = internalLocation { inherit addr; };
+          }) // { recommendedProxySettings = false; };
+          uiLocation = (internalLocation {
+            inherit addr;
+            extraConfig = proxyHeaders;
+          }) // { recommendedProxySettings = false; };
         in
         tlsVhost (
           base (

@@ -6,6 +6,7 @@
     master_key = "os.environ/LITELLM_MASTER_KEY";
     database_url = "os.environ/DATABASE_URL";
     enable_health_check_routing = true;
+    use_x_forwarded_for = true;
   };
   router_settings = {
     timeout = 900;
