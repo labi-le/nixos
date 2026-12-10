@@ -7,6 +7,24 @@ Work directly by default; delegation is an optimization, not required. Do not sp
 # Human-facing prose (top-level)
 Before writing or editing text for people, read `skill://humanizer` once per session and apply it to every chat reply, review comment, issue, merge request description and documentation change. Use its embedded mode: do the draft and audit internally, then publish only the final wording. Keep technical facts, code identifiers, quotations and required project language intact. Prefer plain, natural phrasing over review templates and formulaic headings.
 
+# Worktree isolation (top-level)
+- Before the first edit of every task, create a task branch and an isolated git worktree from the current base branch. Read-only investigation needs no worktree.
+- Keep worktrees under the repository's ignored `.worktrees/` directory. If the directory is not ignored, add `.worktrees/` to `.gitignore` before creating the first worktree.
+- Make all edits, run checks and create requested commits in the task worktree. Pass its absolute path in every subagent brief and require the subagent to work there.
+- Integrate the task branch into the main checkout with a merge, or push it for remote integration, before running deployment commands such as `make switch` from the main checkout. Edits and commits that remain only in a worktree do not affect the main checkout.
+- After integration, remove the task worktree with `git worktree remove`. Delete the task branch once it is no longer needed.
+
+# Architecture Decision Records (top-level)
+Write an ADR before implementing an architectural or hard-to-reverse decision. Localized fixes, mechanical changes and other readily reversible work do not need one.
+
+Store ADRs in `docs/adr/NNNN-slug.md`, using the next unused four-digit number and a lowercase hyphenated slug. Each ADR must contain these sections in order:
+1. `Title`: a short decision statement.
+2. `Status`: `Proposed` while under review, then `Accepted`, `Superseded` or `Rejected`.
+3. `Context`: the problem, constraints and forces driving the decision.
+4. `Decision`: the chosen approach.
+5. `Alternatives`: the considered alternatives and why they were rejected.
+6. `Consequences`: the resulting benefits, costs, risks and follow-up work.
+
 # Delegation (top-level)
 Delegate only for clear benefit:
 - `scout`: non-trivial discovery when relevant code or ownership is genuinely unclear, especially across directories/subsystems; not for simple grep, read, or obvious lookup.
