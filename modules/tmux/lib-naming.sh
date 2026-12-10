@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-LIVE_NAME_DEFAULT_AGENT_RE='^(omp|maki|claude|codex|opencode|gemini|aider|crush|goose|node|bun|[0-9]+\.[0-9]+(\.[0-9]+)?)$'
+LIVE_NAME_DEFAULT_AGENT_RE='^(omp|maki|jcode|opencode)$'
 LIVE_NAME_DEFAULT_SHELL_RE='^(bash|zsh|fish|sh|nu|dash|ksh|tcsh|pwsh)$'
 LIVE_NAME_MAX_LEN=${LIVE_NAME_MAX_LEN-}
 LIVE_NAME_AGENT_RE=${LIVE_NAME_AGENT_RE-}

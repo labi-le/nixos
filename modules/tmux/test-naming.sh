@@ -44,6 +44,14 @@ check 'agent title' \
   "$(label_for omp "$tmp/nix" 'π ⠋ Apply to hh.ru PHP Go remote jobs' 'omp')" \
   "$(printf '%s\t%s' '#{=/20/…:pane_title}' 'π ⠋ Apply to hh.ru P…')"
 
+check 'jcode title' \
+  "$(label_for jcode "$tmp/nix" 'π ⠋ Fix parser' 'jcode')" \
+  "$(printf '%s\t%s' '#{=/20/…:pane_title}' 'π ⠋ Fix parser')"
+
+check 'unlisted agent ignored' \
+  "$(label_for claude "$tmp/nix" 'some task' 'claude')" \
+  "$(printf '%s\t%s' claude:nix claude:nix)"
+
 check 'shell in main repo' \
   "$(label_for bash "$tmp/nix" 'pc' 'bash')" \
   "$(printf '%s\t%s' nix nix)"
