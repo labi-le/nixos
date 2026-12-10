@@ -28,5 +28,6 @@ with pkgs;
   # audacity
   ayugram-desktop
   vlc
+  moonlight-qt
   quickemu
 ]

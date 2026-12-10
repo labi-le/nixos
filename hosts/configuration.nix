@@ -9,6 +9,7 @@
     ./../modules/greeter.nix
     ./../modules/uxplay.nix
     ./../modules/obs.nix
+    ./../modules/sunshine.nix
     ./../modules/wayland.nix
     ./../modules/niri.nix
     ./../modules/nfs.nix
