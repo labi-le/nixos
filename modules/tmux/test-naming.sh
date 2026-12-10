@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+set -u
+export LC_ALL=C.UTF-8
+
+dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+. "$dir/lib-naming.sh"
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+mkdir -p "$tmp/bin"
+printf '#!/bin/sh\nexit 0\n' > "$tmp/bin/tmux"
+chmod +x "$tmp/bin/tmux"
+PATH="$tmp/bin:$PATH"
+
+LIVE_NAME_HOST=pc
+LIVE_NAME_MAX_LEN=20
+naming_init
+
+pass=0
+fail=0
+
+check() {
+  local name=$1 got=$2 want=$3
+  if [ "$got" = "$want" ]; then
+    pass=$((pass + 1))
+    printf 'PASS %s\n' "$name"
+  else
+    fail=$((fail + 1))
+    printf 'FAIL %s\n  want: %s\n  got:  %s\n' "$name" "$want" "$got"
+  fi
+}
+
+branch_repo() {
+  local path=$1 branch=$2
+  git init -q "$path" >/dev/null 2>&1
+  git -C "$path" symbolic-ref HEAD "refs/heads/$branch"
+}
+
+branch_repo "$tmp/nix" main
+branch_repo "$tmp/work" feature-x
+
+check 'agent title' \
+  "$(label_for omp "$tmp/nix" 'π ⠋ Apply to hh.ru PHP Go remote jobs' 'omp')" \
+  "$(printf '%s\t%s' '#{=/20/…:pane_title}' 'π ⠋ Apply to hh.ru P…')"
+
+check 'shell in main repo' \
+  "$(label_for bash "$tmp/nix" 'pc' 'bash')" \
+  "$(printf '%s\t%s' nix nix)"
+
+check 'shell in feature branch' \
+  "$(label_for bash "$tmp/work" 'pc' 'bash')" \
+  "$(printf '%s\t%s' feature-x feature-x)"
+
+check 'ssh with port and user' \
+  "$(label_for ssh "$tmp/nix" 'pc' 'ssh -p 22 root@router')" \
+  "$(printf '%s\t%s' ssh:router ssh:router)"
+
+check 'mosh host' \
+  "$(label_for mosh "$tmp/nix" 'pc' 'mosh router')" \
+  "$(printf '%s\t%s' mosh:router mosh:router)"
+
+check 'docker logs' \
+  "$(label_for docker "$tmp/nix" 'pc' 'docker logs -f tg2llm-bot')" \
+  "$(printf '%s\t%s' logs:tg2llm-bot logs:tg2llm-bot)"
+
+check 'compose logs with service' \
+  "$(label_for docker /srv/app 'pc' 'docker compose logs -f web')" \
+  "$(printf '%s\t%s' dc:web dc:web)"
+
+check 'compose logs without service' \
+  "$(label_for docker /srv/app 'pc' 'docker compose logs -f')" \
+  "$(printf '%s\t%s' dc:app dc:app)"
+
+check 'editor in main repo' \
+  "$(label_for nvim "$tmp/nix" 'pc' 'nvim')" \
+  "$(printf '%s\t%s' nvim:nix nvim:nix)"
+
+printf '\n%d passed, %d failed\n' "$pass" "$fail"
+[ "$fail" = 0 ]

@@ -22,7 +22,7 @@
     '';
 
     extraConfig = ''
-      set -g @live_name_max_len '20'
+      set -g @live_name_max_len '32'
       run-shell ${./tmux}/live-names.tmux
 
       # enable mouse support: scroll, click to select pane/window, drag to resize

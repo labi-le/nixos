@@ -1,0 +1,248 @@
+#!/usr/bin/env bash
+
+LIVE_NAME_DEFAULT_AGENT_RE='^(omp|maki|claude|codex|opencode|gemini|aider|crush|goose|node|bun|[0-9]+\.[0-9]+(\.[0-9]+)?)$'
+LIVE_NAME_DEFAULT_SHELL_RE='^(bash|zsh|fish|sh|nu|dash|ksh|tcsh|pwsh)$'
+LIVE_NAME_MAX_LEN=${LIVE_NAME_MAX_LEN-}
+LIVE_NAME_AGENT_RE=${LIVE_NAME_AGENT_RE-}
+LIVE_NAME_SHELL_RE=${LIVE_NAME_SHELL_RE-}
+LIVE_NAME_HOST=${LIVE_NAME_HOST-}
+
+naming_option() {
+  local value=""
+  if command -v tmux >/dev/null 2>&1; then
+    value=$(tmux show-option -gqv "$1" 2>/dev/null) || value=""
+  fi
+  printf '%s' "${value:-$2}"
+}
+
+naming_init() {
+  LIVE_NAME_MAX_LEN=${LIVE_NAME_MAX_LEN:-$(naming_option @live_name_max_len 20)}
+  LIVE_NAME_AGENT_RE=${LIVE_NAME_AGENT_RE:-$(naming_option @live_name_agent_re "$LIVE_NAME_DEFAULT_AGENT_RE")}
+  LIVE_NAME_SHELL_RE=${LIVE_NAME_SHELL_RE:-$(naming_option @live_name_shell_re "$LIVE_NAME_DEFAULT_SHELL_RE")}
+  LIVE_NAME_HOST=${LIVE_NAME_HOST-}
+}
+
+shorten() {
+  local text=$1 max=${LIVE_NAME_MAX_LEN:-20}
+  if [ -z "$text" ]; then
+    return 0
+  fi
+  if [ "${#text}" -gt "$max" ]; then
+    printf '%s…' "${text:0:$max}"
+  else
+    printf '%s' "$text"
+  fi
+}
+
+naming_ssh_dest() {
+  local -a argv
+  local i=1 token
+  read -ra argv <<< "$1"
+  while [ "$i" -lt "${#argv[@]}" ]; do
+    token=${argv[$i]}
+    case $token in
+      --)
+        i=$((i + 1))
+        break
+        ;;
+      -)
+        i=$((i + 1))
+        ;;
+      -*)
+        if [[ " -b -c -D -e -F -i -I -J -l -L -m -o -O -p -P -R -S -W -w " == *" $token "* ]]; then
+          i=$((i + 2))
+        else
+          i=$((i + 1))
+        fi
+        ;;
+      *)
+        break
+        ;;
+    esac
+  done
+  [ "$i" -lt "${#argv[@]}" ] || return 1
+  token=${argv[$i]}
+  token=${token#*://}
+  token=${token##*@}
+  token=${token%%:*}
+  [ -n "$token" ] || return 1
+  printf '%s' "$token"
+}
+
+naming_compose_label() {
+  local path=$1
+  shift
+  local -a argv=("$@")
+  local i=0 j=0 project="" sub="" service="" token
+  while [ "$i" -lt "${#argv[@]}" ]; do
+    token=${argv[$i]}
+    case $token in
+      -p|--project-name)
+        project=${argv[$((i + 1))]-}
+        i=$((i + 2))
+        continue
+        ;;
+      --project-name=*)
+        project=${token#*=}
+        i=$((i + 1))
+        continue
+        ;;
+      -p?*)
+        project=${token#-p}
+        i=$((i + 1))
+        continue
+        ;;
+      -f|--file|-H|--host|--env-file|--profile|--ansi|--progress)
+        i=$((i + 2))
+        continue
+        ;;
+      -*)
+        i=$((i + 1))
+        continue
+        ;;
+    esac
+    sub=$token
+    i=$((i + 1))
+    break
+  done
+  j=$i
+  while [ "$j" -lt "${#argv[@]}" ]; do
+    token=${argv[$j]}
+    case $token in
+      -*)
+        j=$((j + 1))
+        continue
+        ;;
+    esac
+    service=$token
+    break
+  done
+  if [ -z "$project" ] && [ -n "$path" ]; then
+    project=$(basename -- "$path")
+  fi
+  if [ -z "$service" ]; then
+    service=$project
+  fi
+  if [ -z "$service" ]; then
+    printf 'dc:%s' "${sub:-compose}"
+    return 0
+  fi
+  printf 'dc:%s' "$service"
+}
+
+naming_logs_label() {
+  local -a argv=("$@")
+  local i=0 token name=""
+  while [ "$i" -lt "${#argv[@]}" ]; do
+    token=${argv[$i]}
+    case $token in
+      --tail|-n|--since|--until|--before)
+        i=$((i + 2))
+        continue
+        ;;
+      -*)
+        i=$((i + 1))
+        continue
+        ;;
+    esac
+    name=$token
+    break
+  done
+  [ -n "$name" ] || return 1
+  printf 'logs:%s' "$name"
+}
+
+naming_plain_label() {
+  local -a argv=("$@")
+  local i=0 token name=""
+  while [ "$i" -lt "${#argv[@]}" ]; do
+    token=${argv[$i]}
+    case $token in
+      -*)
+        i=$((i + 1))
+        continue
+        ;;
+    esac
+    name=$token
+    break
+  done
+  [ -n "$name" ] || return 1
+  printf 'docker:%s' "$name"
+}
+
+naming_docker_label() {
+  local path=$2 args=$3 sub
+  local -a argv
+  read -ra argv <<< "$args"
+  [ "${#argv[@]}" -gt 0 ] || return 1
+  if [ "${argv[0]}" = docker-compose ]; then
+    naming_compose_label "$path" "${argv[@]:1}"
+    return
+  fi
+  sub=${argv[1]-}
+  case $sub in
+    compose)
+      naming_compose_label "$path" "${argv[@]:2}"
+      ;;
+    logs)
+      naming_logs_label "${argv[@]:2}"
+      ;;
+    "")
+      return 1
+      ;;
+    *)
+      naming_plain_label "${argv[@]:2}"
+      ;;
+  esac
+}
+
+naming_git_branch() {
+  local path=$1 branch
+  [ -n "$path" ] || return 1
+  command -v git >/dev/null 2>&1 || return 1
+  git -C "$path" rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 1
+  branch=$(git -C "$path" symbolic-ref --short -q HEAD 2>/dev/null) || return 1
+  [ -n "$branch" ] || return 1
+  if [ "$branch" = main ] || [ "$branch" = master ]; then
+    return 1
+  fi
+  printf '%s' "$branch"
+}
+
+label_for() {
+  local cmd=$1 path=$2 title=$3 args=$4 label="" base=""
+  local agent_re=${LIVE_NAME_AGENT_RE:-$LIVE_NAME_DEFAULT_AGENT_RE}
+  local shell_re=${LIVE_NAME_SHELL_RE:-$LIVE_NAME_DEFAULT_SHELL_RE}
+  local host=${LIVE_NAME_HOST-}
+  if [[ $cmd =~ $agent_re ]] && [ -n "$title" ] && [ "$title" != "$host" ]; then
+    printf '#{=/%s/…:pane_title}\t%s\n' "${LIVE_NAME_MAX_LEN:-20}" "$(shorten "$title")"
+    return 0
+  fi
+  case $cmd in
+    ssh|mosh)
+      host=$(naming_ssh_dest "${args:-$cmd}")
+      if [ -n "$host" ]; then
+        label="$cmd:$host"
+      fi
+      ;;
+    docker|podman|docker-compose)
+      label=$(naming_docker_label "$cmd" "$path" "${args:-$cmd}") || label=""
+      ;;
+  esac
+  if [ -z "$label" ]; then
+    label=$(naming_git_branch "$path") || label=""
+  fi
+  if [ -z "$label" ] && [[ $cmd =~ $shell_re ]] && [ -n "$path" ]; then
+    label=$(basename -- "$path")
+  fi
+  if [ -z "$label" ]; then
+    if [ -n "$path" ]; then
+      base=$(basename -- "$path")
+      label="$cmd:$base"
+    else
+      label=$cmd
+    fi
+  fi
+  label=$(shorten "$label")
+  printf '%s\t%s\n' "$label" "$label"
+}
