@@ -15,17 +15,6 @@ let
     -javaagent:${plugin}=jetbrains
   '';
 
-  patchJetBrainsDownloadHost =
-    package:
-    package.overrideAttrs (oldAttrs: {
-      src = pkgs.fetchurl {
-        url =
-          lib.replaceStrings [ "https://download.jetbrains.com/" ] [ "https://download-cdn.jetbrains.com/" ]
-            oldAttrs.src.url;
-        hash = oldAttrs.src.outputHash;
-      };
-    });
-
   ides = with pkgs; [
     {
       name = "goland";
@@ -104,7 +93,7 @@ let
       name = "idea";
       packageName = "idea";
       packageWithEnv = "idea-with-env";
-      executable = "idea";
+      executable = "intellij-idea";
       baseEnv = [
         jdk
         maven
@@ -188,17 +177,7 @@ in
               '';
             });
         in
-        {
-          jetbrains =
-            prev.jetbrains
-            // lib.listToAttrs (
-              map (ide: {
-                name = ide.packageName;
-                value = patchJetBrainsDownloadHost prev.jetbrains.${ide.packageName};
-              }) enabledIdes
-            );
-        }
-        // lib.listToAttrs (
+        lib.listToAttrs (
           map (ide: {
             name = ide.packageWithEnv;
             value = mkIdeWrapper ide;

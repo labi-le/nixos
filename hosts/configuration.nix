@@ -96,6 +96,7 @@
         -Xms2048m
       '';
     };
+    idea.enable = true;
     # rustrover.enable = true;
     # pycharm.enable = true;
     # rider.enable = true;
