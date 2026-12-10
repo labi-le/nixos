@@ -391,13 +391,6 @@ hosts = ["pc"]
 
 [[route]]
 group = "PC-Specific Modules"
-task = "Sunshine game streaming host for Moonlight"
-note = "`settings.capture = \"wlr\"`: niri exposes `zwlr_screencopy_manager_v1`, and the default probe tries the XDG portal after wlr, where niri's portal never answers ScreenCast CreateSession, hanging startup before HTTP init. KMS was rejected because its privileged DRM worker fails to raise CAP_SYS_ADMIN here. `uinput` group gives virtual input, `openFirewall` opens the Sunshine port family."
-paths = ["modules/sunshine.nix"]
-hosts = ["pc"]
-
-[[route]]
-group = "PC-Specific Modules"
 task = "Virtual machines / libvirt"
 note = "(disabled)"
 paths = ["modules/vm.nix"]
