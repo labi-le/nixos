@@ -10,3 +10,4 @@ result
 result-*
 __pycache__/
 .scratch/
+.worktrees/
