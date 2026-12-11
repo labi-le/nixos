@@ -142,10 +142,13 @@ export function createStreamDictation(
     if (!connected) return;
     connected = false;
     socket = null;
-    if (!finalSeen) {
-      warn("Streaming dictation stream closed before final text. Transcribed text is kept.");
+    if (finalSeen) {
+      settleFinal();
+      return;
     }
-    settleFinal();
+    void fail(
+      "Streaming dictation stream closed before final text. Transcribed text is kept.",
+    );
   }
 
   function openSocket(): Promise<DictationSocket> {

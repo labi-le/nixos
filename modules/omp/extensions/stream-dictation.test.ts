@@ -237,6 +237,32 @@ test("keeps accumulated text when the server closes before final", async () => {
   stop();
 });
 
+test("stops the capture when the server closes while recording", async () => {
+  const { url, stop } = startServer({
+    open: (ws) => {
+      ws.send(JSON.stringify({ text: "привет ", final: false }));
+      ws.close();
+    },
+  });
+  const capture = new FakeCapture();
+  capture.release();
+  const { ui, texts, notifications } = fakeUi();
+  const dictation = dictationFor({ url, ui, capture });
+
+  await dictation.start();
+  await until(() => texts.length >= 1);
+  await until(() => capture.stopped && !dictation.isActive());
+
+  expect(capture.stopCount).toBeGreaterThanOrEqual(1);
+  expect(dictation.isActive()).toBe(false);
+  expect(notifications.length).toBe(1);
+  expect(notifications[0]?.message).toContain("closed before final");
+  expect(texts.at(-1)).toBe("start: привет ");
+
+  await dictation.dispose();
+  stop();
+});
+
 test("times out waiting for final and keeps accumulated text", async () => {
   const { url, stop } = startServer({
     open: (ws) => ws.send(JSON.stringify({ text: "привет ", final: false })),
