@@ -5,6 +5,7 @@ export const STREAM_URL = "wss://llm.labile.cc/v1/audio/stream";
 const KEY_FILE = "/run/agenix/llm-labile-env";
 const KEY_NAME = "LLM_LABILE_API_KEY";
 const DEFAULT_FINAL_TIMEOUT_MS = 5000;
+const FRAME_BYTES = 5120;
 const STATUS_KEY = "stream-dictation";
 
 export interface Capture {
@@ -419,16 +420,61 @@ function recorderCommand(env: Record<string, string | undefined>): string[] {
 function createAudioCapture(env: Record<string, string | undefined>): Capture {
   let child: ChildProcess | null = null;
   let pump: Promise<void> | null = null;
+  let emit: ((chunk: Uint8Array) => void) | null = null;
+  let queued: Uint8Array[] = [];
+  let queuedBytes = 0;
+
+  function push(chunk: Uint8Array) {
+    if (!emit || chunk.length === 0) return;
+    queued.push(chunk);
+    queuedBytes += chunk.length;
+    while (queuedBytes >= FRAME_BYTES) {
+      const frame = new Uint8Array(FRAME_BYTES);
+      let filled = 0;
+      while (filled < FRAME_BYTES) {
+        const head = queued[0];
+        if (!head) break;
+        const take = Math.min(head.length, FRAME_BYTES - filled);
+        frame.set(head.subarray(0, take), filled);
+        filled += take;
+        if (take === head.length) queued.shift();
+        else queued[0] = head.subarray(take);
+      }
+      queuedBytes -= FRAME_BYTES;
+      emit(frame);
+    }
+  }
+
+  function pushRemainder() {
+    if (!emit || queuedBytes === 0) {
+      queued = [];
+      queuedBytes = 0;
+      return;
+    }
+    const frame = new Uint8Array(queuedBytes);
+    let filled = 0;
+    for (const chunk of queued) {
+      frame.set(chunk, filled);
+      filled += chunk.length;
+    }
+    queued = [];
+    queuedBytes = 0;
+    emit(frame);
+  }
+
   const capture: Capture = {
     async start(onData) {
       const command = recorderCommand(env);
+      emit = onData;
+      queued = [];
+      queuedBytes = 0;
       const spawned = Bun.spawn(command, {
         stdin: "ignore",
         stdout: "pipe",
         stderr: "ignore",
       }) as unknown as ChildProcess;
       child = spawned;
-      pump = drain(spawned.stdout, onData);
+      pump = drain(spawned.stdout, push);
       void spawned.exited.then((code) => {
         if (child !== spawned) return;
         capture.onExit?.(code);
@@ -436,20 +482,23 @@ function createAudioCapture(env: Record<string, string | undefined>): Capture {
     },
     async stop() {
       const current = child;
-      if (!current) return;
       child = null;
-      try {
-        current.kill();
-      } catch {}
-      try {
-        await current.exited;
-      } catch {}
+      if (current) {
+        try {
+          current.kill();
+        } catch {}
+        try {
+          await current.exited;
+        } catch {}
+      }
       if (pump) {
         try {
           await pump;
         } catch {}
         pump = null;
       }
+      pushRemainder();
+      emit = null;
     },
   };
   return capture;

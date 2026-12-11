@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { existsSync, unlinkSync } from "node:fs";
 import {
   createStreamDictation,
   streamDictation,
@@ -398,6 +399,56 @@ test("notifies when the recorder exits on its own", async () => {
     const shutdown = pi.events.get("session_shutdown") as () => Promise<void>;
     await shutdown();
     stop();
+  }
+});
+
+test("rebuffers captured audio into 5120-byte frames before the flush", async () => {
+  const marker = `/tmp/stream-dictation-framing-${process.pid}-${Date.now()}`;
+  const previous = process.env.STREAM_DICTATION_AUDIO_CMD;
+  process.env.STREAM_DICTATION_AUDIO_CMD =
+    `head -c 7000 /dev/zero; touch ${marker}; exec sleep 5`;
+  const sent: Array<number | "flush"> = [];
+  const createSocket = (): DictationSocket => {
+    const socket: DictationSocket = {
+      send(data) {
+        if (typeof data === "string") {
+          if (data.includes('"flush"')) sent.push("flush");
+          return;
+        }
+        sent.push(data.length);
+      },
+      close() {},
+      onopen: null,
+      onmessage: null,
+      onclose: null,
+      onerror: null,
+    };
+    queueMicrotask(() => socket.onopen?.());
+    return socket;
+  };
+  const { ui } = fakeUi();
+  const pi = fakePi();
+  streamDictation(pi as never, {
+    url: "wss://example.invalid/v1/audio/stream",
+    key: "secret",
+    finalTimeoutMs: 50,
+    createSocket,
+  });
+  const handler = pi.commands.get("stream-dictation")?.handler;
+  if (!handler) throw new Error("command not registered");
+  const ctx = extensionCtx(ui);
+
+  try {
+    await handler("", ctx);
+    await until(() => existsSync(marker));
+    await handler("", ctx);
+    expect(sent).toEqual([5120, 1880, "flush"]);
+  } finally {
+    if (previous === undefined) delete process.env.STREAM_DICTATION_AUDIO_CMD;
+    else process.env.STREAM_DICTATION_AUDIO_CMD = previous;
+    if (existsSync(marker)) unlinkSync(marker);
+    const shutdown = pi.events.get("session_shutdown") as () => Promise<void>;
+    await shutdown();
   }
 });
 
