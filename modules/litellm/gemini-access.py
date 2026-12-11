@@ -5,22 +5,26 @@ import litellm
 from litellm.integrations.custom_logger import CustomLogger
 from litellm.proxy._types import ProxyException
 
-MODEL = "gemini-4-argon"
+MODEL_PREFIX = "gemini"
 DEFAULT_ALLOWED = "labile,pr-reviewer,buer-agent"
 
 
 def _allowed_aliases():
-    raw = os.environ.get("ARGON_ALLOWED_ALIASES", DEFAULT_ALLOWED)
+    raw = os.environ.get("GEMINI_ALLOWED_ALIASES", DEFAULT_ALLOWED)
     return {alias.strip() for alias in raw.split(",") if alias.strip()}
 
 
-class ArgonAccess(CustomLogger):
+def _is_gemini(name):
+    return name.startswith(MODEL_PREFIX)
+
+
+class GeminiAccess(CustomLogger):
     def __init__(self):
         self.allowed = _allowed_aliases()
 
     async def async_pre_call_hook(self, user_api_key_dict, cache, data, call_type):
         requested = (data or {}).get("model")
-        if not isinstance(requested, str) or requested.split("/")[-1] != MODEL:
+        if not isinstance(requested, str) or not _is_gemini(requested.split("/")[-1]):
             return data
         if (user_api_key_dict.key_alias or "") in self.allowed:
             return data
@@ -28,7 +32,7 @@ class ArgonAccess(CustomLogger):
             return data
         raise ProxyException(
             message=(
-                f"{MODEL} is reserved for the master key and the aliases "
+                f"Gemini models are reserved for the master key and the aliases "
                 f"{', '.join(sorted(self.allowed))}"
             ),
             type="invalid_request_error",
@@ -37,10 +41,10 @@ class ArgonAccess(CustomLogger):
         )
 
 
-def install_argon_access():
-    guard = ArgonAccess()
+def install_gemini_access():
+    guard = GeminiAccess()
     litellm.logging_callback_manager.add_litellm_callback(guard)
     print(
-        f"argon access: {MODEL} limited to the master key and aliases {sorted(guard.allowed)}",
+        f"gemini access: gemini-* models limited to the master key and aliases {sorted(guard.allowed)}",
         file=sys.stderr,
     )

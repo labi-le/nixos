@@ -665,20 +665,24 @@ Verify: `omp models llm-labile --json` lists exactly the key's groups with
 `403 key_model_access_denied` on first use means the client pinned its roster
 instead of discovering it.
 
-### Access to `gemini-4-argon`
+### Access to Gemini models
 
-`gemini-4-argon` is reserved for the master key and three aliases: `labile`,
-`pr-reviewer` and `buer-agent`. The hook
-`modules/litellm/argon-access.py` is another `LITELLM_WORKER_STARTUP_HOOKS`
+Every model whose last path segment starts with `gemini` is reserved for the
+master key and three aliases: `labile`, `pr-reviewer` and `buer-agent`. The hook
+`modules/litellm/gemini-access.py` is another `LITELLM_WORKER_STARTUP_HOOKS`
 entry: `async_pre_call_hook` looks at the requested model's last path segment,
 admits the master key by role (`proxy_admin` / `proxy_admin_viewer`) and keys
-whose alias is in `ARGON_ALLOWED_ALIASES`, and answers every other key with
+whose alias is in `GEMINI_ALLOWED_ALIASES`, and answers every other key with
 `403 invalid_request_error` naming the allowed aliases. There is no counter and
-no state file: the hook is a gate, not a quota.
+no state file: the hook is a gate, not a quota. The prefix matches the four
+byesu groups and any Gemini group added later.
 
-Measured 2026-12-04 on the deployed proxy: a throwaway key outside the list
-answers `403` with `"type": "invalid_request_error"`, while the master key
-passes the gate and reaches byesu (`503` until byesu serves the model).
+Measured 2026-12-11 on the deployed proxy: a throwaway key outside the list
+answers `403` for `gemini-4-argon`, `gemini-4-carbon-medium`,
+`gemini-4-hydrogen-medium` and `gemini-4-neon-medium`, with `spend = 0` and no
+spend-log row. Before this gate covered the whole family, only
+`gemini-4-argon` was restricted and the other three groups were callable by any
+unrestricted key.
 
 ## Keys and usage from the command line
 
@@ -1166,14 +1170,14 @@ login.
   attempts per pool request. A stalled pool upstream must show three attempts
   and then `408`; a fourth attempt or a `429` with `retry-after` means a bench
   crept back in.
-- The argon access gate is installed: `docker logs litellm 2>&1 | grep
-  'argon access'` → `argon access: gemini-4-argon limited to the master key and
-  aliases ['buer-agent', 'labile', 'pr-reviewer']`. A key
-  outside that list answers `403` with `"type": "invalid_request_error"` and a
-  message naming the aliases; an allowed alias and the master key pass the gate
-  and reach byesu (`503` until byesu serves `gemini-4-argon`). No line means
-  `LITELLM_WORKER_STARTUP_HOOKS` lost the entry or `argon-access.py` is not
-  mounted, and every key can then call the group.
+- The Gemini access gate is installed: `docker logs litellm 2>&1 | grep
+  'gemini access'` → `gemini access: gemini-* models limited to the master key
+  and aliases ['buer-agent', 'labile', 'pr-reviewer']`. A key outside that list
+  answers `403` with `"type": "invalid_request_error"` and a message naming the
+  aliases for every `gemini-*` model; the master key and the three aliases pass
+  the gate and reach byesu (`503` until byesu serves `gemini-4-argon`). No line
+  means `LITELLM_WORKER_STARTUP_HOOKS` lost the entry or `gemini-access.py` is
+  not mounted, and every key can then call every Gemini group.
 - Provider limits are published:
   `cat /var/lib/prometheus-node-textfile-collector/litellm-provider-limits.prom`
   → five pool accounts with three windows each, then the Codex block;
