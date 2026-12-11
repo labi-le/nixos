@@ -40,17 +40,19 @@ branch_repo() {
 branch_repo "$tmp/nix" main
 branch_repo "$tmp/work" feature-x
 
+agent_fmt='#{?#{m/r:^(omp|maki|jcode|opencode)$,#{pane_current_command}},#{=/20/…:pane_title},#{b:pane_current_path}}'
+
 check 'agent title' \
   "$(label_for omp "$tmp/nix" 'π ⠋ Apply to hh.ru PHP Go remote jobs' 'omp')" \
-  "$(printf '%s\t%s' '#{=/20/…:pane_title}' 'π ⠋ Apply to hh.ru P…')"
+  "$(printf '%s\t%s' "$agent_fmt" 'π ⠋ Apply to hh.ru P…')"
 
 check 'jcode title' \
   "$(label_for jcode "$tmp/nix" 'π ⠋ Fix parser' 'jcode')" \
-  "$(printf '%s\t%s' '#{=/20/…:pane_title}' 'π ⠋ Fix parser')"
+  "$(printf '%s\t%s' "$agent_fmt" 'π ⠋ Fix parser')"
 
 check 'non-agent program uses title' \
   "$(label_for claude "$tmp/nix" 'refactor parser' 'claude')" \
-  "$(printf '%s\t%s' '#{=/20/…:pane_title}' 'refactor parser')"
+  "$(printf '%s\t%s' 'refactor parser' 'refactor parser')"
 
 check 'shell in main repo' \
   "$(label_for bash "$tmp/nix" 'pc' 'bash')" \
@@ -86,11 +88,19 @@ check 'program with host title falls to dir' \
 
 check 'editor file title' \
   "$(label_for nvim "$tmp/nix" 'parser.rs - NVIM' 'nvim')" \
-  "$(printf '%s\t%s' '#{=/20/…:pane_title}' 'parser.rs - NVIM')"
+  "$(printf '%s\t%s' 'parser.rs - NVIM' 'parser.rs - NVIM')"
 
 check 'shell prompt title ignored' \
   "$(label_for zsh "$tmp/nix" 'labile@pc:~/nix' 'zsh')" \
   "$(printf '%s\t%s' nix nix)"
+
+check 'guard keeps safe custom regex' \
+  "$(LIVE_NAME_AGENT_RE='^(omp|pi)$' naming_guard_re)" \
+  '^(omp|pi)$'
+
+check 'guard falls back on comma' \
+  "$(LIVE_NAME_AGENT_RE='a,b' naming_guard_re)" \
+  '^(omp|maki|jcode|opencode)$'
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]
