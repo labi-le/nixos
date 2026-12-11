@@ -21,6 +21,8 @@
     pkgs.sqlite
     pkgs.shellcheck
     pkgs.mcp-nixos
+    pkgs.pulseaudio
+    pkgs.pipewire
     (pkgs.python3.withPackages (ps: [
       ps.pyyaml
       ps.pillow
