@@ -21,12 +21,25 @@ if [ -f "$pidfile" ]; then
     fi
     old_args=$(ps -o args= -p "$old_pid" 2>/dev/null) || old_args=""
     case $old_args in
-      *watch-names.sh*) kill "$old_pid" 2>/dev/null ;;
+      *watch-names.sh*)
+        kill "$old_pid" 2>/dev/null
+        sleep 0.3
+        ;;
     esac
   fi
 fi
 printf '%s %s\n' "$$" "$self" > "$pidfile"
-trap 'rm -f "$pidfile"' EXIT INT TERM
+cleanup() {
+  local owner=""
+  if [ -f "$pidfile" ]; then
+    read -r owner _ < "$pidfile" || true
+  fi
+  if [ "${owner:-}" = "$$" ]; then
+    rm -f "$pidfile"
+  fi
+}
+trap cleanup EXIT
+trap 'exit 0' INT TERM
 
 while :; do
   listing=$(tmux list-windows -a -F '#{window_id}	#{pane_current_command}	#{pane_current_path}	#{pane_title}	#{window_name}	#{automatic-rename}	#{pane_pid}' 2>/dev/null) || break
