@@ -261,13 +261,14 @@ session only after five silent minutes, not an active stream, but an hour
 leaves room for a long pause in speech. See the
 [WebSocket proxying guide](https://nginx.org/en/docs/http/websocket.html).
 
-Only `streamLocation` sets `recommendedProxySettings = false`; `authLocation`
-keeps the module defaults. The recommended include is emitted after the
-location's `extraConfig` and cannot override the explicit
-`Connection`/`Upgrade` headers. What it would add is `Host`, `X-Real-IP` and
-the `X-Forwarded-*` set, so GigaAM would see `Host: llm.labile.cc` and proxy
-metadata it has no use for. Turning it off keeps the upstream request to the
-upgrade and framing headers alone.
+`streamLocation`, `apiLocation` and `uiLocation` all set
+`recommendedProxySettings = false`; `authLocation` has no `proxyPass` option,
+so the recommended include is not emitted for it. The include would add
+`Host $host`, `X-Real-IP $remote_addr`, `X-Forwarded-For
+$proxy_add_x_forwarded_for` and `X-Forwarded-Proto $scheme`. With it disabled
+nginx still sends its default `Host: 127.0.0.1:8098` and forwards the client's
+other headers, but GigaAM does not see `Host: llm.labile.cc` or the proxy
+metadata the REST locations set explicitly.
 
 `auth_request /_gigaam_auth` runs once per handshake, not per audio frame.
 `/_gigaam_auth` is `internal` and proxies `http://127.0.0.1:27015/v1/models`

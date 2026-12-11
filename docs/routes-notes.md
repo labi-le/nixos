@@ -49,8 +49,9 @@ it against litellm `/v1/models` and clears it before the ASR service (see
 the composer alone.
 
 Capture is `parec --format=s16le --rate=16000 --channels=1 --raw
---latency-msec=50` (`pkgs.pulseaudio`), or `pw-record` with the same format
-(`pkgs.pipewire`) when `parec` is absent; neither binary installed is an error
+--latency-msec=50` (`pkgs.pulseaudio`), or `pw-record --format=s16
+--rate=16000 --channels=1 --raw` (`pkgs.pipewire`) when `parec` is absent;
+neither binary installed is an error
 notification. `STREAM_DICTATION_AUDIO_CMD` replaces the recorder for tests.
 Capture reads are rebuffered into 160 ms (5120-byte) frames, and a trailing
 partial frame is sent before the flush. Each server delta appends to the
