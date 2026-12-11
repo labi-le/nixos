@@ -30,7 +30,6 @@ in
     "L+ ${files.agentDir}/extensions/file-edit-gate.ts - - - - ${./extensions/file-edit-gate.ts}"
     "L+ ${files.agentDir}/extensions/git-upstream-gate.ts - - - - ${./extensions/git-upstream-gate.ts}"
     "L+ ${files.agentDir}/extensions/content-filter-retry.ts - - - - ${./extensions/content-filter-retry.ts}"
-    "L+ ${files.agentDir}/extensions/delegation-gate.ts - - - - ${files.delegationGate}/delegation-gate.ts"
     "L+ ${files.agentDir}/extensions/repo-register.js - - - - ${files.repoRegisterJs}"
   ]
   ++ lib.optional (
@@ -41,6 +40,7 @@ in
   activationScript = lib.stringAfter [ "users" ] ''
     install -d -m 0700 -o ${user.name} -g ${files.userCfg.group} ${files.agentDir}
     install -m 600 -o ${user.name} -g ${files.userCfg.group} ${files.configFile} ${files.agentDir}/config.yml
+    rm -f ${files.agentDir}/extensions/delegation-gate.ts ${files.agentDir}/extensions/delegation-policy.ts
     for runtime in ${fastembedRuntimeDir}/*/; do
       [ -f "$runtime/node_modules/fastembed/package.json" ] || continue
       [ -f "$runtime/node_modules/onnxruntime-node/package.json" ] && continue

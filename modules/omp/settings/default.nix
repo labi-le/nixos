@@ -37,5 +37,5 @@ in
   inherit (mcp) mcpJson telegramCommand telegramPort;
   mcpServices = mcp.services;
   inherit (client) keybindingsYml lspJson;
-  inherit (extensions) delegationGate repoRegisterJs;
+  inherit (extensions) repoRegisterJs;
 }

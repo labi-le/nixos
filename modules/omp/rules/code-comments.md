@@ -11,7 +11,7 @@ the reader can already see what the line does, delete the comment.
 Explain why, never what. A comment running past a line or two is a sign
 the code needs a better name or a smaller function — fix the code
 instead of narrating it. Rationale that genuinely needs length belongs
-in the commit message or under `docs/`. Never leave a scaffolding marker
+under `docs/`. Never leave a scaffolding marker
 — `TODO`, `FIXME`, `XXX`, `HACK` — or commented-out code behind: git
 remembers what was deleted, and a marker is a promise nobody keeps.
 Examples inside comments, docstrings and fixtures stay neutral: real
