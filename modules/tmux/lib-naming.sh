@@ -34,6 +34,23 @@ shorten() {
   fi
 }
 
+naming_unique_label() {
+  local session=$1 window=$2 label=$3 candidate=$3 n=2 id name suffix max
+  local -A taken=()
+  max=${LIVE_NAME_MAX_LEN:-20}
+  while IFS=$'\t' read -r id name; do
+    [ -n "${id:-}" ] || continue
+    [ "$id" = "$window" ] && continue
+    taken["$name"]=1
+  done <<< "$(tmux list-windows -t "$session" -F '#{window_id}	#{window_name}' 2>/dev/null)"
+  while [ -n "${taken["$candidate"]:-}" ]; do
+    suffix=$n
+    candidate="${label:0:$((max - ${#suffix}))}$suffix"
+    n=$((n + 1))
+  done
+  printf '%s' "$candidate"
+}
+
 naming_ssh_dest() {
   local -a argv
   local i=1 token

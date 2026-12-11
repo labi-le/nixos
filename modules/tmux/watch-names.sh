@@ -42,8 +42,8 @@ trap cleanup EXIT
 trap 'exit 0' INT TERM
 
 while :; do
-  listing=$(tmux list-windows -a -F '#{window_id}	#{pane_current_command}	#{pane_current_path}	#{pane_title}	#{window_name}	#{automatic-rename}	#{pane_pid}' 2>/dev/null) || break
-  while IFS=$'\t' read -r id cmd path title name auto pid; do
+  listing=$(tmux list-windows -a -F '#{session_id}	#{window_id}	#{pane_current_command}	#{pane_current_path}	#{pane_title}	#{window_name}	#{automatic-rename}	#{pane_pid}' 2>/dev/null) || break
+  while IFS=$'\t' read -r sess id cmd path title name auto pid; do
     [ "$auto" = 1 ] || continue
     args=""
     case $cmd in
@@ -52,9 +52,10 @@ while :; do
         ;;
     esac
     spec=$(label_for "$cmd" "$path" "$title" "${args:-}") || continue
-    fmt=${spec%%$'\t'*}
     want=${spec#*$'\t'}
     [ -n "$want" ] || continue
+    want=$(naming_unique_label "$sess" "$id" "$want")
+    fmt=$want
     if [ "$name" != "$want" ]; then
       tmux set-option -w -t "$id" automatic-rename-format "$fmt" 2>/dev/null
       tmux rename-window -t "$id" "$want" 2>/dev/null

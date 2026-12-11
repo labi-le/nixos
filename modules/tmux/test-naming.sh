@@ -100,5 +100,22 @@ check 'shell prompt title ignored' \
   "$(label_for zsh "$tmp/nix" 'labile@pc:~/nix' 'zsh')" \
   "$(printf '%s\t%s' nix nix)"
 
+mkdir -p "$tmp/bin2"
+cat > "$tmp/bin2/tmux" <<'STUB'
+#!/bin/sh
+case "$*" in
+  *list-windows*)
+    printf '@1\tparser\n'
+    printf '@2\tother\n'
+    ;;
+esac
+exit 0
+STUB
+chmod +x "$tmp/bin2/tmux"
+PATH="$tmp/bin2:$PATH"
+
+check 'duplicate label gets suffix' "$(naming_unique_label @0 @9 parser)" 'parser2'
+check 'free label stays' "$(naming_unique_label @0 @9 fresh)" 'fresh'
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]

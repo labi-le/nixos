@@ -29,7 +29,7 @@ spec_for() {
 }
 
 apply() {
-  local window=$1 spec fmt name current auto
+  local window=$1 spec fmt name current auto session
   spec=$(spec_for "$window") || return 0
   fmt=${spec%%$'\t'*}
   name=${spec#*$'\t'}
@@ -38,6 +38,9 @@ apply() {
   if [ "$auto" = 0 ] && [ "$force" = 0 ]; then
     return 0
   fi
+  session=$(tmux display -p -t "$window" '#{session_id}' 2>/dev/null)
+  name=$(naming_unique_label "${session:-}" "$window" "$name")
+  fmt=$name
   if [ "$current" = "$name" ] && [ "$auto" = 1 ]; then
     return 0
   fi
