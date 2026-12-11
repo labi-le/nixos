@@ -48,16 +48,22 @@ function startServer(behavior: ServerBehavior = {}) {
 
 class FakeCapture implements Capture {
   stopped = false;
+  started = false;
+  startCount = 0;
+  stopCount = 0;
   private stopGate = Promise.withResolvers<void>();
   private stopCalled = Promise.withResolvers<void>();
   constructor(private readonly chunks: Uint8Array[] = []) {}
   async start(onData: (chunk: Uint8Array) => void) {
+    this.started = true;
+    this.startCount += 1;
     for (const chunk of this.chunks) {
       onData(chunk);
       await Promise.resolve();
     }
   }
   async stop() {
+    this.stopCount += 1;
     this.stopCalled.resolve();
     await this.stopGate.promise;
     this.stopped = true;
@@ -94,6 +100,19 @@ function fakeUi(options: { text?: string; supportsEditor?: boolean } = {}) {
 
 const connect = (url: string, headers: Record<string, string>) =>
   new WebSocket(url, { headers } as never) as unknown as DictationSocket;
+
+function extensionCtx(ui: DictationUI) {
+  return {
+    ui: {
+      supportsEditor: ui.supportsEditor,
+      getEditorText: () => ui.getEditorText(),
+      setEditorText: (text: string) => ui.setEditorText(text),
+      setStatus: (_key: string, status?: string) => ui.setStatus(status),
+      notify: (message: string, level?: "info" | "warning" | "error") =>
+        ui.notify(message, level),
+    },
+  };
+}
 
 function dictationFor(options: {
   url: string;
@@ -240,7 +259,7 @@ test("times out waiting for final and keeps accumulated text", async () => {
   stop();
 });
 
-test("notifies and keeps accumulated text on a server error frame", async () => {
+test("notifies, keeps text and stops the capture on a server error frame", async () => {
   const { url, stop } = startServer({
     open: (ws) => {
       ws.send(JSON.stringify({ text: "привет ", final: false }));
@@ -250,39 +269,161 @@ test("notifies and keeps accumulated text on a server error frame", async () => 
   const capture = new FakeCapture();
   capture.release();
   const { ui, texts, notifications } = fakeUi();
-  const dictation = dictationFor({ url, ui, capture });
+  const pi = fakePi();
+  streamDictation(pi as never, { capture, url, key: "secret", finalTimeoutMs: 50 });
+  const handler = pi.commands.get("stream-dictation")?.handler;
+  if (!handler) throw new Error("command not registered");
+  const ctx = extensionCtx(ui);
 
-  await dictation.start();
+  await handler("", ctx);
   await until(() => notifications.length >= 1);
+  await until(() => capture.stopped);
 
   expect(texts.at(-1)).toBe("start: привет ");
   expect(notifications.length).toBe(1);
   expect(notifications[0]?.message).toContain("boom");
+  expect(capture.stopCount).toBeGreaterThanOrEqual(1);
 
-  await dictation.dispose();
+  const stops = capture.stopCount;
+  await handler("", ctx);
+  await until(() => notifications.length >= 2);
+  expect(capture.stopCount).toBeGreaterThan(stops);
+
+  const shutdown = pi.events.get("session_shutdown") as () => Promise<void>;
+  await shutdown();
   stop();
+});
+
+test("ignores a second toggle while the handshake is pending", async () => {
+  let connects = 0;
+  let closed = false;
+  const createSocket = (): DictationSocket => {
+    connects += 1;
+    return {
+      send() {},
+      close() {
+        closed = true;
+      },
+      onopen: null,
+      onmessage: null,
+      onclose: null,
+      onerror: null,
+    };
+  };
+  const capture = new FakeCapture();
+  capture.release();
+  const { ui, notifications } = fakeUi();
+  const pi = fakePi();
+  streamDictation(pi as never, {
+    capture,
+    url: "wss://example.invalid/v1/audio/stream",
+    key: "secret",
+    createSocket,
+  });
+  const handler = pi.commands.get("stream-dictation")?.handler;
+  if (!handler) throw new Error("command not registered");
+  const ctx = extensionCtx(ui);
+
+  const first = handler("", ctx);
+  await handler("", ctx);
+  expect(connects).toBe(1);
+  expect(capture.startCount).toBe(0);
+  expect(closed).toBe(false);
+
+  const shutdown = pi.events.get("session_shutdown") as () => Promise<void>;
+  await shutdown();
+  await first;
+
+  expect(closed).toBe(true);
+  expect(capture.startCount).toBe(0);
+  expect(notifications).toEqual([]);
+});
+
+test("ignores a second toggle while waiting for final", async () => {
+  let connects = 0;
+  const counting = (url: string, headers: Record<string, string>) => {
+    connects += 1;
+    return connect(url, headers);
+  };
+  const { url, stop } = startServer({
+    open: (ws) => ws.send(JSON.stringify({ text: "привет ", final: false })),
+  });
+  const capture = new FakeCapture();
+  capture.release();
+  const { ui, texts } = fakeUi();
+  const pi = fakePi();
+  streamDictation(pi as never, {
+    capture,
+    url,
+    key: "secret",
+    finalTimeoutMs: 50,
+    createSocket: counting,
+  });
+  const handler = pi.commands.get("stream-dictation")?.handler;
+  if (!handler) throw new Error("command not registered");
+  const ctx = extensionCtx(ui);
+
+  await handler("", ctx);
+  await until(() => texts.length >= 1);
+
+  const stopping = handler("", ctx);
+  await handler("", ctx);
+  expect(connects).toBe(1);
+
+  await stopping;
+  expect(texts.at(-1)).toBe("start: привет ");
+  stop();
+});
+
+test("notifies when the recorder exits on its own", async () => {
+  const previous = process.env.STREAM_DICTATION_AUDIO_CMD;
+  process.env.STREAM_DICTATION_AUDIO_CMD = "exit 3";
+  const { url, stop } = startServer();
+  const { ui, notifications } = fakeUi();
+  const pi = fakePi();
+  streamDictation(pi as never, { url, key: "secret", finalTimeoutMs: 50 });
+  const handler = pi.commands.get("stream-dictation")?.handler;
+  if (!handler) throw new Error("command not registered");
+  const ctx = extensionCtx(ui);
+
+  try {
+    await handler("", ctx);
+    await until(() => notifications.some((entry) => entry.message.includes("code 3")));
+    expect(
+      notifications.filter((entry) => entry.message.includes("code 3")).length,
+    ).toBe(1);
+  } finally {
+    if (previous === undefined) delete process.env.STREAM_DICTATION_AUDIO_CMD;
+    else process.env.STREAM_DICTATION_AUDIO_CMD = previous;
+    const shutdown = pi.events.get("session_shutdown") as () => Promise<void>;
+    await shutdown();
+    stop();
+  }
 });
 
 type Registration = {
   description?: string;
-  handler?: (...args: unknown[]) => unknown;
+  handler?: (...args: unknown[]) => Promise<void>;
 };
 
 function fakePi(conflict?: { kind: string }) {
   const commands = new Map<string, Registration>();
   const shortcuts = new Map<string, Registration>();
   const events = new Map<string, unknown>();
+  const conflictChecks: string[] = [];
   return {
     commands,
     shortcuts,
     events,
+    conflictChecks,
     registerCommand(name: string, options: Registration) {
       commands.set(name, options);
     },
     registerShortcut(shortcut: string, options: Registration) {
       shortcuts.set(shortcut, options);
     },
-    getShortcutConflict() {
+    getShortcutConflict(shortcut: string) {
+      conflictChecks.push(shortcut);
       return conflict;
     },
     on(event: string, handler: unknown) {
@@ -294,6 +435,7 @@ function fakePi(conflict?: { kind: string }) {
 test("registers the command and the shortcut without a conflict", () => {
   const pi = fakePi();
   streamDictation(pi as never, {});
+  expect(pi.conflictChecks).toEqual(["alt+d"]);
   expect(pi.commands.has("stream-dictation")).toBe(true);
   expect(typeof pi.commands.get("stream-dictation")?.handler).toBe("function");
   expect(pi.shortcuts.has("alt+d")).toBe(true);
@@ -304,6 +446,7 @@ test("registers the command and the shortcut without a conflict", () => {
 test("skips the shortcut when it conflicts", () => {
   const pi = fakePi({ kind: "keybinding" });
   streamDictation(pi as never, {});
+  expect(pi.conflictChecks).toEqual(["alt+d"]);
   expect(pi.commands.has("stream-dictation")).toBe(true);
   expect(pi.shortcuts.has("alt+d")).toBe(false);
 });

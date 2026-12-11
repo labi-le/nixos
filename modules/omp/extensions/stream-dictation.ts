@@ -10,6 +10,7 @@ const STATUS_KEY = "stream-dictation";
 export interface Capture {
   start(onData: (chunk: Uint8Array) => void): Promise<void>;
   stop(): Promise<void>;
+  onExit?: (code: number) => void;
 }
 
 export interface DictationUI {
@@ -69,6 +70,10 @@ export function createStreamDictation(
   let connected = false;
   let finalSeen = false;
   let failed = false;
+  let starting = false;
+  let stopping = false;
+  let disposed = false;
+  let cancelHandshake: (() => void) | null = null;
   let finalWaiters: Array<() => void> = [];
 
   function warn(message: string) {
@@ -94,8 +99,8 @@ export function createStreamDictation(
     } catch {}
   }
 
-  function fail(message: string) {
-    if (failed) return;
+  async function fail(message: string) {
+    if (failed || disposed) return;
     failed = true;
     active = false;
     connected = false;
@@ -103,6 +108,9 @@ export function createStreamDictation(
     ui.setStatus(undefined);
     closeSocket();
     settleFinal();
+    try {
+      await deps.capture.stop();
+    } catch {}
   }
 
   function handleMessage(raw: unknown) {
@@ -116,7 +124,7 @@ export function createStreamDictation(
       return;
     }
     if (typeof frame.error === "string") {
-      fail(`Streaming dictation error: ${frame.error}. Transcribed text is kept.`);
+      void fail(`Streaming dictation error: ${frame.error}. Transcribed text is kept.`);
       return;
     }
     if (typeof frame.text === "string" && frame.text.length > 0) {
@@ -149,27 +157,43 @@ export function createStreamDictation(
       return pending.promise;
     }
     let settled = false;
-    ws.onopen = () => {
-      if (settled) return;
+    let opened = false;
+    const claim = () => {
+      if (settled) return false;
       settled = true;
+      return true;
+    };
+    ws.onopen = () => {
+      if (!claim()) return;
+      opened = true;
       pending.resolve(ws);
     };
     ws.onmessage = (event) => handleMessage(event.data);
     ws.onclose = () => {
-      if (!settled) {
-        settled = true;
-        try {
-          ws.close();
-        } catch {}
-        pending.reject(new Error("WebSocket handshake rejected"));
+      if (opened) {
+        handleClose();
         return;
       }
-      handleClose();
+      if (!claim()) return;
+      try {
+        ws.close();
+      } catch {}
+      pending.reject(new Error("WebSocket handshake rejected"));
     };
     ws.onerror = () => {
-      if (settled) return;
-      settled = true;
+      if (!claim()) return;
       pending.reject(new Error("WebSocket handshake rejected"));
+    };
+    cancelHandshake = () => {
+      if (!claim()) return;
+      ws.onopen = null;
+      ws.onmessage = null;
+      ws.onclose = null;
+      ws.onerror = null;
+      try {
+        ws.close();
+      } catch {}
+      pending.reject(new Error("WebSocket handshake aborted"));
     };
     return pending.promise;
   }
@@ -191,77 +215,120 @@ export function createStreamDictation(
   }
 
   async function start() {
-    if (active) return;
-    if (!ui.supportsEditor) {
-      ui.notify("Streaming dictation needs the TUI editor to write text.", "warning");
-      return;
-    }
-    if (!deps.key) {
-      ui.notify(
-        `Streaming dictation is missing ${KEY_NAME} in ${KEY_FILE}.`,
-        "error",
-      );
-      return;
-    }
-    base = ui.getEditorText();
-    accumulated = "";
-    finalSeen = false;
-    failed = false;
-
-    let ws: DictationSocket;
+    if (disposed || active || starting || stopping) return;
+    starting = true;
     try {
-      ws = await openSocket();
-    } catch {
-      ui.notify(`Streaming dictation could not connect to ${deps.url}.`, "error");
-      return;
-    }
+      if (!ui.supportsEditor) {
+        ui.notify("Streaming dictation needs the TUI editor to write text.", "warning");
+        return;
+      }
+      if (!deps.key) {
+        ui.notify(
+          `Streaming dictation is missing ${KEY_NAME} in ${KEY_FILE}.`,
+          "error",
+        );
+        return;
+      }
+      base = ui.getEditorText();
+      accumulated = "";
+      finalSeen = false;
+      failed = false;
 
-    socket = ws;
-    active = true;
-    connected = true;
-    ui.setStatus("recording");
-
-    try {
-      await deps.capture.start((chunk) => {
-        if (!connected || failed) return;
+      let ws: DictationSocket;
+      try {
+        ws = await openSocket();
+      } catch {
+        if (!disposed) {
+          ui.notify(`Streaming dictation could not connect to ${deps.url}.`, "error");
+        }
+        return;
+      }
+      if (disposed) {
         try {
-          ws.send(chunk);
+          ws.close();
         } catch {}
-      });
-    } catch (error) {
-      fail(`Streaming dictation could not start the microphone: ${errorMessage(error)}`);
+        return;
+      }
+
+      socket = ws;
+      active = true;
+      connected = true;
+      ui.setStatus("recording");
+      deps.capture.onExit = (code) => {
+        if (disposed || failed) return;
+        void fail(
+          `Streaming dictation recorder exited with code ${code}. Transcribed text is kept.`,
+        );
+      };
+
+      try {
+        await deps.capture.start((chunk) => {
+          if (!connected || failed) return;
+          try {
+            ws.send(chunk);
+          } catch {}
+        });
+      } catch (error) {
+        await fail(`Streaming dictation could not start the microphone: ${errorMessage(error)}`);
+      }
+
+      if (disposed) {
+        active = false;
+        connected = false;
+        closeSocket();
+        deps.capture.onExit = undefined;
+        try {
+          await deps.capture.stop();
+        } catch {}
+        ui.setStatus(undefined);
+      }
+    } finally {
+      starting = false;
+      cancelHandshake = null;
     }
   }
 
   async function stop() {
-    if (!active) return;
-    active = false;
-    ui.setStatus("transcribing");
-
+    if (!active || stopping) return;
+    stopping = true;
     try {
-      await deps.capture.stop();
-    } catch {}
+      active = false;
+      ui.setStatus("transcribing");
 
-    const ws = socket;
-    if (ws && connected && !finalSeen && !failed) {
       try {
-        ws.send(JSON.stringify({ type: "flush" }));
+        await deps.capture.stop();
       } catch {}
-      await waitForFinal(deps.finalTimeoutMs);
-      if (!finalSeen && !failed && connected) {
-        warn("Streaming dictation timed out waiting for final text. Transcribed text is kept.");
-      }
-    }
 
-    connected = false;
-    closeSocket();
-    ui.setStatus(undefined);
+      const ws = socket;
+      if (ws && connected && !finalSeen && !failed) {
+        try {
+          ws.send(JSON.stringify({ type: "flush" }));
+        } catch {}
+        await waitForFinal(deps.finalTimeoutMs);
+        if (!finalSeen && !failed && connected) {
+          warn("Streaming dictation timed out waiting for final text. Transcribed text is kept.");
+        }
+      }
+
+      connected = false;
+      closeSocket();
+      deps.capture.onExit = undefined;
+      ui.setStatus(undefined);
+    } finally {
+      stopping = false;
+    }
   }
 
   async function dispose() {
+    if (disposed) return;
+    disposed = true;
     active = false;
     connected = false;
+    const cancel = cancelHandshake;
+    cancelHandshake = null;
+    cancel?.();
     closeSocket();
+    deps.capture.onExit = undefined;
     try {
       await deps.capture.stop();
     } catch {}
@@ -352,15 +419,20 @@ function recorderCommand(env: Record<string, string | undefined>): string[] {
 function createAudioCapture(env: Record<string, string | undefined>): Capture {
   let child: ChildProcess | null = null;
   let pump: Promise<void> | null = null;
-  return {
+  const capture: Capture = {
     async start(onData) {
       const command = recorderCommand(env);
-      child = Bun.spawn(command, {
+      const spawned = Bun.spawn(command, {
         stdin: "ignore",
         stdout: "pipe",
         stderr: "ignore",
       }) as unknown as ChildProcess;
-      pump = drain(child.stdout, onData);
+      child = spawned;
+      pump = drain(spawned.stdout, onData);
+      void spawned.exited.then((code) => {
+        if (child !== spawned) return;
+        capture.onExit?.(code);
+      });
     },
     async stop() {
       const current = child;
@@ -380,6 +452,7 @@ function createAudioCapture(env: Record<string, string | undefined>): Capture {
       }
     },
   };
+  return capture;
 }
 
 type ExtensionContextUI = {
@@ -407,6 +480,8 @@ export function streamDictation(
   overrides: Partial<StreamDictationDeps> = {},
 ): void {
   let current: StreamDictation | null = null;
+  let pending: Promise<void> | null = null;
+  let shutdown = false;
 
   function resolveDeps(): StreamDictationDeps {
     return {
@@ -419,13 +494,28 @@ export function streamDictation(
   }
 
   async function toggle(ctx: ExtensionContext) {
-    if (current?.isActive()) {
-      await current.stop();
-      return;
+    if (pending || shutdown) return;
+    const run = async () => {
+      const running = current;
+      if (running?.isActive()) {
+        await running.stop();
+        return;
+      }
+      if (running) {
+        current = null;
+        await running.dispose();
+      }
+      if (shutdown) return;
+      const dictation = createStreamDictation(resolveDeps(), uiFrom(ctx));
+      current = dictation;
+      await dictation.start();
+    };
+    pending = run();
+    try {
+      await pending;
+    } finally {
+      pending = null;
     }
-    const dictation = createStreamDictation(resolveDeps(), uiFrom(ctx));
-    current = dictation;
-    await dictation.start();
   }
 
   pi.registerCommand("stream-dictation", {
@@ -445,6 +535,7 @@ export function streamDictation(
   }
 
   pi.on("session_shutdown", async () => {
+    shutdown = true;
     const dictation = current;
     current = null;
     if (dictation) await dictation.dispose();
