@@ -154,12 +154,13 @@ test("streams deltas into the composer and flushes after the capture stops", asy
       ws.send(JSON.stringify({ text: "мир", final: true }));
     },
   });
-  const { ui, texts, notifications } = fakeUi();
+  const { ui, texts, notifications, statuses } = fakeUi();
   const dictation = dictationFor({ url, capture, ui });
 
   await dictation.start();
   await until(() => texts.length >= 1);
   expect(texts).toEqual(["start: привет "]);
+  expect(statuses.slice(0, 2)).toEqual(["waiting", "recording"]);
 
   const stopping = dictation.stop();
   await capture.waitUntilStopCalled();

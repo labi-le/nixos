@@ -74,6 +74,7 @@ export function createStreamDictation(
   let starting = false;
   let stopping = false;
   let disposed = false;
+  let awaitingDelta = false;
   let cancelHandshake: (() => void) | null = null;
   let finalWaiters: Array<() => void> = [];
 
@@ -131,6 +132,10 @@ export function createStreamDictation(
     if (typeof frame.text === "string" && frame.text.length > 0) {
       accumulated += frame.text;
       ui.setEditorText(base + accumulated);
+      if (awaitingDelta) {
+        awaitingDelta = false;
+        ui.setStatus("recording");
+      }
     }
     if (frame.final === true) {
       finalSeen = true;
@@ -257,7 +262,8 @@ export function createStreamDictation(
       socket = ws;
       active = true;
       connected = true;
-      ui.setStatus("recording");
+      awaitingDelta = true;
+      ui.setStatus("waiting");
       deps.capture.onExit = (code) => {
         if (disposed || failed) return;
         void fail(
