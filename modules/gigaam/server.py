@@ -1,5 +1,8 @@
+import asyncio
+import json
 import os
 import subprocess
+import sys
 import tempfile
 import threading
 from typing import Optional
@@ -7,8 +10,17 @@ from typing import Optional
 import gigaam
 import torch
 import uvicorn
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import (
+    FastAPI,
+    File,
+    Form,
+    HTTPException,
+    UploadFile,
+    WebSocket,
+    WebSocketDisconnect,
+)
 from fastapi.responses import PlainTextResponse
+from gigaam import GigaAMStreaming
 
 MODEL_NAME = os.environ.get("GIGAAM_MODEL", "v4_rnnt")
 API_MODEL = os.environ.get("GIGAAM_API_MODEL", "gigaam-v4")
@@ -24,6 +36,30 @@ model = gigaam.load_model(MODEL_NAME, device="cpu", download_root=DOWNLOAD_ROOT)
 
 app = FastAPI()
 inference_lock = threading.Lock()
+
+
+def resolve_stream_context(stream_model, configured: int) -> int:
+    supported = stream_model.supported_future_context_ms
+    if configured in supported:
+        return configured
+    fallback = min(supported)
+    if configured:
+        print(
+            f"gigaam streaming: unsupported context {configured}, using {fallback}",
+            file=sys.stderr,
+        )
+    return fallback
+
+
+stream_model = GigaAMStreaming(model, language=DEFAULT_LANGUAGE)
+configured_context = int(os.environ.get("GIGAAM_STREAM_CONTEXT_MS", "0") or "0")
+stream_context = resolve_stream_context(stream_model, configured_context)
+stream_model.set_future_context_ms(stream_context)
+print(
+    f"gigaam streaming: contexts={list(stream_model.supported_future_context_ms)} using={stream_context}",
+    file=sys.stderr,
+)
+stream_guard = threading.Lock()
 
 
 def probe_duration(path: str) -> float:
@@ -58,6 +94,31 @@ def pick_result(result):
     if isinstance(result, dict):
         return result.get("e2e") or result.get("raw") or next(iter(result.values()))
     return result
+
+
+def pick_stream_text(result) -> str:
+    if isinstance(result, dict):
+        for head in ("e2e", "raw"):
+            if head in result:
+                return result[head].text
+        return next(iter(result.values())).text
+    return result.text
+
+
+def reset_stream_state():
+    with inference_lock:
+        stream_model.reset_state()
+
+
+def stream_infer(payload: bytes) -> str:
+    waveform = torch.frombuffer(bytearray(payload), dtype=torch.int16).float() / 32768
+    with inference_lock:
+        return pick_stream_text(stream_model.transcribe_partial(waveform))
+
+
+def stream_flush() -> str:
+    with inference_lock:
+        return pick_stream_text(stream_model.flush())
 
 
 def transcribe(path: str, language: Optional[str], duration: float):
@@ -157,6 +218,56 @@ def models():
 @app.get("/health")
 def health():
     return {"status": "ok", "model": MODEL_NAME}
+
+
+@app.websocket("/v1/audio/stream")
+async def audio_stream(websocket: WebSocket):
+    if not stream_guard.acquire(blocking=False):
+        await websocket.accept()
+        await websocket.send_json({"error": "busy"})
+        await websocket.close(code=1013)
+        return
+    try:
+        await websocket.accept()
+        await asyncio.to_thread(reset_stream_state)
+        while True:
+            message = await websocket.receive()
+            if message.get("type") == "websocket.disconnect":
+                break
+            payload = message.get("bytes")
+            if payload is not None:
+                delta = await asyncio.to_thread(stream_infer, payload)
+                if delta:
+                    await websocket.send_json({"text": delta, "final": False})
+                continue
+            raw = message.get("text")
+            if not raw:
+                continue
+            try:
+                command = json.loads(raw)
+            except json.JSONDecodeError:
+                continue
+            if command.get("type") == "flush":
+                delta = await asyncio.to_thread(stream_flush)
+                await websocket.send_json({"text": delta, "final": True})
+                break
+    except WebSocketDisconnect:
+        pass
+    except Exception as error:
+        try:
+            await websocket.send_json({"error": str(error)})
+        except Exception:
+            pass
+        try:
+            await websocket.close()
+        except Exception:
+            pass
+    finally:
+        try:
+            await asyncio.to_thread(reset_stream_state)
+        except Exception:
+            pass
+        stream_guard.release()
 
 
 @app.post("/v1/audio/transcriptions")

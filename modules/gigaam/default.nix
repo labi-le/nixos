@@ -12,6 +12,7 @@ let
       gigaam
       python-multipart
       uvicorn
+      websockets
     ]
   );
   port = 8098;
@@ -32,6 +33,7 @@ in
       GIGAAM_LANGUAGE = "ru";
       GIGAAM_MODEL = "v4_rnnt";
       GIGAAM_PORT = toString port;
+      GIGAAM_STREAM_CONTEXT_MS = "160";
       GIGAAM_THREADS = "8";
       HOME = "/var/lib/gigaam";
       OMP_NUM_THREADS = "8";
