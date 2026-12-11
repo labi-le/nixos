@@ -86,6 +86,13 @@ let
           discovery = {
             type = "litellm";
           };
+          models = [
+            {
+              id = "gigaam-v4";
+              name = "GigaAM v4 RNN-T";
+              api = "openai-transcriptions";
+            }
+          ];
         };
       }
       // {

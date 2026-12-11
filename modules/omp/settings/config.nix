@@ -1,4 +1,4 @@
-{ pkgs }:
+{ config, pkgs }:
 
 let
   yaml = pkgs.formats.yaml { };
@@ -12,7 +12,11 @@ let
     extendedContext = true;
     memory.backend = "mnemopi";
     modelRoleStorage = "project";
-    modelRoles.dictation = "local/whisper-small";
+    modelRoles.dictation =
+      if config.age.secrets ? llm-labile-env then
+        "llm-labile/gigaam-v4"
+      else
+        "local/whisper-small";
     composer.tokenRate = true;
     tools = {
       xdev = true;

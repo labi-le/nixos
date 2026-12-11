@@ -22,7 +22,7 @@ let
   client = import ./client.nix { inherit lib pkgs; };
   skills = import ./skills.nix { inherit lib pkgs agentDir; };
   extensions = import ./extensions.nix { inherit inputs pkgs; };
-  configFile = import ./config.nix { inherit pkgs; };
+  configFile = import ./config.nix { inherit config pkgs; };
 in
 {
   inherit
