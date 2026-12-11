@@ -246,6 +246,40 @@ the loopback address there, which is whitelisted, and answered `200`; the source
 has to be forced against the host's LAN address for the whitelist to be
 exercised at all.
 
+## The GigaAM stream location
+
+`/v1/audio/stream` is an exact location (`= /v1/audio/stream`) on the
+`llm.labile.cc` vhost, so it wins over the public `/` API location. It proxies
+`http://127.0.0.1:8098` with `proxy_http_version 1.1`, `Upgrade`/`Connection`
+headers and `proxy_buffering off`: buffering a WebSocket would hold partial
+audio until the connection closes. Both `proxy_read_timeout` and
+`proxy_send_timeout` are `1h` instead of the REST API's `300s`/`60s`, so a
+long dictation session is not cut while frames keep arriving. See the
+[WebSocket proxying guide](https://nginx.org/en/docs/http/websocket.html).
+
+Both the stream and auth locations set `recommendedProxySettings = false`.
+The module default adds `proxy_set_header Connection ""`, which would sit
+beside the upgrade header this location sets explicitly.
+
+`auth_request /_gigaam_auth` runs once per handshake, not per audio frame.
+`/_gigaam_auth` is `internal` and proxies `http://127.0.0.1:27015/v1/models`
+with `proxy_pass_request_body off`, `Content-Length ""` and the client's
+`Authorization` header. A `2xx` from litellm lets the upgrade through; `401`
+and `403` propagate to the client, and any other upstream status surfaces as
+`500`. An invalid key therefore fails the handshake rather than opening a
+stream that only fails later. `Sec-WebSocket-Protocol` is cleared on the
+subrequest. The [auth_request module](https://nginx.org/en/docs/http/ngx_http_auth_request_module.html)
+defines the status handling.
+
+The main location clears `Authorization` and `Sec-WebSocket-Protocol`
+(`proxy_set_header … ""`) before forwarding, so GigaAM never receives the
+gateway key. The subrequest is its only consumer.
+
+The ASR port stays firewalled to the docker bridge and loopback; this
+authenticated location is the only public path. `modules/gigaam/stream-test.ts`
+checks both arms: `EXPECT_AUTH_FAIL=1 STREAM_KEY=invalid` expects `401`, the
+public run gets `101` and streams audio.
+
 ## The buer vhost: public webhook, whitelisted dashboard
 
 `buer.labile.cc` splits for a different reason: GitHub delivers webhooks from
