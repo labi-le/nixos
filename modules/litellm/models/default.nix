@@ -1,7 +1,7 @@
 { lib }:
 
 let
-  poolSize = 5;
+  poolSize = 6;
   apiBase = "https://opencode.ai/zen/go/v1";
   prices = builtins.fromJSON (builtins.readFile ./prices.json);
 

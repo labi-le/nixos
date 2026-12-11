@@ -23,7 +23,7 @@ group into one deployment per account key, `config.nix` is the rest of the
 generated `config.yaml`, and `default.nix` keeps the NixOS side (secrets,
 containers, units). Adding a model is one new file under `models/`.
 
-One pool group is served from `https://opencode.ai/zen/go/v1` over the five
+One pool group is served from `https://opencode.ai/zen/go/v1` over the six
 account keys; a second, `opencode-go-pool`, was a rename shim deleted on
 2026-10-11, and every free row — `beam-free` and `longcat-2.5-preview-free` on
 the Go plan, `deepseek-v4.1-flash-free`, `space-bunny-free` and
@@ -32,7 +32,7 @@ together with the client-identity bypass that carried them. `step-5-preview`
 was removed the same day, so no group in this catalog has an upstream that
 gates on the OpenCode client footprint and every remaining group is priced:
 
-- `deepseek-v4.1-flash` — the five-account pool of `openai/deepseek-v4.1-flash`
+- `deepseek-v4.1-flash` — the six-account pool of `openai/deepseek-v4.1-flash`
   deployments, renamed from `opencode-go-pool` on 2026-10-10. The old name
   outlived the rename twice and is now gone entirely: first as a
   `router_settings.model_group_alias`, then — after the alias turned out to be
@@ -242,7 +242,7 @@ enough that an exact-match cache would only add staleness.
 ## ChatGPT subscription groups
 
 Three groups — `gpt-6-astra`, `gpt-6-luna` and `gpt-6.1-sol` — are served from a
-ChatGPT subscription of one account (`d74f3468-…`), not from the five-account
+ChatGPT subscription of one account (`d74f3468-…`), not from the six-account
 OpenCode Go pool: each is a single deployment of litellm's own `chatgpt/`
 provider, which speaks to `https://chatgpt.com/backend-api/codex` with the
 Codex-CLI client id and Codex headers. The catalog names the provider per group
@@ -825,7 +825,7 @@ block at twelve timestamps: Mon 01:30, 02:00, 07:00 and 09:59 peak; Mon 00:30,
 05:00, 10:00, 23:59, Fri 23:00, Sat 02:00, Sat 09:00 and Sun 23:00 off-peak.
 
 The number is a billing equivalent, not money the pool actually charges: the
-five accounts are a flat subscription, and Zen reports consumption only as a
+six accounts are a flat subscription, and Zen reports consumption only as a
 percentage of the rolling, weekly and monthly windows
 (`https://opencode.ai/zen/go/v1/usage`).
 
@@ -988,7 +988,7 @@ requests from it silently under-reports.
 ## Provider limits in Prometheus and Grafana
 
 `GET /v1/usage` shows the pool as one aggregate, which hides what each of the
-five accounts has left and says nothing about the ChatGPT subscription.
+six accounts has left and says nothing about the ChatGPT subscription.
 `modules/litellm/limits-exporter.py` fills both gaps: it runs as
 `litellm-limits-exporter` (oneshot, `wantedBy = multi-user.target`, every five
 minutes through `litellm-limits-exporter.timer`) as root, reads the pool keys
