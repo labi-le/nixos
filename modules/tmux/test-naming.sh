@@ -48,9 +48,9 @@ check 'jcode title' \
   "$(label_for jcode "$tmp/nix" 'π ⠋ Fix parser' 'jcode')" \
   "$(printf '%s\t%s' '#{=/20/…:pane_title}' 'π ⠋ Fix parser')"
 
-check 'unlisted agent ignored' \
-  "$(label_for claude "$tmp/nix" 'some task' 'claude')" \
-  "$(printf '%s\t%s' claude:nix claude:nix)"
+check 'non-agent program uses title' \
+  "$(label_for claude "$tmp/nix" 'refactor parser' 'claude')" \
+  "$(printf '%s\t%s' '#{=/20/…:pane_title}' 'refactor parser')"
 
 check 'shell in main repo' \
   "$(label_for bash "$tmp/nix" 'pc' 'bash')" \
@@ -80,9 +80,17 @@ check 'compose logs without service' \
   "$(label_for docker /srv/app 'pc' 'docker compose logs -f')" \
   "$(printf '%s\t%s' dc:app dc:app)"
 
-check 'editor in main repo' \
+check 'program with host title falls to dir' \
   "$(label_for nvim "$tmp/nix" 'pc' 'nvim')" \
-  "$(printf '%s\t%s' nvim:nix nvim:nix)"
+  "$(printf '%s\t%s' nix nix)"
+
+check 'editor file title' \
+  "$(label_for nvim "$tmp/nix" 'parser.rs - NVIM' 'nvim')" \
+  "$(printf '%s\t%s' '#{=/20/…:pane_title}' 'parser.rs - NVIM')"
+
+check 'shell prompt title ignored' \
+  "$(label_for zsh "$tmp/nix" 'labile@pc:~/nix' 'zsh')" \
+  "$(printf '%s\t%s' nix nix)"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]

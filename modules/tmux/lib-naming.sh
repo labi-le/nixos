@@ -209,6 +209,16 @@ naming_git_branch() {
   printf '%s' "$branch"
 }
 
+naming_meaningful_title() {
+  local title=$1 cmd=$2 host=$3
+  [ -n "$title" ] || return 1
+  [ "$title" != "$host" ] || return 1
+  [ "$title" != "$cmd" ] || return 1
+  [ "${#title}" -ge 2 ] || return 1
+  [[ $title =~ ^[^[:space:]]+@[^[:space:]]+: ]] && return 1
+  return 0
+}
+
 label_for() {
   local cmd=$1 path=$2 title=$3 args=$4 label="" base=""
   local agent_re=${LIVE_NAME_AGENT_RE:-$LIVE_NAME_DEFAULT_AGENT_RE}
@@ -230,18 +240,23 @@ label_for() {
       ;;
   esac
   if [ -z "$label" ]; then
-    label=$(naming_git_branch "$path") || label=""
-  fi
-  if [ -z "$label" ] && [[ $cmd =~ $shell_re ]] && [ -n "$path" ]; then
-    label=$(basename -- "$path")
+    if [[ $cmd =~ $shell_re ]]; then
+      label=$(naming_git_branch "$path") || label=""
+      if [ -z "$label" ] && [ -n "$path" ]; then
+        label=$(basename -- "$path")
+      fi
+    elif naming_meaningful_title "$title" "$cmd" "$host"; then
+      printf '#{=/%s/…:pane_title}\t%s\n' "${LIVE_NAME_MAX_LEN:-20}" "$(shorten "$title")"
+      return 0
+    else
+      label=$(naming_git_branch "$path") || label=""
+      if [ -z "$label" ] && [ -n "$path" ]; then
+        label=$(basename -- "$path")
+      fi
+    fi
   fi
   if [ -z "$label" ]; then
-    if [ -n "$path" ]; then
-      base=$(basename -- "$path")
-      label="$cmd:$base"
-    else
-      label=$cmd
-    fi
+    label=$cmd
   fi
   label=$(shorten "$label")
   printf '%s\t%s\n' "$label" "$label"
