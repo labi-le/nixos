@@ -52,7 +52,8 @@ Capture is `parec --format=s16le --rate=16000 --channels=1 --raw
 --latency-msec=50` (`pkgs.pulseaudio`), or `pw-record` with the same format
 (`pkgs.pipewire`) when `parec` is absent; neither binary installed is an error
 notification. `STREAM_DICTATION_AUDIO_CMD` replaces the recorder for tests.
-Audio goes as 160 ms (5120-byte) chunks. Each server delta appends to the
+Capture reads are rebuffered into 160 ms (5120-byte) frames, and a trailing
+partial frame is sent before the flush. Each server delta appends to the
 accumulated text and writes `base + accumulated` into the composer, where
 `base` is `getEditorText()` at start, so edits typed during dictation are
 overwritten. Stop sends `{"type":"flush"}`, waits 5000 ms for `final` and

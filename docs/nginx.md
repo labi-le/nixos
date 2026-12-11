@@ -250,16 +250,24 @@ exercised at all.
 
 `/v1/audio/stream` is an exact location (`= /v1/audio/stream`) on the
 `llm.labile.cc` vhost, so it wins over the public `/` API location. It proxies
-`http://127.0.0.1:8098` with `proxy_http_version 1.1`, `Upgrade`/`Connection`
-headers and `proxy_buffering off`: buffering a WebSocket would hold partial
-audio until the connection closes. Both `proxy_read_timeout` and
-`proxy_send_timeout` are `1h` instead of the REST API's `300s`/`60s`, so a
-long dictation session is not cut while frames keep arriving. See the
+`http://127.0.0.1:8098` with `proxy_http_version 1.1`, the `Upgrade` and
+`Connection` headers, and `proxy_buffering off`, because buffering a WebSocket
+would hold partial audio until the connection closes. `proxy_read_timeout`
+and `proxy_send_timeout` are `1h` instead of the REST API's `300s`/`60s`.
+`proxy_read_timeout` bounds the gap between reads from GigaAM, so it measures
+silence between deltas; `proxy_send_timeout` bounds the gap between writes and
+each client audio frame refreshes it. A `300s` read timeout would cut a
+session only after five silent minutes, not an active stream, but an hour
+leaves room for a long pause in speech. See the
 [WebSocket proxying guide](https://nginx.org/en/docs/http/websocket.html).
 
-Both the stream and auth locations set `recommendedProxySettings = false`.
-The module default adds `proxy_set_header Connection ""`, which would sit
-beside the upgrade header this location sets explicitly.
+Only `streamLocation` sets `recommendedProxySettings = false`; `authLocation`
+keeps the module defaults. The recommended include is emitted after the
+location's `extraConfig` and cannot override the explicit
+`Connection`/`Upgrade` headers. What it would add is `Host`, `X-Real-IP` and
+the `X-Forwarded-*` set, so GigaAM would see `Host: llm.labile.cc` and proxy
+metadata it has no use for. Turning it off keeps the upstream request to the
+upgrade and framing headers alone.
 
 `auth_request /_gigaam_auth` runs once per handshake, not per audio frame.
 `/_gigaam_auth` is `internal` and proxies `http://127.0.0.1:27015/v1/models`
