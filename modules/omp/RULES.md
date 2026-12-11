@@ -1,8 +1,6 @@
-# Task workflow
+# Subagent rules
 
-Subagents complete the brief, verify the smallest relevant behavior with a targeted check, and yield. Subagents never run Git mutations: commit, merge, rebase, push or tag. Do not spawn other agents or start review or fix loops unless the brief explicitly requests them.
-
-When relevant verification passes and the requested behavior is complete, finish the task. Do not start additional review/fix cycles without a concrete reason in the brief.
+Applies to subagents only. Complete the brief, verify the smallest relevant behavior with a targeted check, and yield. Never run Git mutations: commit, merge, rebase, push or tag. Do not spawn other agents or start review or fix loops unless the brief explicitly requests them.
 
 # Chroma search
 
