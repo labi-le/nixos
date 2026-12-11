@@ -7,6 +7,7 @@ let
 
   declaredGroups = [
     (import ./deepseek-v4.1-flash.nix)
+    (import ./gigaam-v4.nix)
     (import ./gemini-4-argon.nix)
     (import ./gpt-6-astra.nix)
     (import ./gpt-6-luna.nix)
@@ -71,15 +72,19 @@ let
       (builtins.substring 20 12 hex)
     ];
 
-  metadata = group: {
-    max_input_tokens = group.maxInputTokens;
-    max_output_tokens = group.maxOutputTokens;
-    supports_reasoning = group.reasoningEffortLevels != [ ];
-    reasoning_effort_levels = group.reasoningEffortLevels;
-    supports_vision = group.supportsVision;
-    supports_function_calling = group.supportsFunctionCalling;
-    cooldown_time = 0;
-  };
+  metadata = group:
+    if (group.mode or null) == "audio_transcription" then {
+      mode = group.mode;
+      cooldown_time = 0;
+    } else {
+      max_input_tokens = group.maxInputTokens;
+      max_output_tokens = group.maxOutputTokens;
+      supports_reasoning = group.reasoningEffortLevels != [ ];
+      reasoning_effort_levels = group.reasoningEffortLevels;
+      supports_vision = group.supportsVision;
+      supports_function_calling = group.supportsFunctionCalling;
+      cooldown_time = 0;
+    };
 
   poolDeployment = group: index: {
     model_name = group.name;
@@ -132,7 +137,12 @@ let
       }
       // lib.optionalAttrs (group ? apiBase) {
         api_base = group.apiBase;
+      }
+      // lib.optionalAttrs (group ? apiKeyEnv) {
         api_key = group.apiKeyEnv;
+      }
+      // lib.optionalAttrs (group ? apiKey) {
+        api_key = group.apiKey;
       };
     };
 

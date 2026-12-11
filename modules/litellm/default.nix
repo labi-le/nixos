@@ -93,7 +93,10 @@ in
         "${./gemini-access.py}:/app/gemini_access.py:ro"
         "/var/lib/litellm-chatgpt:/root/.config/litellm/chatgpt"
       ];
-      extraOptions = [ "--dns=${config.network.lanGateway}" ];
+      extraOptions = [
+        "--add-host=host.docker.internal:host-gateway"
+        "--dns=${config.network.lanGateway}"
+      ];
       ports = [ "127.0.0.1:27015:4000" ];
       networks = [ "litellm" ];
       dependsOn = [ "litellm-db" ];

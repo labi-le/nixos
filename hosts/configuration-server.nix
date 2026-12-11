@@ -16,6 +16,7 @@ in
     ./../modules/base.nix
     ./../modules/nginx.nix
     ./../modules/litellm
+    ./../modules/gigaam
     ./../modules/buer
     ./../modules/drive.nix
     ./../modules/kernel-server.nix

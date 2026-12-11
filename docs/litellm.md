@@ -1118,6 +1118,21 @@ agenix: litellm rewrites it whenever it refreshes, so a secret managed by the
 repo would be overwritten in place. Deleting the volume means one more device
 login.
 
+## Audio transcription
+
+`gigaam-v4` is the only non-chat group: `models/gigaam-v4.nix` declares
+`provider = "local"`, `model_info.mode = "audio_transcription"`, and the
+upstream `openai/gigaam-v4` at `http://host.docker.internal:8098/v1`, the
+host-side service in `modules/gigaam`. It uses the literal `apiKey` branch of
+`models/default.nix`; provider groups name an environment variable instead.
+The endpoint routes by `model` like chat, so
+`client.audio.transcriptions.create(model="gigaam-v4", file=...)` works through
+`https://llm.labile.cc/v1`.
+
+The service is CPU-only and priced at zero, so its calls do not consume a key's
+budget. Model choice, accuracy figures and host timings live in
+`docs/routes-notes.md` § gigaam.
+
 ## Verify
 
 - Containers up: `docker ps --filter name=litellm --format '{{.Names}} {{.Status}}'`
@@ -1193,6 +1208,12 @@ login.
   needed; `journalctl -u litellm-chatgpt-token -n 20` names the reason, and a
   `refresh rejected with` line is the dead-refresh case that
   `litellm-chatgpt-login` repairs.
+- Transcription through the proxy:
+  `curl -s https://llm.labile.cc/v1/audio/transcriptions -H "Authorization:
+  Bearer $KEY" -F file=@x.wav -F model=gigaam-v4` → `{"text":"…"}`. A
+  connection timeout means the `br-+` firewall rule or
+  `host.docker.internal` is missing; `502` means `systemctl status gigaam` is
+  not active.
 - Trap: `systemctl cat docker-litellm` prints the unit, not the `docker run`
   line — the arguments are in the `ExecStart` script it points at. Use that
   script path, or `docker inspect litellm` for the effective mounts and

@@ -679,6 +679,13 @@ hosts = ["server"]
 
 [[route]]
 group = "Server-Specific Modules"
+task = "GigaAM ASR (OpenAI-compatible transcription API)"
+doc = "docs/routes-notes.md#gigaam"
+paths = ["modules/gigaam/default.nix", "modules/gigaam/package.nix", "modules/gigaam/server.py"]
+hosts = ["server"]
+
+[[route]]
+group = "Server-Specific Modules"
 task = "Drive mounts"
 doc = "docs/routes-notes.md#drive"
 paths = ["modules/drive.nix", "docs/zfs-pool.md"]
