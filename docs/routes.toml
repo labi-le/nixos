@@ -263,6 +263,18 @@ hosts = ["pc", "fx516", "notebook", "server"]
 
 [[route]]
 group = "System Modules"
+task = "Oh My Pi (omp) settings"
+aliases = ["omp settings", "omp keybindings", "omp dictation", "app.stt.toggle"]
+doc = "docs/routes-notes.md#omp"
+paths = [
+  "modules/omp/settings/client.nix",
+  "modules/omp/settings/config.nix",
+  "modules/omp/settings/providers.nix",
+]
+hosts = ["pc", "fx516", "notebook", "server"]
+
+[[route]]
+group = "System Modules"
 task = "Oh My Pi input, module and package overlay"
 doc = "docs/routes-notes.md#flake"
 paths = ["flake.nix", "flake.lock", "overlays.nix"]

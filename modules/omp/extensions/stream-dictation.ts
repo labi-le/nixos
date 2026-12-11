@@ -583,8 +583,8 @@ export function streamDictation(
     },
   });
 
-  if (!pi.getShortcutConflict("alt+d")) {
-    pi.registerShortcut("alt+d", {
+  if (!pi.getShortcutConflict("alt+s")) {
+    pi.registerShortcut("alt+s", {
       description: "Toggle live Russian dictation",
       handler: async (ctx: ExtensionContext) => {
         await toggle(ctx);

@@ -40,7 +40,7 @@ the single omp implementation for every host (`modules/base.nix` imports it; the
 
 `extensions/stream-dictation.ts` deploys through the same tmpfiles `L+` link as
 the gate extensions, so it needs no `config.yml` entry. It registers
-`/stream-dictation`, and `alt+d` only when `getShortcutConflict("alt+d")` is
+`/stream-dictation`, and `alt+s` only when `getShortcutConflict("alt+s")` is
 empty; both toggle start and stop. It reads `LLM_LABILE_API_KEY` from
 `/run/agenix/llm-labile-env` and opens `wss://llm.labile.cc/v1/audio/stream`
 with `Authorization: Bearer`. That gateway key is the only auth: nginx checks
@@ -60,7 +60,9 @@ accumulated text and writes `base + accumulated` into the composer, where
 overwritten. Stop sends `{"type":"flush"}`, waits 5000 ms for `final` and
 keeps the text. A dropped socket, recorder exit, server `error` frame or flush
 timeout also keeps what arrived and warns. One stream runs at a time. The
-buffered microphone button and `modelRoles.dictation` are unchanged.
+native `app.stt.toggle` binding is removed so the extension owns `alt+s`;
+`modelRoles.dictation` remains, and the built-in buffered microphone path is
+available if a key is assigned.
 
 ## flake
 

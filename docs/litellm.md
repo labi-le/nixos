@@ -1133,7 +1133,9 @@ omp uses the same row for dictation: `modules/omp/settings/providers.nix`
 declares `gigaam-v4` as a custom `openai-transcriptions` model on the
 `llm-labile` provider, because litellm rich discovery drops every row whose
 mode is `audio_transcription`, and, on hosts that carry `llm-labile-env`,
-`modelRoles.dictation` selects `llm-labile/gigaam-v4`. The JSON and verbose
+`modelRoles.dictation` selects `llm-labile/gigaam-v4`. The native
+`app.stt.toggle` keybinding is removed; the live `alt+s` is the WebSocket
+extension `modules/omp/extensions/stream-dictation.ts`. The JSON and verbose
 responses carry `usage: {type: "duration", seconds: ...}` because omp's STT
 schema rejects the null usage litellm emits when the upstream omits it.
 

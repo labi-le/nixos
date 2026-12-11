@@ -513,18 +513,18 @@ function fakePi(conflict?: { kind: string }) {
 test("registers the command and the shortcut without a conflict", () => {
   const pi = fakePi();
   streamDictation(pi as never, {});
-  expect(pi.conflictChecks).toEqual(["alt+d"]);
+  expect(pi.conflictChecks).toEqual(["alt+s"]);
   expect(pi.commands.has("stream-dictation")).toBe(true);
   expect(typeof pi.commands.get("stream-dictation")?.handler).toBe("function");
-  expect(pi.shortcuts.has("alt+d")).toBe(true);
-  expect(typeof pi.shortcuts.get("alt+d")?.handler).toBe("function");
+  expect(pi.shortcuts.has("alt+s")).toBe(true);
+  expect(typeof pi.shortcuts.get("alt+s")?.handler).toBe("function");
   expect(pi.events.has("session_shutdown")).toBe(true);
 });
 
 test("skips the shortcut when it conflicts", () => {
   const pi = fakePi({ kind: "keybinding" });
   streamDictation(pi as never, {});
-  expect(pi.conflictChecks).toEqual(["alt+d"]);
+  expect(pi.conflictChecks).toEqual(["alt+s"]);
   expect(pi.commands.has("stream-dictation")).toBe(true);
-  expect(pi.shortcuts.has("alt+d")).toBe(false);
+  expect(pi.shortcuts.has("alt+s")).toBe(false);
 });
