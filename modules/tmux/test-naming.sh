@@ -40,15 +40,21 @@ branch_repo() {
 branch_repo "$tmp/nix" main
 branch_repo "$tmp/work" feature-x
 
-agent_fmt='#{?#{m/r:^(omp|maki|jcode|opencode)$,#{pane_current_command}},#{=/20/…:pane_title},#{b:pane_current_path}}'
-
-check 'agent title' \
+check 'agent domain keyword' \
   "$(label_for omp "$tmp/nix" 'π ⠋ Apply to hh.ru PHP Go remote jobs' 'omp')" \
-  "$(printf '%s\t%s' "$agent_fmt" 'π ⠋ Apply to hh.ru P…')"
+  "$(printf '%s\t%s' hh hh)"
 
-check 'jcode title' \
+check 'agent noun keyword' \
   "$(label_for jcode "$tmp/nix" 'π ⠋ Fix parser' 'jcode')" \
-  "$(printf '%s\t%s' "$agent_fmt" 'π ⠋ Fix parser')"
+  "$(printf '%s\t%s' parser parser)"
+
+check 'agent acronym keyword' \
+  "$(label_for omp "$tmp/nix" 'Добавь worktree и ADR' 'omp')" \
+  "$(printf '%s\t%s' ADR ADR)"
+
+check 'agent file keyword' \
+  "$(label_for omp "$tmp/nix" 'Update agents.md rules' 'omp')" \
+  "$(printf '%s\t%s' agents.md agents.md)"
 
 check 'non-agent program uses title' \
   "$(label_for claude "$tmp/nix" 'refactor parser' 'claude')" \
@@ -93,14 +99,6 @@ check 'editor file title' \
 check 'shell prompt title ignored' \
   "$(label_for zsh "$tmp/nix" 'labile@pc:~/nix' 'zsh')" \
   "$(printf '%s\t%s' nix nix)"
-
-check 'guard keeps safe custom regex' \
-  "$(LIVE_NAME_AGENT_RE='^(omp|pi)$' naming_guard_re)" \
-  '^(omp|pi)$'
-
-check 'guard falls back on comma' \
-  "$(LIVE_NAME_AGENT_RE='a,b' naming_guard_re)" \
-  '^(omp|maki|jcode|opencode)$'
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]

@@ -209,6 +209,17 @@ naming_git_branch() {
   printf '%s' "$branch"
 }
 
+naming_proc_args() {
+  local pid=$1 tpgid line=""
+  [ -n "$pid" ] || return 0
+  tpgid=$(ps -o tpgid= -p "$pid" 2>/dev/null)
+  tpgid=${tpgid//[[:space:]]/}
+  [ -n "$tpgid" ] || return 0
+  [ -r "/proc/$tpgid/cmdline" ] || return 0
+  line=$(tr '\0' ' ' < "/proc/$tpgid/cmdline" 2>/dev/null)
+  printf '%s' "${line% }"
+}
+
 naming_meaningful_title() {
   local title=$1 cmd=$2 host=$3
   [ -n "$title" ] || return 1
@@ -219,15 +230,56 @@ naming_meaningful_title() {
   return 0
 }
 
-naming_guard_re() {
-  local re=${LIVE_NAME_AGENT_RE:-}
-  if [ -z "$re" ]; then
-    re=$LIVE_NAME_DEFAULT_AGENT_RE
+LIVE_NAME_STOPWORDS=' a an the to and or of for with on in at by from is are be this that it as into via not no и в на с по для от до не что это как же ли бы '
+
+LIVE_NAME_VERBS=' add apply fix make create update remove refactor review research implement write read run check test debug guard improve simplify rename move delete drop rewrite support handle find search investigate добавить добавь добавлю добавл исправь исправл сделай создай обнови обновл удали удалил проверь проверь найди найт посмотри напиши написал перепиши перенеси переименуй поддержи поддерживать улучши упрости реализуй реализова реализов реализовыва '
+
+naming_agent_keyword() {
+  local title=$1 token lower best="" best_score=0 score
+  local -a tokens
+  local file_re='\.(md|rs|ts|tsx|js|py|json|ya?ml|nix|sh|go|php|toml|lock|txt)$'
+  local domain_re='^[a-z0-9-]+\.(ru|com|io|org|dev|net|me|ai|app|co)$'
+  while [ -n "$title" ] && [[ ${title:0:1} != [[:alnum:]] ]]; do
+    title=${title:1}
+  done
+  read -ra tokens <<< "$title"
+  for token in "${tokens[@]}"; do
+    token="${token#"${token%%[[:alnum:]]*}"}"
+    token="${token%"${token##*[[:alnum:]]}"}"
+    [ -n "$token" ] || continue
+    [ "${#token}" -ge 2 ] || continue
+    lower=${token,,}
+    case " $LIVE_NAME_STOPWORDS " in *" $lower "*) continue ;; esac
+    case " $LIVE_NAME_VERBS " in *" $lower "*) continue ;; esac
+    score=1
+    if [[ $lower =~ $domain_re ]]; then
+      token=${lower%%.*}
+      score=3
+    elif [[ $lower =~ $file_re ]]; then
+      score=3
+    elif [[ $token =~ ^[A-Z0-9]{2,5}$ ]]; then
+      score=2
+    fi
+    if [ "$score" -gt "$best_score" ]; then
+      best=$token
+      best_score=$score
+    fi
+    if [ "$score" -ge 3 ]; then
+      break
+    fi
+  done
+  if [ -z "$best" ]; then
+    for token in "${tokens[@]}"; do
+      token="${token#"${token%%[[:alnum:]]*}"}"
+      token="${token%"${token##*[[:alnum:]]}"}"
+      if [ -n "$token" ]; then
+        best=$token
+        break
+      fi
+    done
   fi
-  case $re in
-    *[,:{}]*) re=$LIVE_NAME_DEFAULT_AGENT_RE ;;
-  esac
-  printf '%s' "$re"
+  [ -n "$best" ] || return 1
+  shorten "$best"
 }
 
 label_for() {
@@ -236,9 +288,11 @@ label_for() {
   local shell_re=${LIVE_NAME_SHELL_RE:-$LIVE_NAME_DEFAULT_SHELL_RE}
   local host=${LIVE_NAME_HOST-}
   if [[ $cmd =~ $agent_re ]] && [ -n "$title" ] && [ "$title" != "$host" ]; then
-    printf '#{?#{m/r:%s,#{pane_current_command}},#{=/%s/…:pane_title},#{b:pane_current_path}}\t%s\n' \
-      "$(naming_guard_re)" "${LIVE_NAME_MAX_LEN:-20}" "$(shorten "$title")"
-    return 0
+    label=$(naming_agent_keyword "$title") || label=""
+    if [ -n "$label" ]; then
+      printf '%s\t%s\n' "$label" "$label"
+      return 0
+    fi
   fi
   case $cmd in
     ssh|mosh)

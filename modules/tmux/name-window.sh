@@ -20,23 +20,12 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-foreground_args() {
-  local pid=$1 tpgid line=""
-  [ -n "$pid" ] || return 0
-  tpgid=$(ps -o tpgid= -p "$pid" 2>/dev/null)
-  tpgid=${tpgid//[[:space:]]/}
-  [ -n "$tpgid" ] || return 0
-  [ -r "/proc/$tpgid/cmdline" ] || return 0
-  line=$(tr '\0' ' ' < "/proc/$tpgid/cmdline" 2>/dev/null)
-  printf '%s' "${line% }"
-}
-
 spec_for() {
   local window=$1 meta cmd path title in_mode pid
   meta=$(tmux display -p -t "$window" '#{pane_current_command}	#{pane_current_path}	#{pane_title}	#{pane_in_mode}	#{pane_pid}' 2>/dev/null) || return 1
   IFS=$'\t' read -r cmd path title in_mode pid <<< "$meta"
   [ "${in_mode:-0}" = 1 ] && return 1
-  label_for "$cmd" "$path" "$title" "$(foreground_args "${pid:-}")"
+  label_for "$cmd" "$path" "$title" "$(naming_proc_args "${pid:-}")"
 }
 
 apply() {

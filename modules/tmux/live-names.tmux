@@ -15,4 +15,6 @@ key=$(tmux show-option -gqv @live_name_refresh_key 2>/dev/null)
 [ -n "$key" ] || key=R
 tmux bind-key "$key" run-shell -b "'$CURRENT_DIR/name-window.sh' --force --window #{window_id}"
 
+tmux run-shell -b "'$CURRENT_DIR/watch-names.sh'"
+
 "$CURRENT_DIR/name-window.sh" --all

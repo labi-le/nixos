@@ -23,6 +23,7 @@
 
     extraConfig = ''
       set -g @live_name_max_len '32'
+      set -g @live_name_watch_interval '2'
       run-shell ${./tmux}/live-names.tmux
 
       # enable mouse support: scroll, click to select pane/window, drag to resize
