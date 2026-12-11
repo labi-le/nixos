@@ -121,6 +121,7 @@ def subtitle(segments, separator: str) -> str:
 
 
 def render(text: str, segments, duration: float, language: str, response_format: str):
+    usage = {"type": "duration", "seconds": duration}
     if response_format == "text":
         return PlainTextResponse(text)
     if response_format == "srt":
@@ -134,8 +135,9 @@ def render(text: str, segments, duration: float, language: str, response_format:
             "duration": duration,
             "text": text,
             "segments": [verbose_segment(segment) for segment in segments],
+            "usage": usage,
         }
-    return {"text": text}
+    return {"text": text, "usage": usage}
 
 
 @app.get("/v1/models")
