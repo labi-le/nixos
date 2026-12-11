@@ -417,7 +417,7 @@ function recorderCommand(env: Record<string, string | undefined>): string[] {
   if (Bun.which("pw-record")) {
     return [
       "pw-record",
-      "--format=s16le",
+      "--format=s16",
       "--rate=16000",
       "--channels=1",
       "--raw",
