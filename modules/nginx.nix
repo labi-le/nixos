@@ -302,11 +302,38 @@ in
             inherit addr;
             extraConfig = proxyHeaders;
           }) // { recommendedProxySettings = false; };
+          streamLocation = (proxyLocation {
+            addr = "http://127.0.0.1:8098";
+            extraConfig = ''
+              proxy_http_version 1.1;
+              proxy_set_header Upgrade $http_upgrade;
+              proxy_set_header Connection "upgrade";
+              proxy_set_header Authorization "";
+              proxy_set_header Sec-WebSocket-Protocol "";
+              proxy_buffering off;
+              proxy_read_timeout 1h;
+              proxy_send_timeout 1h;
+              auth_request /_gigaam_auth;
+            '';
+          }) // { recommendedProxySettings = false; };
+          authLocation = {
+            extraConfig = ''
+              internal;
+              proxy_pass http://127.0.0.1:27015/v1/models;
+              proxy_pass_request_body off;
+              proxy_set_header Content-Length "";
+              proxy_set_header Connection "";
+              proxy_set_header Authorization $http_authorization;
+              proxy_set_header Sec-WebSocket-Protocol "";
+            '';
+          };
         in
         tlsVhost (
           base (
             {
               "/" = apiLocation;
+              "= /v1/audio/stream" = streamLocation;
+              "= /_gigaam_auth" = authLocation;
             }
             // lib.genAttrs [ "/ui" "/litellm-asset-prefix/" "/login" "/sso/" ] (_: uiLocation)
           )

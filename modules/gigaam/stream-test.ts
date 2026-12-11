@@ -1,9 +1,16 @@
 import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { connect as netConnect } from "node:net";
+import { connect as tlsConnect } from "node:tls";
 
 const STREAM_URL = process.env.STREAM_URL ?? "ws://127.0.0.1:8098/v1/audio/stream";
 const STREAM_WAV = process.env.STREAM_WAV ?? "/tmp/nix/gigaam/example.wav";
-const STREAM_KEY = process.env.STREAM_KEY;
+const STREAM_KEY_ENV = process.env.STREAM_KEY;
 const EXPECT_AUTH_FAIL = process.env.EXPECT_AUTH_FAIL === "1";
+const HEALTH_URL = "http://127.0.0.1:8098";
+const SECRET_PATH = "/run/agenix/llm-labile-env";
+const SECRET_NAME = "LLM_LABILE_API_KEY";
 const CHUNK_BYTES = 5120;
 
 type Frame = { text?: string; final?: boolean; error?: string };
@@ -15,6 +22,26 @@ type Store = {
   reason: string;
 };
 
+function streamKey() {
+  if (STREAM_KEY_ENV === "") {
+    return "";
+  }
+  if (STREAM_KEY_ENV !== undefined) {
+    return STREAM_KEY_ENV;
+  }
+  const line = readFileSync(SECRET_PATH, "utf8")
+    .split("\n")
+    .find((entry) => entry.startsWith(`${SECRET_NAME}=`));
+  if (!line) {
+    throw new Error(`${SECRET_NAME} missing from ${SECRET_PATH}`);
+  }
+  return line.slice(SECRET_NAME.length + 1).trim();
+}
+
+function authHeaders(key: string) {
+  return key ? { Authorization: `Bearer ${key}` } : undefined;
+}
+
 function httpBase(url: string) {
   const parsed = new URL(url);
   parsed.protocol = parsed.protocol === "wss:" ? "https:" : "http:";
@@ -25,9 +52,9 @@ function httpBase(url: string) {
 
 const BASE_URL = httpBase(STREAM_URL);
 
-function connect(url: string, openTimeoutMs = 10000) {
+function connect(url: string, key: string, openTimeoutMs = 10000) {
   const store: Store = { frames: [], closed: false, code: 0, reason: "" };
-  const headers = STREAM_KEY ? { Authorization: `Bearer ${STREAM_KEY}` } : undefined;
+  const headers = authHeaders(key);
   const ws = new WebSocket(url, headers ? { headers } : undefined);
   const { promise: opened, resolve: onOpen, reject: onClose } = Promise.withResolvers<void>();
   const timer = setTimeout(() => {
@@ -49,6 +76,54 @@ function connect(url: string, openTimeoutMs = 10000) {
   };
   ws.onerror = () => {};
   return { ws, store, opened };
+}
+
+function handshakeStatus(url: string, key: string) {
+  const target = new URL(url);
+  const secure = target.protocol === "wss:";
+  const port = Number(target.port || (secure ? 443 : 80));
+  const handshake = Promise.withResolvers<number>();
+  const socket = secure
+    ? tlsConnect({ host: target.hostname, port, servername: target.hostname })
+    : netConnect({ host: target.hostname, port });
+  let buffer = Buffer.alloc(0);
+  socket.setTimeout(10000, () => {
+    socket.destroy(new Error(`handshake timeout: ${url}`));
+  });
+  socket.on(secure ? "secureConnect" : "connect", () => {
+    const request = [
+      `GET ${target.pathname}${target.search} HTTP/1.1`,
+      `Host: ${target.host}`,
+      "Upgrade: websocket",
+      "Connection: Upgrade",
+      `Sec-WebSocket-Key: ${randomBytes(16).toString("base64")}`,
+      "Sec-WebSocket-Version: 13",
+      ...(key ? [`Authorization: Bearer ${key}`] : []),
+      "",
+      "",
+    ];
+    socket.write(request.join("\r\n"));
+  });
+  socket.on("data", (chunk) => {
+    buffer = Buffer.concat([buffer, chunk]);
+    const end = buffer.indexOf("\r\n");
+    if (end === -1) {
+      return;
+    }
+    const statusLine = buffer.toString("utf8", 0, end);
+    socket.destroy();
+    const match = /^HTTP\/\d\.\d (\d{3})/.exec(statusLine);
+    if (match) {
+      handshake.resolve(Number(match[1]));
+    } else {
+      handshake.reject(new Error(`unexpected handshake response: ${statusLine}`));
+    }
+  });
+  socket.on("error", handshake.reject);
+  socket.on("close", () => {
+    handshake.reject(new Error(`handshake closed before response: ${url}`));
+  });
+  return handshake.promise;
 }
 
 function textOf(frames: Frame[], final?: boolean) {
@@ -85,19 +160,14 @@ async function waitFor(label: string, predicate: () => boolean, timeoutMs = 6000
 }
 
 async function main() {
+  const key = streamKey();
+
   if (EXPECT_AUTH_FAIL) {
-    let rejected = false;
-    try {
-      const attempt = connect(STREAM_URL);
-      await attempt.opened;
-      attempt.ws.close();
-    } catch {
-      rejected = true;
+    const status = await handshakeStatus(STREAM_URL, key);
+    if (status !== 401) {
+      throw new Error(`expected the stream handshake to be rejected with 401, got ${status}`);
     }
-    if (!rejected) {
-      throw new Error("expected the stream handshake to be rejected");
-    }
-    console.log("auth: rejected");
+    console.log("auth: rejected 401");
     return;
   }
 
@@ -118,7 +188,7 @@ async function main() {
   }
   console.log(`audio: ${pcm.length} bytes from ${STREAM_WAV}`);
 
-  const first = connect(STREAM_URL);
+  const first = connect(STREAM_URL, key);
   await first.opened;
   for (let offset = 0; offset < pcm.length; offset += CHUNK_BYTES) {
     first.ws.send(pcm.subarray(offset, Math.min(offset + CHUNK_BYTES, pcm.length)));
@@ -133,7 +203,7 @@ async function main() {
   const partial = textOf(first.store.frames, false);
   console.log(`partial: ${JSON.stringify(partial)}`);
 
-  const second = connect(STREAM_URL, 5000);
+  const second = connect(STREAM_URL, key, 5000);
   second.opened.catch(() => {});
   await waitFor("busy response", () => second.store.frames.length > 0 || second.store.closed, 5000);
   const busyFrame = second.store.frames.find((frame) => frame.error !== undefined);
@@ -146,12 +216,13 @@ async function main() {
   console.log(`busy: ${busyFrame ? busyFrame.error : `close ${second.store.code}`}`);
   second.ws.close();
 
-  const health = await fetch(`${BASE_URL}/health`, { signal: AbortSignal.timeout(1000) });
+  const health = await fetch(`${HEALTH_URL}/health`, { signal: AbortSignal.timeout(1000) });
   if (health.status !== 200) {
     throw new Error(`health: ${health.status}`);
   }
   console.log(`health: ${health.status} ${JSON.stringify(await health.json())}`);
 
+  const batchHeaders = BASE_URL === HEALTH_URL ? undefined : authHeaders(key);
   const wav = await Bun.file(STREAM_WAV).arrayBuffer();
   const form = new FormData();
   form.set("file", new Blob([wav], { type: "audio/wav" }), "example.wav");
@@ -161,6 +232,7 @@ async function main() {
   const response = await fetch(`${BASE_URL}/v1/audio/transcriptions`, {
     method: "POST",
     body: form,
+    headers: batchHeaders,
     signal: AbortSignal.timeout(120000),
   });
   if (!response.ok) {
