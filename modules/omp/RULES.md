@@ -1,6 +1,6 @@
 # Subagent supervision
 
-These rules apply only while subagents are actually running.
+These rules apply only in the main session while subagents are actually running.
 
 - `hub jobs` reports settled jobs; do not use snapshot differences as a
   liveness signal.
@@ -18,7 +18,7 @@ These rules apply only while subagents are actually running.
 
 # Task workflow
 
-Follow `AGENTS.md` for execution, delegation, verification, and review.
+Subagents complete the brief, verify the smallest relevant behavior with a targeted check, and yield. Do not commit, merge, rebase, push or create tags unless the brief explicitly requests them. Do not spawn other agents or start review or fix loops unless the brief explicitly requests them.
 
 A tracker-keyed task does not by itself require delegation or independent
 review. Do not create a reviewer merely because an issue key or tracker
@@ -26,11 +26,11 @@ task exists.
 
 When relevant verification passes and the requested behavior is complete,
 finish the task. Do not start additional review/fix cycles without a
-concrete reason defined by `AGENTS.md`.
+concrete reason in the brief.
 
 # Jira worklog
 
-When a task is finished and this session has the `jira_worklog` MCP
+Main session only. When a task is finished and this session has the `jira_worklog` MCP
 server, log time before yielding.
 
 Call `worklog_add` with the issue key from the current branch, `started`

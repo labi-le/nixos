@@ -45,7 +45,7 @@ let
     };
     autolearn.enabled = true;
     task = {
-      eager = "preferred";
+      eager = "default";
       enableLsp = true;
       maxRuntimeMs = 0;
       isolation.enabled = true;

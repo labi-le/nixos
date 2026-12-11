@@ -14,7 +14,7 @@ modelRoles:
   tiny: anthropic/claude-haiku-4-5
   judge: typesafe/jev-preview:auto
 task:
-  eager: preferred
+  eager: default
   agentModelOverrides:
     task: "@task"
     sonic: "@smol"

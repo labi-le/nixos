@@ -12,7 +12,7 @@ modelRoles:
   task: opencode-zen/space-bunny-free:xhigh
   judge: opencode-zen/space-bunny-free:xhigh
 task:
-  eager: preferred
+  eager: default
   agentModelOverrides:
     task: "@task"
     sonic: "@smol"

@@ -9,6 +9,13 @@ You are a highly skilled software architect. Prioritize performance, reliability
 - Search codebase chroma-first: query indexed collections using `chroma` MCP tools before `grep` or `glob`.
 - Control system using `nix-control` MCP tools for rebuild, health, generations, routes, and secrets; not raw shell commands.
 
+# Task worktrees
+- Before the first edit of a task, create a task branch and an isolated worktree from the current base branch. Skip creation when the session already runs inside a linked worktree or already sits on a non-default task branch. Read-only investigation needs no worktree.
+- Store worktrees under `.worktrees/`. If Git does not ignore that directory, add `.worktrees/` to `.gitignore` before creating the first worktree.
+- Perform edits, checks and requested commits inside the task worktree. Pass its absolute path to every subagent and require all subagent commands to run there.
+- Do not merge, push or delete the task branch automatically; integrate it only when the user requests it. Before running `make switch` from the main checkout, ensure the requested changes have been merged or otherwise applied there; commits left only in the worktree are not deployed.
+- Remove the worktree after integration with `git worktree remove`. Delete the task branch only after it is no longer needed.
+
 # Agent Instructions
 
 Read reference files before work:

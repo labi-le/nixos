@@ -23,8 +23,7 @@ export class DelegationGate {
   private lastPrompted: string | undefined;
   private seenCompletions = new Set<string>();
 
-  shouldReconsider(entries: readonly Entry[], maxConcurrency: number, active: number, settledJobs: readonly string[] = []): boolean {
-    if (maxConcurrency > 0 && active >= maxConcurrency) return false;
+  shouldReconsider(entries: readonly Entry[], settledJobs: readonly string[] = []): boolean {
     const completions = new Set(settledJobs.map(id => `job:${id}`));
 
     for (let i = entries.length - 1; i >= 0; i--) {

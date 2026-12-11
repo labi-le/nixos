@@ -12,7 +12,7 @@ modelRoles:
   vision: openai-codex/gpt-6-sol:medium
   judge: openai-codex/gpt-6-sol:medium
 task:
-  eager: preferred
+  eager: default
   agentModelOverrides:
     task: "@task"
     sonic: "@smol"

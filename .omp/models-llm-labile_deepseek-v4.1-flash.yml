@@ -15,7 +15,7 @@ modelRoles:
   task: llm-labile/deepseek-v4.1-flash
   judge: llm-labile/deepseek-v4.1-flash
 task:
-  eager: preferred
+  eager: default
   agentModelOverrides:
     task: "@task"
     sonic: "@smol"

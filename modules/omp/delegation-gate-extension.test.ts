@@ -1,26 +1,10 @@
-import { expect, mock, test } from "bun:test";
+import { expect, test } from "bun:test";
+import registerGate from "./extensions/delegation-gate";
 
-let scopedSettings = { maxConcurrency: 1 };
-
-mock.module("@oh-my-pi/pi-coding-agent/config/registry", () => ({
-  lookup: () => ({ get: (settings: { maxConcurrency: number }) => settings.maxConcurrency }),
-}));
-mock.module("@oh-my-pi/pi-coding-agent/config/settings", () => ({
-  findScopedSettings: () => scopedSettings,
-}));
-
-const { default: registerGate } = await import("./extensions/delegation-gate");
-
-test("uses the active session's concurrency limit instead of global settings", () => {
-  let onStop: ((event: unknown, context: unknown) => unknown) | undefined;
-  registerGate({
-    pi: { settings: { maxConcurrency: 2 } },
-    on: (_event: string, callback: typeof onStop) => { onStop = callback; },
-  } as never);
-
-  const context = {
-    agent: { kind: "main" },
-    getAsyncJobSnapshot: () => ({ running: [{ id: "agent-1" }], recent: [] }),
+function context(kind = "main", recent: { id: string; type: string }[] = []) {
+  return {
+    agent: { kind },
+    getAsyncJobSnapshot: () => ({ running: [{ id: "agent-1" }], recent }),
     sessionManager: { getBranch: () => [{
       id: "todo-1",
       type: "message",
@@ -29,8 +13,30 @@ test("uses the active session's concurrency limit instead of global settings", (
       } },
     }] },
   };
-  expect(onStop?.({}, context)).toBeUndefined();
+}
 
-  scopedSettings = { maxConcurrency: 2 };
-  expect(onStop?.({}, context)).toMatchObject({ decision: "block" });
+function setup() {
+  let onStop: ((event: unknown, context: unknown) => unknown) | undefined;
+  registerGate({
+    on: (_event: string, callback: typeof onStop) => { onStop = callback; },
+  } as never);
+  return onStop!;
+}
+
+test("blocks main session stop while todo remains actionable", () => {
+  const onStop = setup();
+  expect(onStop({}, context())).toMatchObject({ decision: "block" });
+});
+
+test("ignores subagent session stops", () => {
+  const onStop = setup();
+  expect(onStop({}, context("task"))).toBeUndefined();
+});
+
+test("rechecks only after task or eval jobs settle", () => {
+  const onStop = setup();
+  expect(onStop({}, context())).toMatchObject({ decision: "block" });
+  expect(onStop({}, context())).toBeUndefined();
+  expect(onStop({}, context("main", [{ id: "job-1", type: "command" }]))).toBeUndefined();
+  expect(onStop({}, context("main", [{ id: "job-1", type: "task" }]))).toMatchObject({ decision: "block" });
 });
