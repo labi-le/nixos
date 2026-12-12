@@ -13,6 +13,7 @@ let
     (import ./gpt-6-luna.nix)
     (import ./gpt-6.1-sol.nix)
     (import ./mimo-v2.6-pro.nix)
+    (import ./naberius-gigaam.nix)
   ] ++ (import ./byesu-gemini.nix);
 
   zenGroupNames = map (group: group.name) (

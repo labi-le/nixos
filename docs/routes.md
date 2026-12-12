@@ -129,6 +129,7 @@ per-service documents under `docs/`.
 | Server-Specific Modules | ZeroSSL ACME for nginx | `modules/zerossl.nix` | server | docs/routes-notes.md#zerossl |
 | Server-Specific Modules | LiteLLM | `modules/litellm/default.nix` | server | docs/routes-notes.md#litellm |
 | Server-Specific Modules | GigaAM ASR (OpenAI-compatible transcription API) | `modules/gigaam/default.nix`, `modules/gigaam/package.nix`, `modules/gigaam/server.py` | server | docs/routes-notes.md#gigaam |
+| Server-Specific Modules | naberius ASR (Rust GigaAM v4; OpenAI-compatible transcription and WebSocket streaming) | `modules/naberius/default.nix`, `modules/litellm/models/naberius-gigaam.nix`, `docs/naberius.md` | server | docs/routes-notes.md#naberius |
 | Server-Specific Modules | Drive mounts | `modules/drive.nix`, `docs/zfs-pool.md` | server | docs/routes-notes.md#drive |
 | Server-Specific Modules | Kernel (mainline, ZFS-compatible) | `modules/kernel-server.nix` | server | docs/routes-notes.md#kernel-server |
 | Server-Specific Modules | ZFS support (kernel module, hostId; scrub and trim timers on for hosts with a pool; mirror read bias toward flash) | `modules/zfs.nix` | server | docs/routes-notes.md#zfs |

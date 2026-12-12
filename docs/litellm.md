@@ -1120,11 +1120,16 @@ login.
 
 ## Audio transcription
 
-`gigaam-v4` is the only non-chat group: `models/gigaam-v4.nix` declares
+`gigaam-v4` is the Python service's row: `models/gigaam-v4.nix` declares
 `provider = "local"`, `model_info.mode = "audio_transcription"`, and the
 upstream `openai/gigaam-v4` at `http://host.docker.internal:8098/v1`, the
 host-side service in `modules/gigaam`. It uses the literal `apiKey` branch of
 `models/default.nix`; provider groups name an environment variable instead.
+`naberius-gigaam` (`models/naberius-gigaam.nix`) is the same deployment shape
+for the Rust replacement: upstream `openai/naberius`, priced at zero, with
+`api_key = os.environ/NABERIUS_API_KEY` from the naberius module's agenix
+secret. Both rows use port 8098, so only the service a host actually runs can
+answer; contract and measurements are in `docs/naberius.md`.
 The endpoint routes by `model` like chat, so
 `client.audio.transcriptions.create(model="gigaam-v4", file=...)` works through
 `https://llm.labile.cc/v1`.
