@@ -159,7 +159,8 @@ test("streams transcripts into the composer and flushes after the capture stops"
   await dictation.start();
   await until(() => texts.length >= 1);
   expect(texts).toEqual(["start: привет "]);
-  expect(statuses.slice(0, 2)).toEqual(["🎙 Starting…", "🎙 Recording · Stop"]);
+  expect(statuses[0]).toBe("🎙 Starting…");
+  expect(statuses[1]).toMatch(/^🎙 [▁▂▃▄▅▆▇█]{8} · Stop$/);
 
   const stopping = dictation.stop();
   await capture.waitUntilStopCalled();
@@ -476,6 +477,24 @@ test("rebuffers captured audio into 5120-byte frames before the flush", async ()
     const shutdown = pi.events.get("session_shutdown") as () => Promise<void>;
     await shutdown();
   }
+});
+
+test("drives the level meter from the microphone amplitude", async () => {
+  const loud = new Uint8Array(5120);
+  for (let index = 0; index < loud.length; index += 2) {
+    loud[index] = 0xff;
+    loud[index + 1] = 0x7f;
+  }
+  const capture = new FakeCapture([loud]);
+  const { url, stop } = startServer();
+  const { ui, statuses } = fakeUi();
+  const dictation = dictationFor({ url, ui, capture });
+
+  await dictation.start();
+  await until(() => statuses.some((status) => /[▄▅▆▇█]/.test(status ?? "")));
+  capture.release();
+  await dictation.dispose();
+  stop();
 });
 
 type Registration = {
