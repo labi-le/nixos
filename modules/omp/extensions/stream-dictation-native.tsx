@@ -18,13 +18,16 @@ const BLOCKS = [" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
 
 function spectrum(frame: number, energy: number, width: number): string[] {
   const steps = BLOCKS.length - 1;
-  const rows = Array.from({ length: 2 }, () => "");
+  const heightRows = 4;
+  const rows = Array.from({ length: heightRows }, () => "");
   for (let column = 0; column < width; column++) {
     const carrier = 0.5 + 0.5 * Math.sin(frame * 0.43 + column * 0.71);
     const shimmer = 0.5 + 0.5 * Math.sin(frame * 0.19 - column * 1.17);
-    const height = Math.round(energy * (0.3 + carrier * 0.5 + shimmer * 0.2) * 2 * steps);
-    for (let row = 0; row < 2; row++) {
-      const above = (2 - row - 1) * steps;
+    const height = Math.round(
+      energy * (0.3 + carrier * 0.5 + shimmer * 0.2) * heightRows * steps,
+    );
+    for (let row = 0; row < heightRows; row++) {
+      const above = (heightRows - row - 1) * steps;
       rows[row] += BLOCKS[Math.max(0, Math.min(steps, height - above))];
     }
   }
@@ -87,7 +90,7 @@ export function createNativeVisualizer(
           }}
         >
           <spacer grow={1} />
-          <card basis={100} tone="accent">
+          <card basis={140} tone="accent">
             <canvas
               paint={(width: number) => {
                 const text = transcript();
