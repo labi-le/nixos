@@ -201,6 +201,22 @@ A larger value trades latency for accuracy without a code change.
 Upstream: <https://github.com/salute-developers/GigaAM>,
 <https://huggingface.co/ai-sage/GigaAM-v4>.
 
+## naberius
+
+**naberius (Rust GigaAM v4 ASR)**
+
+`modules/naberius` replaces `modules/gigaam` on the same `8098`: litellm still
+reaches the service from the docker bridge as `host.docker.internal` (the
+`br-+` rule lives in the module) and `modules/nginx.nix` still proxies
+`= /v1/audio/stream` of `llm.labile.cc` to `127.0.0.1:8098`, with
+`auth_request` against litellm and `Authorization` stripped. The module is
+inert until a host sets `services.naberius.enable`, and 8098 is exclusive, so
+the `./../modules/gigaam` import has to leave the host in the same change. The
+litellm row is `modules/litellm/models/naberius-gigaam.nix`: exposed name
+`naberius-gigaam`, upstream `openai/naberius`, key `NABERIUS_API_KEY` from
+`secrets/naberius-env.age` (recipient in `agenix-rules.nix`). Runtime choice,
+the ROCm NaN and the measured numbers: `docs/naberius.md`.
+
 ## drive
 
 **Drive mounts**

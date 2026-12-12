@@ -1,10 +1,10 @@
 {
-  name = "gigaam-v4";
+  name = "naberius-gigaam";
   provider = "local";
-  upstream = "openai/gigaam-v4";
+  upstream = "openai/naberius";
   mode = "audio_transcription";
   apiBase = "http://host.docker.internal:8098/v1";
-  apiKey = "local";
+  apiKeyEnv = "os.environ/NABERIUS_API_KEY";
   inputCostPerToken = 0;
   outputCostPerToken = 0;
   cacheReadInputTokenCost = 0;

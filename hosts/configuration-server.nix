@@ -16,7 +16,7 @@ in
     ./../modules/base.nix
     ./../modules/nginx.nix
     ./../modules/litellm
-    ./../modules/gigaam
+    ./../modules/naberius
     ./../modules/buer
     ./../modules/drive.nix
     ./../modules/kernel-server.nix
@@ -48,6 +48,8 @@ in
   ];
 
   services.btop.enable = true;
+
+  services.naberius.enable = true;
 
   network = {
     enableFirewall = true;

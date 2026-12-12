@@ -67,13 +67,15 @@ in
     };
     litellm = {
       image = "ghcr.io/berriai/litellm@sha256:f63fb81b831b170ec16851e23c36ac5bf52ef106b271406429524a2ed730bbfd";
-      environmentFiles = [
-        config.age.secrets.litellm-env.path
-        config.age.secrets.opencode-go-pool-env.path
-        config.age.secrets.xiaomi-mimo-env.path
-        config.age.secrets.byesu-env.path
-        dbEnv
-      ];
+      environmentFiles =
+        [
+          config.age.secrets.litellm-env.path
+          config.age.secrets.opencode-go-pool-env.path
+          config.age.secrets.xiaomi-mimo-env.path
+          config.age.secrets.byesu-env.path
+          dbEnv
+        ]
+        ++ lib.optional (config.services ? naberius) config.age.secrets.naberius-env.path;
       environment = {
         PYTHONPATH = "/app";
         LITELLM_WORKER_STARTUP_HOOKS = "opencode_go_usage:install_usage_route,opencode_session:install_session_forwarder,reasoning_params:install_reasoning_effort_params,stream_gate:install_stream_gate,byesu_provider:install_byesu_provider,chatgpt_guard:install_chatgpt_guard,gemini_access:install_gemini_access";
