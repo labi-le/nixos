@@ -33,8 +33,7 @@ function startServer(behavior: ServerBehavior = {}) {
       },
       message(ws, message) {
         if (typeof message !== "string") return;
-        const frame = JSON.parse(message) as { type?: string };
-        if (frame.type !== "flush") return;
+        if (message !== "flush") return;
         state.flushes += 1;
         behavior.flush?.(ws);
       },
@@ -144,14 +143,14 @@ async function until(predicate: () => boolean, attempts = 2000) {
   throw new Error("condition not met in time");
 }
 
-test("streams deltas into the composer and flushes after the capture stops", async () => {
+test("streams transcripts into the composer and flushes after the capture stops", async () => {
   const capture = new FakeCapture([new Uint8Array([1, 2]), new Uint8Array([3, 4])]);
   const seen = { stoppedAtFlush: null as boolean | null };
   const { state, url, stop } = startServer({
     open: (ws) => ws.send(JSON.stringify({ text: "привет ", final: false })),
     flush: (ws) => {
       seen.stoppedAtFlush = capture.stopped;
-      ws.send(JSON.stringify({ text: "мир", final: true }));
+      ws.send(JSON.stringify({ text: "привет мир", final: true }));
     },
   });
   const { ui, texts, notifications, statuses } = fakeUi();
@@ -439,7 +438,7 @@ test("rebuffers captured audio into 5120-byte frames before the flush", async ()
     const socket: DictationSocket = {
       send(data) {
         if (typeof data === "string") {
-          if (data.includes('"flush"')) sent.push("flush");
+          if (data === "flush") sent.push("flush");
           return;
         }
         sent.push(data.length);

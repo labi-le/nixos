@@ -130,7 +130,7 @@ export function createStreamDictation(
       return;
     }
     if (typeof frame.text === "string" && frame.text.length > 0) {
-      accumulated += frame.text;
+      accumulated = frame.text;
       ui.setEditorText(base + accumulated);
       if (awaitingDelta) {
         awaitingDelta = false;
@@ -312,7 +312,7 @@ export function createStreamDictation(
       const ws = socket;
       if (ws && connected && !finalSeen && !failed) {
         try {
-          ws.send(JSON.stringify({ type: "flush" }));
+          ws.send("flush");
         } catch {}
         await waitForFinal(deps.finalTimeoutMs);
         if (!finalSeen && !failed && connected) {
