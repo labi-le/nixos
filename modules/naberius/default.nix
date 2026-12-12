@@ -9,6 +9,7 @@ let
   cfg = config.services.naberius;
   port = 8098;
   modelDir = "/nix/store/gfcaxsphw76a1h7v9xpldi360lp9v1l7-onnx";
+  onnxruntime = pkgs.callPackage ../../pkgs/onnxruntime-1.23.2.nix { };
 in
 {
   options.services.naberius = {
@@ -42,12 +43,14 @@ in
     };
   };
 
-  age.secrets.naberius-env = {
-    file = ../../secrets/naberius-env.age;
-    mode = "0400";
-  };
-
-  config = lib.mkIf cfg.enable {
+  config = lib.mkMerge [
+    {
+      age.secrets.naberius-env = {
+        file = ../../secrets/naberius-env.age;
+        mode = "0400";
+      };
+    }
+    (lib.mkIf cfg.enable {
     systemd.services.naberius = {
       description = "naberius GigaAM v4 transcription service";
       wantedBy = [ "multi-user.target" ];
@@ -57,6 +60,8 @@ in
         NABERIUS_BIND_ADDR = "${cfg.bindAddress}:${toString port}";
         NABERIUS_EXECUTION_PROVIDER = cfg.executionProvider;
         NABERIUS_MODEL_DIR = modelDir;
+        ORT_DYLIB_PATH = "${onnxruntime}/lib/libonnxruntime.so";
+        LD_LIBRARY_PATH = "${onnxruntime}/lib";
       };
       serviceConfig = {
         EnvironmentFile = config.age.secrets.naberius-env.path;
@@ -89,5 +94,6 @@ in
     networking.firewall.extraCommands = lib.mkAfter ''
       iptables -A nixos-fw -i br-+ -p tcp --dport ${toString port} -j nixos-fw-accept
     '';
-  };
+    })
+  ];
 }
