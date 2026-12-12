@@ -120,6 +120,7 @@ function dictationFor(options: {
   capture?: Capture;
   key?: string | null;
   finalTimeoutMs?: number;
+  meterTickMs?: number;
 }) {
   return createStreamDictation(
     {
@@ -127,6 +128,7 @@ function dictationFor(options: {
       url: options.url,
       key: options.key === undefined ? "secret" : options.key,
       finalTimeoutMs: options.finalTimeoutMs ?? 500,
+      meterTickMs: options.meterTickMs ?? 10,
       createSocket: connect,
     },
     options.ui,
@@ -493,7 +495,15 @@ test("drives the level meter from the microphone amplitude", async () => {
   await dictation.start();
   await until(() => statuses.some((status) => /[▄▅▆▇█]/.test(status ?? "")));
   capture.release();
-  await dictation.dispose();
+  await dictation.stop();
+
+  const meterPattern = /^🎙 [▁▂▃▄▅▆▇█]{8} · Stop$/;
+  const transcribingAt = statuses.indexOf("🎙 Transcribing…");
+  expect(transcribingAt).toBeGreaterThanOrEqual(0);
+  expect(statuses.slice(transcribingAt).some((status) => meterPattern.test(status ?? ""))).toBe(
+    false,
+  );
+  expect(statuses.at(-1)).toBeUndefined();
   stop();
 });
 
