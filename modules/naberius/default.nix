@@ -8,7 +8,7 @@
 let
   cfg = config.services.naberius;
   port = 8098;
-  modelDir = "/var/lib/naberius";
+  modelDir = "/nix/store/gfcaxsphw76a1h7v9xpldi360lp9v1l7-onnx";
 in
 {
   options.services.naberius = {
@@ -16,8 +16,13 @@ in
 
     package = lib.mkOption {
       type = lib.types.package;
-      default = pkgs.callPackage ../../pkgs/naberius.nix { };
-      defaultText = lib.literalExpression "pkgs.callPackage ../../pkgs/naberius.nix { }";
+      default = pkgs.callPackage ../../pkgs/naberius.nix {
+        src = builtins.path {
+          path = /home/labile/naberius;
+          filter = path: type: let base = baseNameOf path; in !(base == "target" || base == ".git");
+        };
+      };
+      defaultText = lib.literalExpression "pkgs.callPackage ../../pkgs/naberius.nix { src = <local checkout>; }";
       description = "The naberius binary to run.";
     };
 

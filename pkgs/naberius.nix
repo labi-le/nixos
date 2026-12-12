@@ -1,12 +1,9 @@
-{ lib, rustPlatform, fetchFromGitHub, cmake, pkg-config, protobuf, sentencepiece }:
-let
-  src = fetchFromGitHub {
+{ lib, rustPlatform, fetchFromGitHub, cmake, pkg-config, protobuf, sentencepiece, src ? fetchFromGitHub {
     owner = "labi-le";
     repo = "naberius";
     rev = "1ee0e01";
     hash = lib.fakeHash;
-  };
-in
+  } }:
 rustPlatform.buildRustPackage {
   pname = "naberius";
   version = "0.1.0";

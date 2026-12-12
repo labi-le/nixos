@@ -7,7 +7,6 @@ let
 
   declaredGroups = [
     (import ./deepseek-v4.1-flash.nix)
-    (import ./gigaam-v4.nix)
     (import ./gemini-4-argon.nix)
     (import ./gpt-6-astra.nix)
     (import ./gpt-6-luna.nix)
