@@ -10,7 +10,7 @@ export interface NativeVisualizer {
 type NativeVisualizerUI = {
   custom(
     factory: () => unknown,
-    options: { overlay: true; onHandle?(handle: { close(): void }): void },
+    options: { overlay: true; fullscreen: true; onHandle?(handle: { close(): void }): void },
   ): Promise<unknown>;
 };
 
@@ -69,7 +69,7 @@ export function createNativeVisualizer(
           <text
             role="omp.app.live.transcript"
             spans={() => [{ s: "accent", t: transcript() }]}
-            wrap="none"
+            wrap="word"
             truncate="start"
             hidden={() => transcript() === ""}
           />
@@ -77,6 +77,7 @@ export function createNativeVisualizer(
       ),
       {
         overlay: true,
+        fullscreen: true,
         onHandle(current) {
           handle = current;
           if (closed) current.close();
