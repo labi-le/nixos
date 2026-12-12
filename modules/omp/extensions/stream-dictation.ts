@@ -134,7 +134,7 @@ export function createStreamDictation(
       ui.setEditorText(base + accumulated);
       if (awaitingDelta) {
         awaitingDelta = false;
-        ui.setStatus("recording");
+        ui.setStatus("🎙 Recording · Stop");
       }
     }
     if (frame.final === true) {
@@ -263,7 +263,7 @@ export function createStreamDictation(
       active = true;
       connected = true;
       awaitingDelta = true;
-      ui.setStatus("waiting");
+      ui.setStatus("🎙 Starting…");
       deps.capture.onExit = (code) => {
         if (disposed || failed) return;
         void fail(
@@ -303,7 +303,7 @@ export function createStreamDictation(
     stopping = true;
     try {
       active = false;
-      ui.setStatus("transcribing");
+      ui.setStatus("🎙 Transcribing…");
 
       try {
         await deps.capture.stop();

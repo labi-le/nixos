@@ -160,7 +160,7 @@ test("streams deltas into the composer and flushes after the capture stops", asy
   await dictation.start();
   await until(() => texts.length >= 1);
   expect(texts).toEqual(["start: привет "]);
-  expect(statuses.slice(0, 2)).toEqual(["waiting", "recording"]);
+  expect(statuses.slice(0, 2)).toEqual(["🎙 Starting…", "🎙 Recording · Stop"]);
 
   const stopping = dictation.stop();
   await capture.waitUntilStopCalled();
