@@ -6,7 +6,7 @@ const KEY_FILE = "/run/agenix/llm-labile-env";
 const KEY_NAME = "LLM_LABILE_API_KEY";
 const DEFAULT_FINAL_TIMEOUT_MS = 5000;
 const FRAME_BYTES = 5120;
-const METER_BARS = 8;
+const METER_BARS = 24;
 const METER_TICK_MS = 90;
 const METER_DECAY = 0.55;
 const METER_GLYPHS = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"] as const;
@@ -18,13 +18,44 @@ export interface Capture {
   onExit?: (code: number) => void;
 }
 
+export interface DictationVisualizer {
+  update(levels: readonly number[], text: string): void;
+  close(): void;
+}
+
 export interface DictationUI {
   supportsEditor: boolean;
   getEditorText(): string;
   setEditorText(text: string): void;
   setStatus(status: string | undefined): void;
   notify(message: string, level?: "info" | "warning" | "error"): void;
+  openVisualizer?(onStop: () => void): DictationVisualizer | undefined;
 }
+
+type NeonVisualizerView = {
+  size(): { columns: number; rows: number };
+  requestRender(): void;
+};
+
+type NeonVisualizerHandle = {
+  closed: boolean;
+  close(): void;
+};
+
+type NeonVisualizerUI = {
+  custom(
+    factory: (view: NeonVisualizerView) => {
+      render(width: number): string[];
+      handleInput(data: string): void;
+      dispose(): void;
+    },
+    options: {
+      overlay: true;
+      fullscreen: true;
+      onHandle(handle: NeonVisualizerHandle): void;
+    },
+  ): Promise<unknown>;
+};
 
 export interface DictationSocket {
   send(data: string | Uint8Array): void;
@@ -77,6 +108,7 @@ function chunkLevel(chunk: Uint8Array): number {
 
 function meterText(levels: readonly number[]): string {
   const bars = levels
+    .slice(-8)
     .map((level) => {
       const glyphIndex = Math.min(
         METER_GLYPHS.length - 1,
@@ -86,6 +118,170 @@ function meterText(levels: readonly number[]): string {
     })
     .join("");
   return `🎙 ${bars} · Stop`;
+}
+
+const NEON_RESET = "\x1b[0m";
+const NEON_CYAN = "\x1b[38;2;0;240;255m";
+const NEON_PINK = "\x1b[38;2;255;0;229m";
+const NEON_TEXT = "\x1b[38;2;220;245;255m";
+const NEON_MUTED = "\x1b[38;2;125;145;180m";
+const NEON_PANEL_WIDTH = 78;
+const NEON_PANEL_HEIGHT = 16;
+
+function neonColor(position: number): string {
+  const clamped = Math.max(0, Math.min(1, position));
+  const from = clamped <= 0.5 ? [0, 240, 255] : [124, 70, 255];
+  const to = clamped <= 0.5 ? [124, 70, 255] : [255, 0, 229];
+  const amount = clamped <= 0.5 ? clamped * 2 : (clamped - 0.5) * 2;
+  const channels = from.map((channel, index) =>
+    Math.round(channel + ((to[index] ?? channel) - channel) * amount),
+  );
+  return `\x1b[38;2;${channels[0]};${channels[1]};${channels[2]}m`;
+}
+
+function wrapTranscript(text: string, width: number): [string, string] {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return ["говорите — текст появляется здесь", ""];
+  const lines = ["", ""];
+  let lineIndex = 0;
+  for (const word of words) {
+    const current = lines[lineIndex] ?? "";
+    const candidate = current ? `${current} ${word}` : word;
+    if (candidate.length <= width) {
+      lines[lineIndex] = candidate;
+      continue;
+    }
+    if (lineIndex === 0) {
+      lineIndex = 1;
+      lines[lineIndex] = word;
+      continue;
+    }
+    lines[1] = `${(lines[1] ?? "").slice(0, Math.max(0, width - 1))}…`;
+    break;
+  }
+  return [lines[0] ?? "", lines[1] ?? ""];
+}
+
+export function renderNeonVisualizer(
+  levels: readonly number[],
+  text: string,
+  columns: number,
+  rows: number,
+): string[] {
+  const panelWidth = Math.max(24, Math.min(NEON_PANEL_WIDTH, columns - 4));
+  const innerWidth = panelWidth - 2;
+  const left = Math.max(0, Math.floor((columns - panelWidth) / 2));
+  const prefix = " ".repeat(left);
+  const top = Math.max(0, Math.floor((rows - NEON_PANEL_HEIGHT) / 2));
+  const border = (glyph: string, color = NEON_CYAN) => `${color}${glyph}${NEON_RESET}`;
+  const panelLine = (content: string, visibleLength: number) =>
+    `${prefix}${border("│")}${content}${" ".repeat(Math.max(0, innerWidth - visibleLength))}${border("│")}`;
+  const titleLeft = " ● REC";
+  const titleRight = "GigaAM v4 ";
+  const titleGap = Math.max(1, innerWidth - titleLeft.length - titleRight.length);
+  const transcriptWidth = innerWidth - 4;
+  const transcript = wrapTranscript(text, transcriptWidth);
+  const hint = "alt+s / esc — стоп";
+  const hintLeft = Math.max(0, Math.floor((innerWidth - hint.length) / 2));
+  const barCount = Math.min(24, Math.max(1, Math.floor((innerWidth - 2) / 3)));
+  const waveWidth = barCount * 3;
+  const waveLeft = Math.max(0, Math.floor((innerWidth - waveWidth) / 2));
+  const content: string[] = [
+    `${prefix}${border("╭")}${border("─".repeat(innerWidth))}${border("╮")}`,
+    `${prefix}${border("│")}${NEON_PINK}${titleLeft}${NEON_RESET}${" ".repeat(titleGap)}${NEON_MUTED}${titleRight}${NEON_RESET}${border("│")}`,
+    panelLine("", 0),
+  ];
+
+  for (let row = 0; row < 7; row += 1) {
+    const distance = Math.abs(3 - row);
+    let wave = "";
+    for (let bar = 0; bar < barCount; bar += 1) {
+      const level = levels[levels.length - barCount + bar] ?? 0;
+      const height = Math.max(0, Math.min(1, level)) * 3;
+      let glyph = "  ";
+      if (distance === 0) glyph = "──";
+      else if (height >= distance) glyph = "██";
+      else if (height >= distance - 0.5) glyph = row < 3 ? "▀▀" : "▄▄";
+      wave += glyph.trim() ? `${neonColor(bar / Math.max(1, barCount - 1))}${glyph}${NEON_RESET}` : glyph;
+      wave += " ";
+    }
+    content.push(
+      `${prefix}${border("│")}${" ".repeat(waveLeft)}${wave}${" ".repeat(Math.max(0, innerWidth - waveLeft - waveWidth))}${border("│")}`,
+    );
+  }
+
+  content.push(panelLine("", 0));
+  for (const line of transcript) {
+    const value = ` › ${line}`;
+    content.push(
+      `${prefix}${border("│")}${NEON_TEXT}${value}${NEON_RESET}${" ".repeat(Math.max(0, innerWidth - value.length))}${border("│")}`,
+    );
+  }
+  content.push(panelLine("", 0));
+  content.push(
+    `${prefix}${border("│")}${" ".repeat(hintLeft)}${NEON_MUTED}${hint}${NEON_RESET}${" ".repeat(Math.max(0, innerWidth - hintLeft - hint.length))}${border("│")}`,
+  );
+  content.push(
+    `${prefix}${border("╰", NEON_PINK)}${border("─".repeat(innerWidth), NEON_PINK)}${border("╯", NEON_PINK)}`,
+  );
+
+  return [
+    ...new Array<string>(top).fill(""),
+    ...content,
+    ...new Array<string>(Math.max(0, rows - top - content.length)).fill(""),
+  ].slice(0, rows);
+}
+
+export function createNeonVisualizer(
+  ui: NeonVisualizerUI,
+  onStop: () => void,
+): DictationVisualizer {
+  let levels: readonly number[] = [];
+  let text = "";
+  let view: NeonVisualizerView | undefined;
+  let handle: NeonVisualizerHandle | undefined;
+  let closed = false;
+
+  void ui.custom(
+    (currentView) => {
+      view = currentView;
+      return {
+        render(width) {
+          const size = currentView.size();
+          return renderNeonVisualizer(levels, text, size.columns || width, size.rows);
+        },
+        handleInput(data) {
+          if (!closed && (data === "\x1b" || data === "\x1bs")) onStop();
+        },
+        dispose() {
+          view = undefined;
+        },
+      };
+    },
+    {
+      overlay: true,
+      fullscreen: true,
+      onHandle(current) {
+        handle = current;
+        if (closed) current.close();
+      },
+    },
+  );
+
+  return {
+    update(nextLevels, nextText) {
+      if (closed) return;
+      levels = nextLevels;
+      text = nextText;
+      view?.requestRender();
+    },
+    close() {
+      if (closed) return;
+      closed = true;
+      handle?.close();
+      view = undefined;
+    },
+  };
 }
 
 function createWebSocket(url: string, headers: Record<string, string>): DictationSocket {
@@ -108,11 +304,27 @@ export function createStreamDictation(
   let disposed = false;
   let levels: number[] = new Array<number>(METER_BARS).fill(0);
   let meterTimer: Timer | null = null;
+  let visualizer: DictationVisualizer | null = null;
   let cancelHandshake: (() => void) | null = null;
   let finalWaiters: Array<() => void> = [];
 
   function warn(message: string) {
     ui.notify(message, "warning");
+  }
+
+  function stopFeedback() {
+    if (meterTimer !== null) {
+      clearInterval(meterTimer);
+      meterTimer = null;
+    }
+    const current = visualizer;
+    visualizer = null;
+    current?.close();
+  }
+
+  function paintFeedback() {
+    if (visualizer) visualizer.update(levels, accumulated);
+    else ui.setStatus(meterText(levels));
   }
 
   function settleFinal() {
@@ -140,10 +352,7 @@ export function createStreamDictation(
     active = false;
     connected = false;
     warn(message);
-    if (meterTimer !== null) {
-      clearInterval(meterTimer);
-      meterTimer = null;
-    }
+    stopFeedback();
     ui.setStatus(undefined);
     closeSocket();
     settleFinal();
@@ -169,6 +378,7 @@ export function createStreamDictation(
     if (typeof frame.text === "string" && frame.text.length > 0) {
       accumulated = frame.text;
       ui.setEditorText(base + accumulated);
+      visualizer?.update(levels, accumulated);
     }
     if (frame.final === true) {
       finalSeen = true;
@@ -304,10 +514,15 @@ export function createStreamDictation(
       };
 
       levels = new Array<number>(METER_BARS).fill(0);
-      ui.setStatus(meterText(levels));
+      visualizer =
+        ui.openVisualizer?.(() => {
+          void stop();
+        }) ?? null;
+      if (visualizer) ui.setStatus(undefined);
+      paintFeedback();
       meterTimer = setInterval(() => {
         levels = levels.map((level) => level * METER_DECAY);
-        ui.setStatus(meterText(levels));
+        paintFeedback();
       }, deps.meterTickMs ?? METER_TICK_MS);
 
       try {
@@ -325,10 +540,7 @@ export function createStreamDictation(
       if (disposed) {
         active = false;
         connected = false;
-        if (meterTimer !== null) {
-          clearInterval(meterTimer);
-          meterTimer = null;
-        }
+        stopFeedback();
         closeSocket();
         deps.capture.onExit = undefined;
         try {
@@ -347,10 +559,7 @@ export function createStreamDictation(
     stopping = true;
     try {
       active = false;
-      if (meterTimer !== null) {
-        clearInterval(meterTimer);
-        meterTimer = null;
-      }
+      stopFeedback();
       ui.setStatus("🎙 Transcribing…");
 
       try {
@@ -382,10 +591,7 @@ export function createStreamDictation(
     disposed = true;
     active = false;
     connected = false;
-    if (meterTimer !== null) {
-      clearInterval(meterTimer);
-      meterTimer = null;
-    }
+    stopFeedback();
     const cancel = cancelHandshake;
     cancelHandshake = null;
     cancel?.();
@@ -571,17 +777,22 @@ type ExtensionContextUI = {
   setEditorText(text: string): void;
   setStatus(key: string, status?: string): void;
   notify(message: string, level?: string): void;
+  custom?: NeonVisualizerUI["custom"];
 };
 
 type ExtensionContext = { ui: ExtensionContextUI };
 
 function uiFrom(ctx: ExtensionContext): DictationUI {
+  const custom = ctx.ui.custom?.bind(ctx.ui);
   return {
     supportsEditor: ctx.ui.supportsEditor === true,
     getEditorText: () => ctx.ui.getEditorText(),
     setEditorText: (text) => ctx.ui.setEditorText(text),
     setStatus: (status) => ctx.ui.setStatus(STATUS_KEY, status),
     notify: (message, level = "info") => ctx.ui.notify(message, level),
+    openVisualizer: custom
+      ? (onStop) => createNeonVisualizer({ custom }, onStop)
+      : undefined,
   };
 }
 

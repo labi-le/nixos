@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import { existsSync, unlinkSync } from "node:fs";
 import {
+  createNeonVisualizer,
   createStreamDictation,
+  renderNeonVisualizer,
   streamDictation,
   type Capture,
   type DictationSocket,
@@ -505,6 +507,133 @@ test("drives the level meter from the microphone amplitude", async () => {
   );
   expect(statuses.at(-1)).toBeUndefined();
   stop();
+});
+
+test("uses the neon visualizer instead of the footer meter", async () => {
+  const capture = new FakeCapture([new Uint8Array([1, 2])]);
+  const { url, stop } = startServer({
+    open: (ws) => ws.send(JSON.stringify({ text: "привет ", final: false })),
+    flush: (ws) => ws.send(JSON.stringify({ text: "привет мир", final: true })),
+  });
+  const { ui: fallbackUi, statuses, texts } = fakeUi();
+  const updates: Array<{ levels: readonly number[]; text: string }> = [];
+  let opens = 0;
+  let closes = 0;
+  const ui = {
+    ...fallbackUi,
+    openVisualizer: (_onStop: () => void) => {
+      opens += 1;
+      return {
+        update: (levels: readonly number[], text: string) => {
+          updates.push({ levels, text });
+        },
+        close: () => {
+          closes += 1;
+        },
+      };
+    },
+  };
+  const dictation = dictationFor({ url, ui, capture });
+
+  await dictation.start();
+  await until(() => updates.some((update) => update.text === "привет "));
+  expect(opens).toBe(1);
+  expect(texts).toEqual(["start: привет "]);
+  expect(statuses.some((status) => /^🎙 [▁▂▃▄▅▆▇█]{8} · Stop$/.test(status ?? ""))).toBe(false);
+
+  capture.release();
+  await dictation.stop();
+  expect(closes).toBe(1);
+  expect(texts.at(-1)).toBe("start: привет мир");
+  stop();
+});
+
+test("centers a neon panel with the waveform and live transcript", () => {
+  const levels = Array.from({ length: 24 }, (_, index) => index / 23);
+  const rows = renderNeonVisualizer(levels, "привет из naberius", 100, 30);
+  const plain = rows.map((row) => row.replace(/\x1b\[[0-9;]*m/g, ""));
+
+  expect(rows).toHaveLength(30);
+  const top = plain.findIndex((row) => row.includes("╭"));
+  const bottom = plain.findIndex((row) => row.includes("╰"));
+  expect(top).toBeGreaterThan(0);
+  expect(bottom).toBeGreaterThan(top);
+  expect(top + 1).toBeLessThanOrEqual(15);
+  expect(bottom + 1).toBeGreaterThanOrEqual(15);
+  expect(plain.some((row) => row.includes("● REC"))).toBe(true);
+  expect(plain.some((row) => row.includes("GigaAM v4"))).toBe(true);
+  expect(plain.some((row) => row.includes("привет из naberius"))).toBe(true);
+  expect(plain.some((row) => row.includes("alt+s / esc — стоп"))).toBe(true);
+  expect(plain.some((row) => row.includes("██"))).toBe(true);
+  expect(rows.some((row) => row.includes("\x1b[38;2;0;240;255m"))).toBe(true);
+  expect(rows.some((row) => row.includes("\x1b[38;2;255;0;229m"))).toBe(true);
+  expect(rows.every((row) => row.replace(/\x1b\[[0-9;]*m/g, "").length <= 100)).toBe(true);
+});
+
+test("routes overlay stop keys, repaints updates, and closes once", () => {
+  type View = {
+    size(): { columns: number; rows: number };
+    requestRender(): void;
+  };
+  type Rows = {
+    render(width: number): string[];
+    handleInput(data: string): void;
+  };
+  type Handle = { close(): void; closed: boolean };
+  let factory: ((view: View) => Rows) | undefined;
+  let options:
+    | { overlay: true; fullscreen: true; onHandle(handle: Handle): void }
+    | undefined;
+  let renders = 0;
+  let closes = 0;
+  let resolveCustom: (() => void) | undefined;
+  const customPromise = new Promise<void>((resolve) => {
+    resolveCustom = resolve;
+  });
+  const ui = {
+    custom(nextFactory: NonNullable<typeof factory>, nextOptions: NonNullable<typeof options>) {
+      factory = nextFactory;
+      options = nextOptions;
+      return customPromise;
+    },
+  };
+  let stops = 0;
+  const visualizer = createNeonVisualizer(ui, () => {
+    stops += 1;
+  });
+  expect(factory).toBeDefined();
+  expect(options?.overlay).toBe(true);
+  expect(options?.fullscreen).toBe(true);
+
+  const view: View = {
+    size: () => ({ columns: 100, rows: 30 }),
+    requestRender: () => {
+      renders += 1;
+    },
+  };
+  const rows = factory?.(view);
+  const handle: Handle = {
+    closed: false,
+    close: () => {
+      if (handle.closed) return;
+      handle.closed = true;
+      closes += 1;
+      resolveCustom?.();
+    },
+  };
+  options?.onHandle(handle);
+
+  visualizer.update([0, 0.5, 1], "текст");
+  expect(renders).toBe(1);
+  expect(rows?.render(100).join("\n")).toContain("текст");
+  rows?.handleInput("\x1bs");
+  expect(stops).toBe(1);
+  rows?.handleInput("\x1b");
+  expect(stops).toBe(2);
+  visualizer.close();
+  visualizer.close();
+  expect(closes).toBe(1);
+  expect(handle.closed).toBe(true);
 });
 
 type Registration = {
