@@ -9,10 +9,44 @@ export interface NativeVisualizer {
 
 type NativeVisualizerUI = {
   custom(
-    factory: () => unknown,
+    factory: (ui: unknown, theme: { fg(tone: string, text: string): string }) => unknown,
     options: { overlay: true; fullscreen: true; onHandle?(handle: { close(): void }): void },
   ): Promise<unknown>;
 };
+
+const BLOCKS = [" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
+
+function spectrum(frame: number, energy: number, width: number): string[] {
+  const steps = BLOCKS.length - 1;
+  const rows = Array.from({ length: 2 }, () => "");
+  for (let column = 0; column < width; column++) {
+    const carrier = 0.5 + 0.5 * Math.sin(frame * 0.43 + column * 0.71);
+    const shimmer = 0.5 + 0.5 * Math.sin(frame * 0.19 - column * 1.17);
+    const height = Math.round(energy * (0.3 + carrier * 0.5 + shimmer * 0.2) * 2 * steps);
+    for (let row = 0; row < 2; row++) {
+      const above = (2 - row - 1) * steps;
+      rows[row] += BLOCKS[Math.max(0, Math.min(steps, height - above))];
+    }
+  }
+  return rows;
+}
+
+function colorize(row: string, frame: number, muted: boolean): string {
+  if (muted) return `\x1b[38;5;245m${row}\x1b[39m`;
+  let output = "";
+  for (let column = 0; column < row.length; column++) {
+    const glyph = row[column];
+    if (glyph === " ") {
+      output += glyph;
+      continue;
+    }
+    const position = column / Math.max(1, row.length - 1);
+    const hue = (185 + position * 125 + frame * 0.35) % 360;
+    const light = 58 + 8 * Math.sin(frame * 0.17 + column * 0.3);
+    output += `${Bun.color(`hsl(${hue}, 100%, ${light}%)`, "ansi-16m") ?? ""}${glyph}`;
+  }
+  return `${output}\x1b[39m`;
+}
 
 export function createNativeVisualizer(
   ui: NativeVisualizerUI,
@@ -39,15 +73,8 @@ export function createNativeVisualizer(
 
   void ui
     .custom(
-      () => (
-        <card
-          role="omp.app.live"
-          tone="success"
-          term={() => ({
-            phase: muted() ? "muted" : "listening",
-            frame: frame(),
-            energy: energy(),
-          })}
+      (_ui, theme) => (
+        <row
           onKey={(key: { id: string }) => {
             if (closed) return false;
             if (key.id === "space" && muteHandler) {
@@ -59,21 +86,30 @@ export function createNativeVisualizer(
             return true;
           }}
         >
-          <meter
-            role="omp.app.live.wave"
-            value={energy}
-            style="wave"
-            size="lg"
-            tone="success"
-          />
-          <text
-            role="omp.app.live.transcript"
-            spans={() => [{ s: "accent", t: transcript() }]}
-            wrap="word"
-            truncate="start"
-            hidden={() => transcript() === ""}
-          />
-        </card>
+          <spacer grow={1} />
+          <card
+            basis={100}
+            tone="accent"
+            title={() => (muted() ? "× muted" : "● listening")}
+          >
+            <canvas
+              paint={() => [
+                ...spectrum(frame(), energy(), 94).map((row) => colorize(row, frame(), muted())),
+                `${theme.fg("accent", transcript())}`,
+              ]}
+            />
+            <text
+              spans={() => [
+                {
+                  s: muted() ? "warning" : "success",
+                  t: muted() ? "× muted" : "● listening",
+                },
+                { s: "dim", t: " · ␣ mute · ⎋ end" },
+              ]}
+            />
+          </card>
+          <spacer grow={1} />
+        </row>
       ),
       {
         overlay: true,
