@@ -3,6 +3,7 @@ import { batch, signal } from "@oh-my-pi/pi-tui";
 
 export interface NativeVisualizer {
   update(levels: readonly number[], text: string): void;
+  onMute(handler: () => boolean): void;
   close(): void;
 }
 
@@ -22,9 +23,12 @@ export function createNativeVisualizer(
   const level = signal(0);
   const frame = signal(0);
   const transcript = signal("");
+  const muted = signal(false);
   let closed = false;
   let handle: { close(): void } | undefined;
-  const energy = () => Math.round(Math.min(1, Math.sqrt(level() * 5)) * 20) / 20;
+  let muteHandler: (() => boolean) | undefined;
+  const energy = () =>
+    muted() ? 0 : Math.round(Math.min(1, Math.sqrt(level() * 5)) * 20) / 20;
   const timer = setInterval(() => {
     if (closed) return;
     batch(() => {
@@ -39,9 +43,18 @@ export function createNativeVisualizer(
         <card
           role="omp.app.live"
           tone="success"
-          term={() => ({ phase: "listening", frame: frame(), energy: energy() })}
+          term={() => ({
+            phase: muted() ? "muted" : "listening",
+            frame: frame(),
+            energy: energy(),
+          })}
           onKey={(key: { id: string }) => {
-            if (closed || !["escape", "ctrl+c", "alt+s"].includes(key.id)) return false;
+            if (closed) return false;
+            if (key.id === "space" && muteHandler) {
+              muted.set(muteHandler());
+              return true;
+            }
+            if (!["escape", "ctrl+c", "alt+s"].includes(key.id)) return false;
             onStop();
             return true;
           }}
@@ -93,6 +106,9 @@ export function createNativeVisualizer(
       clearInterval(timer);
       handle?.close();
       handle = undefined;
+    },
+    onMute(handler) {
+      muteHandler = handler;
     },
   };
 }

@@ -77,7 +77,13 @@ class FakeCapture implements Capture {
   }
 }
 
-function fakeUi(options: { text?: string; supportsEditor?: boolean } = {}) {
+function fakeUi(
+  options: {
+    text?: string;
+    supportsEditor?: boolean;
+    openVisualizer?: DictationUI["openVisualizer"];
+  } = {},
+) {
   const texts: string[] = [];
   const notifications: Array<{ message: string; level?: string }> = [];
   const statuses: Array<string | undefined> = [];
@@ -95,12 +101,14 @@ function fakeUi(options: { text?: string; supportsEditor?: boolean } = {}) {
     notify: (message, level) => {
       notifications.push({ message, level });
     },
+    openVisualizer: options.openVisualizer,
   };
   return { ui, texts, notifications, statuses };
 }
 
 const connect = (url: string, headers: Record<string, string>) =>
   new WebSocket(url, { headers } as never) as unknown as DictationSocket;
+const FRAME_BYTES = 5120;
 
 function extensionCtx(ui: DictationUI) {
   return {
@@ -122,6 +130,7 @@ function dictationFor(options: {
   key?: string | null;
   finalTimeoutMs?: number;
   meterTickMs?: number;
+  createSocket?: (url: string, headers: Record<string, string>) => DictationSocket;
 }) {
   return createStreamDictation(
     {
@@ -130,7 +139,7 @@ function dictationFor(options: {
       key: options.key === undefined ? "secret" : options.key,
       finalTimeoutMs: options.finalTimeoutMs ?? 500,
       meterTickMs: options.meterTickMs ?? 10,
-      createSocket: connect,
+      createSocket: options.createSocket ?? connect,
     },
     options.ui,
   );
@@ -544,6 +553,55 @@ test("uses the native visualizer instead of the footer meter", async () => {
   await dictation.stop();
   expect(closes).toBe(1);
   expect(texts.at(-1)).toBe("start: привет мир");
+  stop();
+});
+
+test("Space mutes microphone frames and resumes them on a second press", async () => {
+  let emitAudio: ((chunk: Uint8Array) => void) | undefined;
+  const capture: Capture = {
+    async start(onData) {
+      emitAudio = onData;
+    },
+    async stop() {},
+  };
+  let onMute: (() => boolean) | undefined;
+  const sent: Array<Uint8Array | string> = [];
+  const { url, stop } = startServer();
+  const { ui } = fakeUi({
+    openVisualizer: async () => ({
+      update() {},
+      close() {},
+      onMute(handler) {
+        onMute = handler;
+      },
+    }),
+  });
+  const dictation = dictationFor({
+    url,
+    ui,
+    capture,
+    createSocket() {
+      const socket: DictationSocket = {
+        send(data) {
+          sent.push(data instanceof Uint8Array ? new Uint8Array(data) : data);
+        },
+        close() {},
+      };
+      queueMicrotask(() => socket.onopen?.());
+      return socket;
+    },
+  });
+
+  await dictation.start();
+  expect(onMute?.()).toBe(true);
+  emitAudio?.(new Uint8Array(FRAME_BYTES).fill(127));
+  expect(sent.length).toBe(1);
+  expect(sent[0]).toEqual(new Uint8Array(FRAME_BYTES));
+  expect(onMute?.()).toBe(false);
+  emitAudio?.(new Uint8Array(FRAME_BYTES).fill(127));
+  expect(sent.length).toBe(2);
+  expect(sent[1]).toEqual(new Uint8Array(FRAME_BYTES).fill(127));
+  await dictation.dispose();
   stop();
 });
 
