@@ -18,7 +18,7 @@ maki.provider.register({
   display_name = "byesu",
   codec = "openai",
   family = "generic",
-  base_url = "https://byesu.com/v1",
+  base_url = "https://ru.byesu.com/v1",
   default_model = "claude-haiku-5-5",
   models = MODELS,
   auth = function()

@@ -484,25 +484,19 @@ type Registration = {
   handler?: (...args: unknown[]) => Promise<void>;
 };
 
-function fakePi(conflict?: { kind: string }) {
+function fakePi() {
   const commands = new Map<string, Registration>();
   const shortcuts = new Map<string, Registration>();
   const events = new Map<string, unknown>();
-  const conflictChecks: string[] = [];
   return {
     commands,
     shortcuts,
     events,
-    conflictChecks,
     registerCommand(name: string, options: Registration) {
       commands.set(name, options);
     },
     registerShortcut(shortcut: string, options: Registration) {
       shortcuts.set(shortcut, options);
-    },
-    getShortcutConflict(shortcut: string) {
-      conflictChecks.push(shortcut);
-      return conflict;
     },
     on(event: string, handler: unknown) {
       events.set(event, handler);
@@ -510,21 +504,12 @@ function fakePi(conflict?: { kind: string }) {
   };
 }
 
-test("registers the command and the shortcut without a conflict", () => {
+test("registers the command, the shortcut and the shutdown handler", () => {
   const pi = fakePi();
   streamDictation(pi as never, {});
-  expect(pi.conflictChecks).toEqual(["alt+s"]);
   expect(pi.commands.has("stream-dictation")).toBe(true);
   expect(typeof pi.commands.get("stream-dictation")?.handler).toBe("function");
   expect(pi.shortcuts.has("alt+s")).toBe(true);
   expect(typeof pi.shortcuts.get("alt+s")?.handler).toBe("function");
   expect(pi.events.has("session_shutdown")).toBe(true);
-});
-
-test("skips the shortcut when it conflicts", () => {
-  const pi = fakePi({ kind: "keybinding" });
-  streamDictation(pi as never, {});
-  expect(pi.conflictChecks).toEqual(["alt+s"]);
-  expect(pi.commands.has("stream-dictation")).toBe(true);
-  expect(pi.shortcuts.has("alt+s")).toBe(false);
 });

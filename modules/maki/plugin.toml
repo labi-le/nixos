@@ -9,4 +9,4 @@ run = true
 agent = true
 session_read = true
 session_write = true
-net_hosts = ["llm.labile.cc", "api.closerouter.dev", "byesu.com", "plusvibeapi.ru", "api.refuseless.com", "127.0.0.1", "127.0.0.2", "localhost", "pc"]
+net_hosts = ["llm.labile.cc", "api.closerouter.dev", "ru.byesu.com", "plusvibeapi.ru", "api.refuseless.com", "127.0.0.1", "127.0.0.2", "localhost", "pc"]

@@ -54,7 +54,7 @@ let
           };
         };
         byesu = {
-          baseUrl = "https://byesu.com/v1";
+          baseUrl = "https://ru.byesu.com/v1";
           api = "openai-completions";
           apiKey = byesuKey;
           discovery = {
