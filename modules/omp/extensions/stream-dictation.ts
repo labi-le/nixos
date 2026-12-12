@@ -40,6 +40,7 @@ export interface StreamDictationDeps {
   url: string;
   key: string | null;
   finalTimeoutMs: number;
+  meterTickMs?: number;
   createSocket: (url: string, headers: Record<string, string>) => DictationSocket;
 }
 
@@ -307,7 +308,7 @@ export function createStreamDictation(
       meterTimer = setInterval(() => {
         levels = levels.map((level) => level * METER_DECAY);
         ui.setStatus(meterText(levels));
-      }, METER_TICK_MS);
+      }, deps.meterTickMs ?? METER_TICK_MS);
 
       try {
         await deps.capture.start((chunk) => {
