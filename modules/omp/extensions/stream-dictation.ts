@@ -20,6 +20,7 @@ export interface Capture {
 
 export interface DictationVisualizer {
   update(levels: readonly number[], text: string): void;
+  onMute?(handler: () => boolean): void;
   close(): void;
 }
 
@@ -123,6 +124,7 @@ export function createStreamDictation(
   let levels: number[] = new Array<number>(METER_BARS).fill(0);
   let meterTimer: Timer | null = null;
   let visualizer: DictationVisualizer | null = null;
+  let muted = false;
   let cancelHandshake: (() => void) | null = null;
   let finalWaiters: Array<() => void> = [];
 
@@ -337,6 +339,11 @@ export function createStreamDictation(
           void stop();
         })) ?? null;
       if (visualizer) ui.setStatus(undefined);
+      muted = false;
+      visualizer?.onMute?.(() => {
+        muted = !muted;
+        return muted;
+      });
       paintFeedback();
       meterTimer = setInterval(() => {
         levels = levels.map((level) => level * METER_DECAY);
@@ -346,9 +353,9 @@ export function createStreamDictation(
       try {
         await deps.capture.start((chunk) => {
           if (!connected || failed) return;
-          levels = [...levels.slice(1), chunkLevel(chunk)];
+          levels = [...levels.slice(1), muted ? 0 : chunkLevel(chunk)];
           try {
-            ws.send(chunk);
+            ws.send(muted ? new Uint8Array(chunk.length) : chunk);
           } catch {}
         });
       } catch (error) {
