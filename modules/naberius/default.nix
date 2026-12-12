@@ -8,7 +8,7 @@
 let
   cfg = config.services.naberius;
   port = 8098;
-  modelDir = "/nix/store/gfcaxsphw76a1h7v9xpldi360lp9v1l7-onnx";
+  modelDir = "${builtins.storePath "/nix/store/gfcaxsphw76a1h7v9xpldi360lp9v1l7-onnx"}";
   onnxruntime = pkgs.callPackage ../../pkgs/onnxruntime-1.23.2.nix { };
 in
 {
