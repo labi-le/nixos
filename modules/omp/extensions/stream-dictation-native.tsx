@@ -87,16 +87,19 @@ export function createNativeVisualizer(
           }}
         >
           <spacer grow={1} />
-          <card
-            basis={100}
-            tone="accent"
-            title={() => (muted() ? "× muted" : "● listening")}
-          >
+          <card basis={100} tone="accent">
             <canvas
-              paint={() => [
-                ...spectrum(frame(), energy(), 94).map((row) => colorize(row, frame(), muted())),
-                `${theme.fg("accent", transcript())}`,
-              ]}
+              paint={(width: number) => {
+                const text = transcript();
+                const clipped =
+                  Bun.stringWidth(text) <= width ? text : `…${text.slice(-Math.max(0, width - 1))}`;
+                return [
+                  ...spectrum(frame(), energy(), width).map((row) =>
+                    colorize(row, frame(), muted()),
+                  ),
+                  `${theme.fg("accent", clipped)}`,
+                ];
+              }}
             />
             <text
               spans={() => [
