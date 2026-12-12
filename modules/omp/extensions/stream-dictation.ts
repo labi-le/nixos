@@ -130,11 +130,11 @@ export function createStreamDictation(
       return;
     }
     if (typeof frame.text === "string" && frame.text.length > 0) {
-      accumulated += frame.text;
+      accumulated = frame.text;
       ui.setEditorText(base + accumulated);
       if (awaitingDelta) {
         awaitingDelta = false;
-        ui.setStatus("recording");
+        ui.setStatus("🎙 Recording · Stop");
       }
     }
     if (frame.final === true) {
@@ -263,7 +263,7 @@ export function createStreamDictation(
       active = true;
       connected = true;
       awaitingDelta = true;
-      ui.setStatus("waiting");
+      ui.setStatus("🎙 Starting…");
       deps.capture.onExit = (code) => {
         if (disposed || failed) return;
         void fail(
@@ -303,7 +303,7 @@ export function createStreamDictation(
     stopping = true;
     try {
       active = false;
-      ui.setStatus("transcribing");
+      ui.setStatus("🎙 Transcribing…");
 
       try {
         await deps.capture.stop();
@@ -312,7 +312,7 @@ export function createStreamDictation(
       const ws = socket;
       if (ws && connected && !finalSeen && !failed) {
         try {
-          ws.send(JSON.stringify({ type: "flush" }));
+          ws.send("flush");
         } catch {}
         await waitForFinal(deps.finalTimeoutMs);
         if (!finalSeen && !failed && connected) {
