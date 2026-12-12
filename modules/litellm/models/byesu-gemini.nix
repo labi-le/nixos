@@ -1,7 +1,7 @@
 let
   base = {
     provider = "byesu";
-    apiBase = "https://byesu.com/v1";
+    apiBase = "https://ru.byesu.com/v1";
     apiKeyEnv = "os.environ/BYESU_API_KEY";
     retries = 0;
     streamTimeout = 300;

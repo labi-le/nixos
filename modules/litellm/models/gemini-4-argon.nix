@@ -2,7 +2,7 @@
   name = "gemini-4-argon";
   provider = "byesu";
   upstream = "byesu/gemini-4-argon";
-  apiBase = "https://byesu.com/v1";
+  apiBase = "https://ru.byesu.com/v1";
   apiKeyEnv = "os.environ/BYESU_API_KEY";
   retries = 0;
   # byesu bills per its own tariff and exposes no machine-readable price, so the
