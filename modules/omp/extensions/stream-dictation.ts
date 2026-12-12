@@ -232,9 +232,12 @@ export function renderNeonVisualizer(
   ].slice(0, rows);
 }
 
+const NEON_STOP_INPUT = /^(?:\x1b|\x1bs|\x1b\[27u|\x1b\[115;3u)$/;
+
 export function createNeonVisualizer(
   ui: NeonVisualizerUI,
   onStop: () => void,
+  onError: (error: unknown) => void,
 ): DictationVisualizer {
   let levels: readonly number[] = [];
   let text = "";
@@ -251,7 +254,7 @@ export function createNeonVisualizer(
           return renderNeonVisualizer(levels, text, size.columns || width, size.rows);
         },
         handleInput(data) {
-          if (!closed && (data === "\x1b" || data === "\x1bs")) onStop();
+          if (!closed && NEON_STOP_INPUT.test(data)) onStop();
         },
         dispose() {
           view = undefined;
@@ -266,7 +269,13 @@ export function createNeonVisualizer(
         if (closed) current.close();
       },
     },
-  );
+  ).catch((error) => {
+    if (closed) return;
+    closed = true;
+    view = undefined;
+    handle?.close();
+    onError(error);
+  });
 
   return {
     update(nextLevels, nextText) {
@@ -791,7 +800,13 @@ function uiFrom(ctx: ExtensionContext): DictationUI {
     setStatus: (status) => ctx.ui.setStatus(STATUS_KEY, status),
     notify: (message, level = "info") => ctx.ui.notify(message, level),
     openVisualizer: custom
-      ? (onStop) => createNeonVisualizer({ custom }, onStop)
+      ? (onStop) =>
+          createNeonVisualizer({ custom }, onStop, (error) =>
+            ctx.ui.notify(
+              `Streaming dictation overlay failed: ${errorMessage(error)}. Recording continues without the overlay.`,
+              "warning",
+            ),
+          )
       : undefined,
   };
 }
