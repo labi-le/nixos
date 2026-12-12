@@ -9,6 +9,11 @@ let
   skillsDir = "${files.agentDir}/skills";
   fastembedRuntimeDir = "${dirOf files.agentDir}/cache/fastembed-runtime";
   declaredSkills = lib.concatMapStrings (name: " ${lib.escapeShellArg name}") files.skillNames;
+  streamDictationDir = pkgs.runCommand "stream-dictation-extension" { } ''
+    mkdir -p "$out"
+    cp ${./extensions/stream-dictation.ts} "$out/stream-dictation.ts"
+    cp ${./extensions/stream-dictation-native.tsx} "$out/stream-dictation-native.tsx"
+  '';
 in
 {
   tmpfiles = [
@@ -30,8 +35,8 @@ in
     "L+ ${files.agentDir}/extensions/file-edit-gate.ts - - - - ${./extensions/file-edit-gate.ts}"
     "L+ ${files.agentDir}/extensions/git-upstream-gate.ts - - - - ${./extensions/git-upstream-gate.ts}"
     "L+ ${files.agentDir}/extensions/content-filter-retry.ts - - - - ${./extensions/content-filter-retry.ts}"
-    "L+ ${files.agentDir}/extensions/stream-dictation.ts - - - - ${./extensions/stream-dictation.ts}"
-    "L+ ${files.agentDir}/extensions/stream-dictation-native.tsx - - - - ${./extensions/stream-dictation-native.tsx}"
+    "L+ ${files.agentDir}/extensions/stream-dictation.ts - - - - ${streamDictationDir}/stream-dictation.ts"
+    "L+ ${files.agentDir}/extensions/stream-dictation-native.tsx - - - - ${streamDictationDir}/stream-dictation-native.tsx"
     "L+ ${files.agentDir}/extensions/repo-register.js - - - - ${files.repoRegisterJs}"
   ]
   ++ lib.optional (
