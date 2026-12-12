@@ -14,7 +14,7 @@ let
     modelRoleStorage = "project";
     modelRoles.dictation =
       if config.age.secrets ? llm-labile-env then
-        "llm-labile/gigaam-v4"
+        "llm-labile/naberius-gigaam"
       else
         "local/whisper-small";
     composer.tokenRate = true;

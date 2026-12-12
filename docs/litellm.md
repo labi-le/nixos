@@ -1120,25 +1120,23 @@ login.
 
 ## Audio transcription
 
-`gigaam-v4` is the Python service's row: `models/gigaam-v4.nix` declares
-`provider = "local"`, `model_info.mode = "audio_transcription"`, and the
-upstream `openai/gigaam-v4` at `http://host.docker.internal:8098/v1`, the
-host-side service in `modules/gigaam`. It uses the literal `apiKey` branch of
-`models/default.nix`; provider groups name an environment variable instead.
-`naberius-gigaam` (`models/naberius-gigaam.nix`) is the same deployment shape
-for the Rust replacement: upstream `openai/naberius`, priced at zero, with
+`naberius-gigaam` (`models/naberius-gigaam.nix`) declares `provider = "local"`,
+`model_info.mode = "audio_transcription"`, and the upstream `openai/naberius`
+at `http://host.docker.internal:8098/v1`, priced at zero, with
 `api_key = os.environ/NABERIUS_API_KEY` from the naberius module's agenix
-secret. Both rows use port 8098, so only the service a host actually runs can
-answer; contract and measurements are in `docs/naberius.md`.
+secret. Provider groups name an environment variable instead of a literal
+`apiKey`. The host-side service is in `modules/naberius`; contract and
+measurements are in `docs/naberius.md`. The Python `gigaam-v4` service was
+replaced by the Rust one and its row is gone.
 The endpoint routes by `model` like chat, so
-`client.audio.transcriptions.create(model="gigaam-v4", file=...)` works through
-`https://llm.labile.cc/v1`.
+`client.audio.transcriptions.create(model="naberius-gigaam", file=...)` works
+through `https://llm.labile.cc/v1`.
 
 omp uses the same row for dictation: `modules/omp/settings/providers.nix`
-declares `gigaam-v4` as a custom `openai-transcriptions` model on the
+declares `naberius-gigaam` as a custom `openai-transcriptions` model on the
 `llm-labile` provider, because litellm rich discovery drops every row whose
 mode is `audio_transcription`, and, on hosts that carry `llm-labile-env`,
-`modelRoles.dictation` selects `llm-labile/gigaam-v4`. The native
+`modelRoles.dictation` selects `llm-labile/naberius-gigaam`. The native
 `app.stt.toggle` keybinding is removed; the live `alt+s` is the WebSocket
 extension `modules/omp/extensions/stream-dictation.ts`. The JSON and verbose
 responses carry `usage: {type: "duration", seconds: ...}` because omp's STT
@@ -1225,9 +1223,9 @@ budget. Model choice, accuracy figures and host timings live in
   `litellm-chatgpt-login` repairs.
 - Transcription through the proxy:
   `curl -s https://llm.labile.cc/v1/audio/transcriptions -H "Authorization:
-  Bearer $KEY" -F file=@x.wav -F model=gigaam-v4` → `{"text":"…"}`. A
+  Bearer $KEY" -F file=@x.wav -F model=naberius-gigaam` → `{"text":"…"}`. A
   connection timeout means the `br-+` firewall rule or
-  `host.docker.internal` is missing; `502` means `systemctl status gigaam` is
+  `host.docker.internal` is missing; `502` means `systemctl status naberius` is
   not active.
 - Trap: `systemctl cat docker-litellm` prints the unit, not the `docker run`
   line — the arguments are in the `ExecStart` script it points at. Use that

@@ -88,7 +88,7 @@ let
           };
           models = [
             {
-              id = "gigaam-v4";
+              id = "naberius-gigaam";
               name = "GigaAM v4 RNN-T";
               api = "openai-transcriptions";
             }
