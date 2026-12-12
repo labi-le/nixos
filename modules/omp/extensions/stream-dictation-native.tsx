@@ -9,16 +9,18 @@ export interface NativeVisualizer {
 
 type NativeVisualizerUI = {
   custom(
-    factory: (ui: unknown, theme: { fg(tone: string, text: string): string }) => unknown,
+    factory: (
+      ui: { size(): { columns: number; rows: number }; requestRender(): void },
+      theme: { fg(tone: string, text: string): string },
+    ) => unknown,
     options: { overlay: true; fullscreen: true; onHandle?(handle: { close(): void }): void },
   ): Promise<unknown>;
 };
 
 const BLOCKS = [" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
 
-function spectrum(frame: number, energy: number, width: number): string[] {
+function spectrum(frame: number, energy: number, width: number, heightRows: number): string[] {
   const steps = BLOCKS.length - 1;
-  const heightRows = 4;
   const rows = Array.from({ length: heightRows }, () => "");
   for (let column = 0; column < width; column++) {
     const carrier = 0.5 + 0.5 * Math.sin(frame * 0.43 + column * 0.71);
@@ -76,7 +78,7 @@ export function createNativeVisualizer(
 
   void ui
     .custom(
-      (_ui, theme) => (
+      (view, theme) => (
         <row
           onKey={(key: { id: string }) => {
             if (closed) return false;
@@ -90,14 +92,19 @@ export function createNativeVisualizer(
           }}
         >
           <spacer grow={1} />
-          <card basis={140} tone="accent">
+          <card basis={Math.max(20, Math.floor(view.size().columns * 0.6))} tone="accent">
             <canvas
               paint={(width: number) => {
                 const text = transcript();
                 const clipped =
                   Bun.stringWidth(text) <= width ? text : `…${text.slice(-Math.max(0, width - 1))}`;
                 return [
-                  ...spectrum(frame(), energy(), width).map((row) =>
+                  ...spectrum(
+                    frame(),
+                    energy(),
+                    width,
+                    Math.max(2, Math.floor(view.size().rows * 0.4)),
+                  ).map((row) =>
                     colorize(row, frame(), muted()),
                   ),
                   `${theme.fg("accent", clipped)}`,
