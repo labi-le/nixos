@@ -598,9 +598,13 @@ test("routes overlay stop keys, repaints updates, and closes once", () => {
     },
   };
   let stops = 0;
-  const visualizer = createNeonVisualizer(ui, () => {
-    stops += 1;
-  });
+  const visualizer = createNeonVisualizer(
+    ui,
+    () => {
+      stops += 1;
+    },
+    () => {},
+  );
   expect(factory).toBeDefined();
   expect(options?.overlay).toBe(true);
   expect(options?.fullscreen).toBe(true);
@@ -630,10 +634,34 @@ test("routes overlay stop keys, repaints updates, and closes once", () => {
   expect(stops).toBe(1);
   rows?.handleInput("\x1b");
   expect(stops).toBe(2);
+  rows?.handleInput("\x1b[27u");
+  expect(stops).toBe(3);
+  rows?.handleInput("\x1b[115;3u");
+  expect(stops).toBe(4);
   visualizer.close();
   visualizer.close();
   expect(closes).toBe(1);
   expect(handle.closed).toBe(true);
+});
+
+test("reports overlay mount failures and keeps the controller inert", async () => {
+  const failure = new Error("overlay mount failed");
+  const errors: unknown[] = [];
+  let stops = 0;
+  const visualizer = createNeonVisualizer(
+    { custom: () => Promise.reject(failure) },
+    () => {
+      stops += 1;
+    },
+    (error) => errors.push(error),
+  );
+
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(errors).toEqual([failure]);
+  visualizer.update([1], "текст");
+  visualizer.close();
+  expect(stops).toBe(0);
 });
 
 type Registration = {
