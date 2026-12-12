@@ -6,6 +6,10 @@ const KEY_FILE = "/run/agenix/llm-labile-env";
 const KEY_NAME = "LLM_LABILE_API_KEY";
 const DEFAULT_FINAL_TIMEOUT_MS = 5000;
 const FRAME_BYTES = 5120;
+const METER_BARS = 8;
+const METER_TICK_MS = 90;
+const METER_DECAY = 0.55;
+const METER_GLYPHS = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"] as const;
 const STATUS_KEY = "stream-dictation";
 
 export interface Capture {
@@ -56,6 +60,33 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+function chunkLevel(chunk: Uint8Array): number {
+  const samples = Math.floor(chunk.length / 2);
+  if (samples === 0) return 0;
+  let sum = 0;
+  for (let index = 0; index < samples; index += 1) {
+    const low = chunk[2 * index] ?? 0;
+    const high = chunk[2 * index + 1] ?? 0;
+    const value = ((low | (high << 8)) << 16) >> 16;
+    sum += value * value;
+  }
+  const rms = Math.sqrt(sum / samples) / 32768;
+  return Math.min(1, rms * 4);
+}
+
+function meterText(levels: readonly number[]): string {
+  const bars = levels
+    .map((level) => {
+      const glyphIndex = Math.min(
+        METER_GLYPHS.length - 1,
+        Math.max(0, Math.floor(level * METER_GLYPHS.length)),
+      );
+      return METER_GLYPHS[glyphIndex] ?? "▁";
+    })
+    .join("");
+  return `🎙 ${bars} · Stop`;
+}
+
 function createWebSocket(url: string, headers: Record<string, string>): DictationSocket {
   return new WebSocket(url, { headers } as never) as unknown as DictationSocket;
 }
@@ -74,7 +105,8 @@ export function createStreamDictation(
   let starting = false;
   let stopping = false;
   let disposed = false;
-  let awaitingDelta = false;
+  let levels: number[] = new Array<number>(METER_BARS).fill(0);
+  let meterTimer: Timer | null = null;
   let cancelHandshake: (() => void) | null = null;
   let finalWaiters: Array<() => void> = [];
 
@@ -107,6 +139,10 @@ export function createStreamDictation(
     active = false;
     connected = false;
     warn(message);
+    if (meterTimer !== null) {
+      clearInterval(meterTimer);
+      meterTimer = null;
+    }
     ui.setStatus(undefined);
     closeSocket();
     settleFinal();
@@ -132,10 +168,6 @@ export function createStreamDictation(
     if (typeof frame.text === "string" && frame.text.length > 0) {
       accumulated = frame.text;
       ui.setEditorText(base + accumulated);
-      if (awaitingDelta) {
-        awaitingDelta = false;
-        ui.setStatus("🎙 Recording · Stop");
-      }
     }
     if (frame.final === true) {
       finalSeen = true;
@@ -262,7 +294,6 @@ export function createStreamDictation(
       socket = ws;
       active = true;
       connected = true;
-      awaitingDelta = true;
       ui.setStatus("🎙 Starting…");
       deps.capture.onExit = (code) => {
         if (disposed || failed) return;
@@ -271,9 +302,17 @@ export function createStreamDictation(
         );
       };
 
+      levels = new Array<number>(METER_BARS).fill(0);
+      ui.setStatus(meterText(levels));
+      meterTimer = setInterval(() => {
+        levels = levels.map((level) => level * METER_DECAY);
+        ui.setStatus(meterText(levels));
+      }, METER_TICK_MS);
+
       try {
         await deps.capture.start((chunk) => {
           if (!connected || failed) return;
+          levels = [...levels.slice(1), chunkLevel(chunk)];
           try {
             ws.send(chunk);
           } catch {}
@@ -285,6 +324,10 @@ export function createStreamDictation(
       if (disposed) {
         active = false;
         connected = false;
+        if (meterTimer !== null) {
+          clearInterval(meterTimer);
+          meterTimer = null;
+        }
         closeSocket();
         deps.capture.onExit = undefined;
         try {
@@ -303,6 +346,10 @@ export function createStreamDictation(
     stopping = true;
     try {
       active = false;
+      if (meterTimer !== null) {
+        clearInterval(meterTimer);
+        meterTimer = null;
+      }
       ui.setStatus("🎙 Transcribing…");
 
       try {
@@ -334,6 +381,10 @@ export function createStreamDictation(
     disposed = true;
     active = false;
     connected = false;
+    if (meterTimer !== null) {
+      clearInterval(meterTimer);
+      meterTimer = null;
+    }
     const cancel = cancelHandshake;
     cancelHandshake = null;
     cancel?.();
