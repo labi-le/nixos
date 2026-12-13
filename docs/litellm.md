@@ -1077,6 +1077,20 @@ poller's bench threshold is on used. `count(…) or vector(0)` keeps a "nothing
 benched" panel at 0 instead of `No data`, since `count()` over an empty vector
 returns nothing.
 
+## Request and response logging
+
+`config.nix` sets `store_model_in_db` and `store_prompts_in_spend_logs` in
+`general_settings` — the same pair the admin UI's Logging Settings toggle
+writes. The UI at `https://llm.labile.cc/ui` (nginx `ip_whitelist.conf`, then
+login with the master key) shows the request and response under Logs; only
+requests made after the container restarted with this config are stored. Full
+prompts and responses land in `LiteLLM_SpendLogs` in the Postgres volume, so
+the table grows with every call and `/var/lib/litellm-db` is the only copy.
+
+`store_model_in_db` also lets the UI write model rows into the database. Those
+rows are not in the repo: they survive switches and are invisible in
+`modules/litellm/models/`. Add models in nix, not in the UI.
+
 ## Gotchas
 
 `LITELLM_SALT_KEY` must never change: it encrypts provider credentials stored
@@ -1085,8 +1099,10 @@ in the database, upstream documents no rotation, and a new value produces
 ([deploy docs](https://docs.litellm.ai/docs/proxy/deploy)). It is generated
 once, in the same secret as `DATABASE_URL`.
 
-The vhost carries no IP restriction since commit `93392bf`, so a key is the
-only gate. Every key spends the same five `deepseek-v4.1-flash` accounts.
+The API location `/` carries no IP restriction since commit `93392bf`, so a
+key is the only gate; `/ui`, `/login`, `/sso/` and `/litellm-asset-prefix/`
+still sit behind `ip_whitelist.conf`. Every key spends the same five
+`deepseek-v4.1-flash` accounts.
 
 The data directory `/var/lib/litellm-db` is `999:999` mode `700`. On the host
 uid 999 is a dynamic user named `nm-iodine` — identical number, unrelated

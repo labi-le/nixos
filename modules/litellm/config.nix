@@ -7,6 +7,8 @@
     database_url = "os.environ/DATABASE_URL";
     enable_health_check_routing = true;
     use_x_forwarded_for = true;
+    store_model_in_db = true;
+    store_prompts_in_spend_logs = true;
   };
   router_settings = {
     timeout = 900;
