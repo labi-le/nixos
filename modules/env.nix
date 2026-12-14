@@ -13,5 +13,7 @@
     # Without this, uv picks NixOS Python whose ld.so bypasses nix-ld,
     # breaking numpy/onnxruntime imports in tools like chroma-mcp.
     UV_PYTHON_PREFERENCE = "only-managed";
+
+    OCR_LANG = "eng+rus";
   };
 }
