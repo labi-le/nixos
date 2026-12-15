@@ -101,27 +101,30 @@ def serve() -> int:
     server.listen(16)
     while True:
         conn, _ = server.accept()
-        with conn:
-            data = b""
-            while not data.endswith(b"\n") and len(data) < MAX_REQUEST:
-                chunk = conn.recv(65536)
-                if not chunk:
-                    break
-                data += chunk
-            try:
-                request = json.loads(data.decode() or "{}")
-            except (UnicodeDecodeError, json.JSONDecodeError):
-                conn.sendall(b'{"rc":2,"output":"bad request"}\n')
-                continue
-            cwd = request.get("cwd") if isinstance(request.get("cwd"), str) else ""
-            args = request.get("args") if isinstance(request.get("args"), list) else []
-            args = [arg for arg in args if isinstance(arg, str)]
-            extra = request.get("env") if isinstance(request.get("env"), dict) else {}
-            try:
-                reply = handle(cwd, args, extra)
-            except Exception as error:
-                reply = {"rc": 2, "output": f"cargo-slot relay: {type(error).__name__}"}
-            conn.sendall(json.dumps(reply).encode() + b"\n")
+        try:
+            with conn:
+                data = b""
+                while not data.endswith(b"\n") and len(data) < MAX_REQUEST:
+                    chunk = conn.recv(65536)
+                    if not chunk:
+                        break
+                    data += chunk
+                try:
+                    request = json.loads(data.decode() or "{}")
+                except (UnicodeDecodeError, json.JSONDecodeError):
+                    conn.sendall(b'{"rc":2,"output":"bad request"}\n')
+                    continue
+                cwd = request.get("cwd") if isinstance(request.get("cwd"), str) else ""
+                args = request.get("args") if isinstance(request.get("args"), list) else []
+                args = [arg for arg in args if isinstance(arg, str)]
+                extra = request.get("env") if isinstance(request.get("env"), dict) else {}
+                try:
+                    reply = handle(cwd, args, extra)
+                except Exception as error:
+                    reply = {"rc": 2, "output": f"cargo-slot relay: {type(error).__name__}"}
+                conn.sendall(json.dumps(reply).encode() + b"\n")
+        except OSError:
+            continue
     return 0
 
 

@@ -301,13 +301,15 @@ in
       "buer-replay-token.service"
       "cargo-slot-relay.service"
     ];
-    wants = [ "network-online.target" ];
+    wants = [
+      "network-online.target"
+      "cargo-slot-relay.service"
+    ];
     requires = [
       "docker.service"
       "docker-network-litellm.service"
       "buer-images.service"
       "buer-replay-token.service"
-      "cargo-slot-relay.service"
     ];
     wantedBy = [ "multi-user.target" ];
     unitConfig.RequiresMountsFor = [ "/drive/state" ];
@@ -315,6 +317,7 @@ in
       Type = "oneshot";
       RemainAfterExit = true;
       TimeoutStartSec = "infinity";
+      TimeoutStopSec = 60;
       WorkingDirectory = dataDir;
       EnvironmentFile = [
         composeEnv
