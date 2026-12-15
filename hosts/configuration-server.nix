@@ -115,7 +115,6 @@ in
     repositories = [
       "labi-le/maksut"
       "labi-le/murmur"
-      "labi-le/project-template"
     ];
   };
 
