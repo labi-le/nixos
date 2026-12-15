@@ -5,6 +5,10 @@ final: prev: {
   deal = inputs.deal.packages.${system}.default;
   ayugram-desktop = inputs.ayugram-desktop.packages.${system}.default;
 
+  swayfx-unwrapped = prev.swayfx-unwrapped.overrideAttrs (old: {
+    mesonFlags = (old.mesonFlags or [ ]) ++ [ "-Dwerror=false" ];
+  });
+
   nginxMainline = prev.nginxMainline.overrideAttrs (_: {
     version = "1.31.10";
     src = final.fetchurl {
