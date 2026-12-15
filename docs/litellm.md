@@ -142,32 +142,60 @@ pool key: 1.85 s to first byte at 2k prompt tokens, 10.3 s at 40k, 26.0 s at
 both ends wrong: a stalled account held a request for a full minute per attempt,
 while 200k-token prompts were killed mid-prefill.
 
-`modules/litellm/stream-gate.py` caps the value per request at
-`min(deployment stream_timeout, 15 s + 0.3 s per 1k prompt tokens)`, the
-deployments now declaring 120 s as their ceiling. Two resolution points need
-patching, and missing either one leaves most traffic ungated: the chat route
-goes through `Router._get_stream_timeout`, while `/v1/responses` — 10 264 of the
-pool's 13 809 requests over 2026-11-04…07, measured in
-`LiteLLM_SpendLogs.call_type` — resolves through
+`modules/litellm/stream-gate.py` gates each pool attempt at a fixed silence
+budget: 15 s for the first and second attempts, 20 s for the third and fourth,
+then 25 s for every later attempt. An expired attempt moves to the next healthy
+account; when a round has no healthy account left, the wrapper starts another
+round and repeats until the request succeeds or the client disconnects. Budgets
+do not scale with the prompt: a typical first byte sits far inside them
+(10.3 s at 40k), and the slow tail in production is usually a stalled
+connection. A cold 160k prompt measured 26.0 s, past the 25 s cap, so it is
+retried; if every account stays that slow the request never finishes, as noted
+below. Fatal upstream errors (`400`, context window, auth) stop the request
+instead of starting another round.
+
+Two resolution points need patching, and missing either one leaves most traffic
+ungated: the chat route goes through `Router._get_stream_timeout`, while
+`/v1/responses` (10 264 of the pool's 13 809 requests over 2026-11-04…07,
+measured in `LiteLLM_SpendLogs.call_type`) resolves through
 `litellm.passthrough.timeout_utils.resolve_llm_passthrough_timeout`, which the
 router imports by name inside the call, so patching the module attribute is
-enough. Prompt size is estimated from the request payload at four characters to
-the token, so no tokenizer runs per request; inline `data:` bodies (base64
-images) are skipped, or a single screenshot would saturate the ceiling and a
-two-token vision request would get 120 s. A deployment that declares no
-`stream_timeout` is capped by the gate alone instead of falling through to the
-900 s `timeout`, and a non-numeric value is treated the same way. A client that
-sets its own `stream_timeout` — body field or `x-litellm-stream-timeout` header
-— is left alone, and so is every deployment without the `x-opencode-session`
-header, which is what keeps the gate scoped to the pool. Measured on an
-isolated proxy carrying the deployed config shape against stall-only upstreams:
-15.2 s per attempt for a 2-token prompt and 30.0 s for a 50k-token one, on both
-the chat and the Responses route. The false-positive rate is the price: over
-the five days to 2026-11-10, 152 of 21 684 successful pool requests (0.70 %) had
-a
-time-to-first-token above this gate and are abandoned and retried on another
-account. A flat 15 s floor would have taken 2.81 % of them, which is why the
-budget grows with the prompt.
+enough. A client that sets its own `stream_timeout` (body field or
+`x-litellm-stream-timeout` header) is left alone, and so is every deployment
+without the `x-opencode-session` header, which keeps the gate scoped to the
+pool. A deployment that declares no `stream_timeout` is capped by the gate alone
+instead of falling through to the 900 s `timeout`; a non-numeric value is
+treated the same way.
+
+The wrapper repeats `Router.async_function_with_fallbacks` for the pool group:
+each round resets the failed-account exclusions and sets `max_fallbacks` in the
+request kwargs to 32, so litellm can walk every healthy account in one round.
+Accounts benched by the poller stay out because they live in litellm's cooldown
+cache, which the wrapper never clears; `router_settings.max_fallbacks: 2` stays
+as the setting for other model groups.
+
+`general_settings.cancel_on_disconnect` belongs with the gate. Litellm only
+notices a dropped streaming client when it writes a chunk, which never happens
+while every attempt is waiting for headers, so without the flag an abandoned
+request kept cycling accounts.
+
+Mid-stream silence is not replayed: after the first chunk, a gap over the
+budget ends the response with an SSE `error` event and the partial answer is
+lost. Litellm's streaming failover does not cover a response already open.
+
+A cold prompt that needs more than 25 s on every account does not finish; it
+starts rounds until the client gives up. That trade is deliberate: the budgets
+are short because the observed tail is stalled connections, and the retry is
+cheaper than holding one account for a minute.
+
+Measured on an isolated proxy carrying the deployed config shape, four pool
+accounts against stall-only upstreams: four stalled accounts and then a fast one
+answer at 71.2 s (15+15+20+20 plus the fast reply); four upstreams answering
+after 18 s answer at 48.2 s (two 15 s attempts, then the 20 s attempt finishes
+at 18 s); five immediate `429 overloaded` replies and a fast sixth finish in
+0.42 s across two rounds; cancelling the client during a stalled request stops
+further attempts. The `/v1/responses` route took 70.3 s on the four-stall
+scenario.
 
 Quota protection is the poller's, and it survives: `exhausted_window()` benches
 a key whose window is `rate-limited` or at `OPENCODE_USAGE_LIMIT_PERCENT`
@@ -1192,14 +1220,17 @@ budget. Model choice, accuracy figures and host timings live in
   `docker exec litellm-db psql -U litellm -d litellm -c 'select key_alias,
   expires, models, spend from "LiteLLM_VerificationToken";'`
 - The stream gate is installed: `docker logs litellm 2>&1 | grep 'stream
-  gate'` → `stream gate: pool streams abandon a silent upstream after 15s +
-  0.3s per 1k prompt tokens, ceiling 120s`. Both parts are load-bearing: the
-  hooks print to stderr, so a `2>/dev/null` pipeline shows nothing, and
-  `--since 5m` only sees a container that started in the last five minutes.
-  No line for a running container means `LITELLM_WORKER_STARTUP_HOOKS` lost the
-  entry or `stream-gate.py` is not mounted; both live in
-  `modules/litellm/default.nix`, and the request path is then back to the flat
-  deployment timeout without any error.
+  gate'` → `stream gate: pool streams switch account after silent upstream for
+  15s, 15s, 20s, 20s, 25s (last value repeats), retrying until success`. Both
+  parts are load-bearing: the hooks print to stderr, so a `2>/dev/null` pipeline
+  shows nothing, and `--since 5m` only sees a container that started in the last
+  five minutes. No line for a running container means
+  `LITELLM_WORKER_STARTUP_HOOKS` lost the entry or `stream-gate.py` is not
+  mounted; both live in `modules/litellm/default.nix`, and the request path is
+  then back to the flat deployment timeout without any error.
+- Cancellation is on: `docker exec litellm grep -A10 general_settings
+  /app/config.yaml` → includes `cancel_on_disconnect: true`. Without it an
+  abandoned streaming request keeps retrying on other accounts.
 - Nothing benches on errors: `curl -s https://llm.labile.cc/model/info -H
   "Authorization: Bearer $MASTER" | jq '.data[0].model_info |
   {cooldown_time, allowed_fails_policy}'` → `{"cooldown_time":0,
@@ -1208,12 +1239,13 @@ budget. Model choice, accuracy figures and host timings live in
   `429 all_deployments_in_cooldown` — the 2026-11-10 regression. The retry bound
   is separate: `curl -s https://llm.labile.cc/model/info -H "Authorization:
   Bearer $MASTER" | jq '.router_settings | {num_retries, max_fallbacks}'` is not
-  exposed there; read the mounted config instead —
+  exposed there; read the mounted config instead:
   `docker exec litellm grep -A5 router_settings /app/config.yaml` →
-  `max_fallbacks: 2` with no `num_retries`, i.e. `1 + max_fallbacks` = three
-  attempts per pool request. A stalled pool upstream must show three attempts
-  and then `408`; a fourth attempt or a `429` with `retry-after` means a bench
-  crept back in.
+  `max_fallbacks: 2` with no `num_retries` for non-pool groups. Pool requests
+  override it to 32 per round inside `stream-gate.py`, so a stalled pool
+  upstream shows account switches at 15, 15, 20, 20 and 25 s intervals and keeps
+  going instead of returning `408`. A `429 all_deployments_in_cooldown` still
+  means a bench crept back in.
 - The Gemini access gate is installed: `docker logs litellm 2>&1 | grep
   'gemini access'` → `gemini access: gemini-* models limited to the master key
   and aliases ['buer-agent', 'labile', 'pr-reviewer']`. A key outside that list
