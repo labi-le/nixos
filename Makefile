@@ -31,6 +31,9 @@ generate-hardware:
 fmt:
 	nix-shell -p nixfmt --command 'nixfmt .'
 
+gate-matrix:
+	@python3 modules/jcode/gate-matrix.py
+
 routes-check:
 	@python3 .omp/nix-control-mcp/routes_test.py
 
@@ -49,7 +52,7 @@ cleanup: boot
 optimise:
 	nix-store --optimise
 
-.PHONY: dump routes-check routes-index bootstrap-livecd
+.PHONY: dump gate-matrix routes-check routes-index bootstrap-livecd
 dump:
 	@{ \
 		echo "=== START PROJECT CODE DUMP ==="; \

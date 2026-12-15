@@ -66,6 +66,7 @@ in
         alias n='nvim'
         alias nd='nix develop'
         alias m='make'
+        alias jc='jcode'
         alias rr='yazi'
         alias y='yazi'
         alias ddu='docker update --restart=no $(docker ps -qa)'
