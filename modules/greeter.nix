@@ -35,6 +35,7 @@ in
         animation = "matrix";
         clock = "%F %T";
         hide_version_string = true;
+        tty = 1;
         xinitrc = null;
       };
     };
