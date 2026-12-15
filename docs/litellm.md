@@ -7,13 +7,27 @@ published as `127.0.0.1:27015` and proxied by `llm.labile.cc`. Keys, spend and
 models live in PostgreSQL, not in the container, so they survive restarts,
 rebuilds and image updates.
 
-omp reaches the gateway as provider `llm-labile` (`discovery.type = "litellm"`
-over `https://llm.labile.cc/v1`, declared only on hosts that receive the master
-key), so interactive turns shuffle across the accounts and its roster, limits
-and prices come from the proxy's own metadata rather than from a list here, and
-an OpenAI-backed group is dispatched over the Responses route; it also
-authenticates against `byesu`, `plusvibe`, `closerouter` and `refuseless`
-directly.
+omp, maki and jcode reach the gateway. omp uses provider `llm-labile`
+(`discovery.type = "litellm"` over `https://llm.labile.cc/v1`, declared only
+on hosts that receive the scoped key in `llm-labile-env`), so interactive turns
+shuffle across the accounts and
+its roster, limits and prices come from the proxy's own metadata rather than
+from a list here, and an OpenAI-backed group is dispatched over the Responses
+route; it also authenticates against `byesu`, `plusvibe`, `closerouter` and
+`refuseless` directly. maki reaches the same gateway through
+`modules/maki/lua/llm_labile.lua` (`llm-labile-cc`, `LLM_LABILE_API_KEY` from
+`/run/agenix/llm-labile-env`). jcode reaches it as provider `llm-labile` in
+`modules/jcode/providers.nix` (`https://llm.labile.cc/v1`,
+`api_key_env = "LLM_LABILE_API_KEY"`, `env_file = "llm-labile.env"`,
+`model_catalog = true`, declared only when `llm-labile-env` exists), with
+`deepseek-v4.1-flash` as its default route on hosts that receive the secret;
+its metadata rows come from `import ../litellm/models`, one per non-audio chat
+group, so a new group appears in jcode's `/model` picker without an edit there.
+Hosts outside the secret's recipients (fx516) get no `llm-labile` provider and
+jcode keeps the direct `opencode-go` default. jcode also declares `byesu`,
+`closerouter`, `plusvibe`, `refuseless` and the keyless `inkling` profile
+(`http://pc:8195/v1`, `inkling2-mini-ie`, 262144 context, text and image
+input).
 
 ## Model groups
 
@@ -693,6 +707,72 @@ Verify: `omp models llm-labile --json` lists exactly the key's groups with
 `403 key_model_access_denied` on first use means the client pinned its roster
 instead of discovering it.
 
+jcode discovers too, through `model_catalog`, which reads the same live
+`GET /v1/models` (`jcode provider add --model-catalog` writes the profile that
+way, `/refresh-model-list` re-reads it inside a session). Measured 2026-10-11 in
+an isolated `JCODE_HOME` with a profile carrying nothing but `base_url`,
+`api_key_env` and `model_catalog`:
+`jcode model list --provider-profile llm-labile-probe` returned the five groups
+that existed then as `available`, and `jcode run` on `deepseek-v4.1-flash`
+answered. Two things the catalog does not carry. Ids arrive bare (LiteLLM
+publishes `id/object/created/owned_by`), so reasoning, context and effort still
+come from the declared `models` entries, the same reason `space-bunny-free` is
+pinned by hand in `modules/jcode/space-bunny.nix`. And a bare
+`openai-compatible` profile without `default_model` selects a synthetic
+`anthropic/claude-sonnet-4`, which this proxy rejects with `400 Invalid model
+name … Call /v1/models`. Minimal profile in `~/.jcode/config.toml`:
+
+```toml
+[providers.llm-labile]
+type = "openai-compatible"
+base_url = "https://llm.labile.cc/v1"
+api_key_env = "LLM_LABILE_API_KEY"
+env_file = "llm-labile.env"
+default_model = "deepseek-v4.1-flash"
+model_catalog = true
+supports_reasoning_effort = true
+
+[[providers.llm-labile.models]]
+id = "deepseek-v4.1-flash"
+reasoning = true
+context_window = 1000000
+input = ["text", "image"]
+```
+
+A named profile is not a `-p` value; select it with
+`--provider-profile <name>`, or choose it from `/model` in a session. The
+declared profile exists only when `llm-labile-env` exists; its `api_key_env`
+must be the secret's own variable name because `writeProviderEnv` writes
+`<variable>=<value>` to `~/.config/jcode/llm-labile.env`.
+
+Measured against the deployed profiles on 2026-10-11, `jcode model list
+--provider-profile <p> --json` returns the live rosters (30 ids for `byesu`,
+98 for `closerouter`, 5 for `llm-labile`), so the static `models` blocks in
+`modules/jcode/providers.nix` are metadata overlays, not rosters: the
+`llm-labile` rows are generated from `import ../litellm/models`, one per
+non-audio group, while `byesu` (seven rows), `closerouter` (four), `plusvibe`
+(nine) and `refuseless` (nine) keep explicit capability rows. Deleting them
+costs capability rather than staleness, and the reason is a key mismatch rather
+than missing data: LiteLLM's `/v1/models` answers `id/object/created/owned_by`
+plus `max_input_tokens`/`max_output_tokens`, and byesu's answers
+`supported_endpoint_types`, none of them the `context_length` /
+`max_model_len` / `architecture.input_modalities` keys jcode's catalog parser
+reads, so the parsed cache (`$JCODE_HOME/cache/<profile>_models.json`) records
+`context_length: null` and `input: []` even though the proxy does answer
+`max_input_tokens: 1000000`. jcode asks only `/v1/models`: in the
+`docker-litellm` journal the `/model_group/info`, `/model/info` and
+`/v2/model/info` requests come from omp, never from jcode. jcode's models.dev
+integration is a *pricing* catalog (`models_dev_pricing.json`, "models.dev
+pricing catalog"), not a capability one, so context, modalities and the
+reasoning flag have no other source, and these declarations only become
+unnecessary once one side learns the other's keys: the jcode parser accepting
+LiteLLM's names, or a gateway-side `/v1/models` shim emitting the OpenRouter-style
+ones. `closerouter` is the exception: its payload carries `context_length`,
+`pricing` and `architecture.input_modalities`, which the same cache shows
+parsed, and that is why its catalog also advertises image and video ids
+(`black-forest-labs/*`, `bytedance/seedream-*`, `bytedance/seedance-*`)
+alongside chat models.
+
 ### Access to Gemini models
 
 Every model whose last path segment starts with `gemini` is reserved for the
@@ -863,9 +943,11 @@ completion tokens produced `1.32e-05`, exactly `32×3.0e-7 + 3×1.2e-6`. The CLI
 prints anything below `0.0001` in scientific notation, so a live row reads
 `1.32e-05` rather than `0.0000`.
 
-Traffic authenticated with the master key — everything omp sends — is
-logged under the alias `master`, and a key hash that matches no key in the DB
-shows as `other`; neither is a virtual key.
+Traffic authenticated with the master key (the admin key from
+`opencode-litellm-master-key`, also used for `closerouter`) is logged under the
+alias `master`; omp, maki and jcode authenticate to `llm-labile` with scoped
+keys from `llm-labile-env`, which log under their own alias. A key hash that
+matches no key in the DB shows as `other`; neither is a virtual key.
 
 Prices are sourced per provider and never copied across: the Zen groups take
 their figures from OpenCode's own tables — [Go plans](https://opencode.ai/docs/console/go/),

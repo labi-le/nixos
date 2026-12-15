@@ -81,7 +81,7 @@ invocation and does not consume these Makefile variables.
 
 ## Agent Commit and MR Text Gate
 
-OMP allows only empty MR/PR descriptions and nonempty, single-line
+OMP and jcode allow only empty MR/PR descriptions and nonempty, single-line
 titles of at most 70 Unicode characters. Creation requires both values
 explicitly, including an empty description. The gates inspect `git push`
 push options, inline `push.pushOption` settings and `gh`/`glab` creation
@@ -94,7 +94,10 @@ single-line subject, and a body, a `fixes` trailer, a runtime-built
 subject or an unchecked `amend` is refused. `omp commit`, which writes
 the message with a model, is refused except with `--dry-run`.
 
-Verify OMP with `bun test modules/omp/commit-gate.test.ts`.
+Verify OMP with `bun test modules/omp/commit-gate.test.ts` and jcode with
+`JCODE_GATE_MATRIX_DIR="$PWD" make gate-matrix`. The matrix creates and
+removes its Git fixtures inside the working tree. Its Git commands do
+not publish anything.
 
 These are command and source checks, not a sandbox. They do not inspect
 inherited Git configuration or intercept arbitrary HTTP/MCP requests,
@@ -105,11 +108,12 @@ After a switch, start a new OMP process to load the deployed extension.
 
 `modules/omp/settings/skills.nix` owns the declared OMP skill names and links.
 Each system activation runs `modules/omp/skills-prune.sh` from
-`modules/omp/install.nix`, removing undeclared non-hidden entries from
-`~/.omp/agent/skills`. Removing a declaration therefore removes the old
-installed entry on the next switch. Symlink targets are preserved; a symlink
-in place of the skills directory makes cleanup fail. Project skills,
-`managed-skills` and Maki are outside this cleanup's scope.
+`modules/omp/install.nix` for `~/.omp/agent/skills` and from
+`modules/jcode/default.nix` for `~/.jcode/skills`, removing undeclared
+non-hidden entries. Removing a declaration therefore removes the old installed
+entry on the next switch. Symlink targets are preserved; a symlink in place of
+the skills directory makes cleanup fail. Project skills, `managed-skills` and
+Maki are outside this cleanup's scope.
 
 Verify with `bun test modules/omp/skills-prune.test.ts`
 and `shellcheck modules/omp/skills-prune.sh`. Start a new OMP process after
