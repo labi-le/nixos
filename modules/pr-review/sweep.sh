@@ -19,11 +19,11 @@ warn() { printf 'pr-review-sweep: %s\n' "$*" >&2; }
 # Deliver the same signed payload GitHub would send, so the sweep feeds the
 # webhook's fast path instead of running a review in its own one-shot cgroup.
 dispatch() {
-  local repo=$1 number=$2 head=$3 base=$4 author=$5 payload sig
+  local repo=$1 number=$2 head=$3 base=$4 author=$5 author_type=$6 payload sig
   payload=$(jq -n --arg repo "$repo" --argjson number "$number" --arg head "$head" \
-    --arg base "$base" --arg author "$author" '
+    --arg base "$base" --arg author "$author" --arg author_type "$author_type" '
     {action: "synchronize", number: $number,
-     pull_request: {draft: false, head: {sha: $head}, base: {sha: $base}, user: {login: $author}},
+     pull_request: {draft: false, head: {sha: $head}, base: {sha: $base}, user: {login: $author, type: $author_type}},
      repository: {full_name: $repo}}')
   sig=$(printf '%s' "$payload" | openssl dgst -sha256 -hmac "$secret" -r | cut -d' ' -f1)
   curl -fsS -o /dev/null -m 10 -X POST "http://127.0.0.1:$port/hooks/pr-review" \
@@ -38,7 +38,7 @@ login=$(github "$api/user" | jq -r '.login // empty')
 
 for repo in ${PR_REVIEW_REPOS:-}; do
   slug=${repo//\//-}
-  while IFS=$'\t' read -r number head base author; do
+  while IFS=$'\t' read -r number head base author author_type; do
     reviewed=$(github "$api/repos/$repo/pulls/$number/reviews?per_page=100" |
       jq -r --arg sha "$head" --arg login "$login" \
         'any(.[]; .commit_id == $sha
@@ -67,13 +67,15 @@ for repo in ${PR_REVIEW_REPOS:-}; do
     fi
 
     log "$repo#$number at ${head:0:8} has no reviewer review; dispatching"
-    if dispatch "$repo" "$number" "$head" "$base" "$author"; then
+    if dispatch "$repo" "$number" "$head" "$base" "$author" "$author_type"; then
       log "dispatched $repo#$number at ${head:0:8}"
     else
       warn "cannot reach the webhook for $repo#$number"
     fi
   done < <(github "$api/repos/$repo/pulls?state=open&per_page=100" |
-    jq -r --arg author "${PR_REVIEW_AUTHOR:-int8-ptr}" \
-      '.[] | select(.draft == false and .user.login == $author)
-           | [.number, .head.sha, .base.sha, .user.login] | @tsv')
+    jq -r '
+      .[] | select(.draft == false
+                   and ((.user.type // "User") != "Bot")
+                   and ((.user.login // "") | endswith("[bot]") | not))
+           | [.number, .head.sha, .base.sha, .user.login, (.user.type // "User")] | @tsv')
 done

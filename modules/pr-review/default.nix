@@ -39,7 +39,6 @@ let
     PR_REVIEW_MODEL = cfg.model;
     MAKI_ALWAYS_THINKING = cfg.thinkingEffort;
     PR_REVIEW_REPOS = lib.concatStringsSep " " cfg.repositories;
-    PR_REVIEW_AUTHOR = cfg.author;
     PR_REVIEW_PROMPT = "${./prompt.md}";
     PR_REVIEW_TIMEOUT = toString cfg.timeoutSeconds;
     PR_REVIEW_CONCURRENCY = toString cfg.concurrency;
@@ -77,6 +76,10 @@ let
           {
             source = "payload";
             name = "pull_request.user.login";
+          }
+          {
+            source = "payload";
+            name = "pull_request.user.type";
           }
           {
             source = "payload";
@@ -154,11 +157,6 @@ in
       type = lib.types.listOf lib.types.str;
       default = [ "labi-le/maksut" ];
       description = "Only pull requests in these repositories are reviewed; each repository needs its own webhook pointing at this endpoint.";
-    };
-    author = lib.mkOption {
-      type = lib.types.str;
-      default = "int8-ptr";
-      description = "Only pull requests by this author are reviewed; other authors stay with buer.";
     };
     timeoutSeconds = lib.mkOption {
       type = lib.types.int;

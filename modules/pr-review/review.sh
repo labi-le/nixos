@@ -24,13 +24,14 @@ if [[ ${PR_REVIEW_DETACHED:-0} != 1 ]]; then
   exit 0
 fi
 
-action=$1 number=$2 draft=$3 head=$4 base=$5 author=$6 repo=$7
+action=$1 number=$2 draft=$3 head=$4 base=$5 author=$6 author_type=$7 repo=$8
 
 case " ${PR_REVIEW_REPOS:-} " in
   *" $repo "*) ;;
   *) exit 0 ;;
 esac
-[[ $author == "${PR_REVIEW_AUTHOR:-int8-ptr}" ]] || exit 0
+[[ ${author_type:-User} != "Bot" ]] || exit 0
+[[ $author != *'[bot]' ]] || exit 0
 [[ $draft == "false" ]] || exit 0
 case $action in
   opened | synchronize | reopened | ready_for_review) ;;
@@ -240,6 +241,9 @@ blocking=$(jq '[.findings[] | select(.severity == "P0" or .severity == "P1")] | 
 event=APPROVE
 if [[ $blocking -gt 0 || $(jq -r '.verdict' "$run/review.json") == request_changes ]]; then
   event=REQUEST_CHANGES
+fi
+if [[ "${login,,}" == "${author,,}" ]]; then
+  event=COMMENT
 fi
 
 body=$run/body.md

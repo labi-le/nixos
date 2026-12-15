@@ -322,7 +322,7 @@ that `oom-kill` (or a hang with no OOM kill at all, as happened on
 ## Pull-request reviewer (`modules/monitoring/pr-review.nix`)
 
 The webhook service (`services.pr-review`, `modules/pr-review`) reviews every
-`farm/*` pull request with `maki` and the `deepseek-v4.1-flash` group at maximum
+non-bot pull request with `maki` and the `deepseek-v4.1-flash` group at maximum
 reasoning effort. Up to five reviews run at once (`services.pr-review.concurrency`);
 further dispatches wait for a free slot, and a duplicate dispatch of the same pull
 request exits instead of reviewing it twice. A run
