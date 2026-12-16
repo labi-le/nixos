@@ -37,7 +37,7 @@ group into one deployment per account key, `config.nix` is the rest of the
 generated `config.yaml`, and `default.nix` keeps the NixOS side (secrets,
 containers, units). Adding a model is one new file under `models/`.
 
-One pool group is served from `https://opencode.ai/zen/go/v1` over the six
+One pool group is served from `https://opencode.ai/zen/go/v1` over the seven
 account keys; a second, `opencode-go-pool`, was a rename shim deleted on
 2026-10-11, and every free row — `beam-free` and `longcat-2.5-preview-free` on
 the Go plan, `deepseek-v4.1-flash-free`, `space-bunny-free` and
@@ -46,7 +46,7 @@ together with the client-identity bypass that carried them. `step-5-preview`
 was removed the same day, so no group in this catalog has an upstream that
 gates on the OpenCode client footprint and every remaining group is priced:
 
-- `deepseek-v4.1-flash` — the six-account pool of `openai/deepseek-v4.1-flash`
+- `deepseek-v4.1-flash` — the seven-account pool of `openai/deepseek-v4.1-flash`
   deployments, renamed from `opencode-go-pool` on 2026-10-10. The old name
   outlived the rename twice and is now gone entirely: first as a
   `router_settings.model_group_alias`, then — after the alias turned out to be
@@ -1025,8 +1025,8 @@ instead of the network, which is how the refusals above are exercised.
 
 `GET /v1/usage` is served by the proxy itself (`modules/litellm/opencode-usage.py`,
 installed through `LITELLM_WORKER_STARTUP_HOOKS`), not by any upstream. It
-reports the five OpenCode Go accounts as one shared pool, because the quota
-belongs to the accounts and every key spends the same five:
+reports the seven OpenCode Go accounts as one shared pool, because the quota
+belongs to the accounts and every key spends the same seven:
 
 ```json
 {
@@ -1098,7 +1098,7 @@ requests from it silently under-reports.
 ## Provider limits in Prometheus and Grafana
 
 `GET /v1/usage` shows the pool as one aggregate, which hides what each of the
-six accounts has left and says nothing about the ChatGPT subscription.
+seven accounts has left and says nothing about the ChatGPT subscription.
 `modules/litellm/limits-exporter.py` fills both gaps: it runs as
 `litellm-limits-exporter` (oneshot, `wantedBy = multi-user.target`, every five
 minutes through `litellm-limits-exporter.timer`) as root, reads the pool keys
@@ -1211,7 +1211,7 @@ once, in the same secret as `DATABASE_URL`.
 
 The API location `/` carries no IP restriction since commit `93392bf`, so a
 key is the only gate; `/ui`, `/login`, `/sso/` and `/litellm-asset-prefix/`
-still sit behind `ip_whitelist.conf`. Every key spends the same five
+still sit behind `ip_whitelist.conf`. Every key spends the same seven
 `deepseek-v4.1-flash` accounts.
 
 The data directory `/var/lib/litellm-db` is `999:999` mode `700`. On the host
@@ -1338,7 +1338,7 @@ budget. Model choice, accuracy figures and host timings live in
   not mounted, and every key can then call every Gemini group.
 - Provider limits are published:
   `cat /var/lib/prometheus-node-textfile-collector/litellm-provider-limits.prom`
-  → five pool accounts with three windows each, then the Codex block;
+  → seven pool accounts with three windows each, then the Codex block;
   `systemctl status litellm-limits-exporter` for the last run and
   `curl -s 'http://127.0.0.1:3020/api/v1/query?query=litellm_opencode_go_used_percent'`
   for what Prometheus kept; `cat
