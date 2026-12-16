@@ -15,6 +15,20 @@ let
   dbEnv = config.age.secrets.litellm-db-env.path;
 
   zenGroupsJson = pkgs.writeText "litellm-zen-groups.json" (builtins.toJSON catalog.zenGroupNames);
+
+  runtimeEntrypoint = pkgs.writeTextFile {
+    name = "litellm-runtime-entrypoint.sh";
+    executable = true;
+    text = ''
+      #!/bin/sh
+      set -e
+      python3 /app/runtime_config.py \
+        --base /app/config.yaml \
+        --state-dir /tmp/litellm \
+        --out /tmp/litellm-config.yaml
+      exec litellm --config /tmp/litellm-config.yaml --port 4000
+    '';
+  };
 in
 
 {
@@ -44,6 +58,7 @@ in
     "d /var/lib/litellm-db 0700 999 999 -"
     "d /var/lib/litellm-chatgpt 0700 0 0 -"
     "d /var/lib/litellm-price-sync 0700 0 0 -"
+    "d /tmp/litellm 0755 0 0 -"
     "R /var/lib/litellm-free-probe"
     "r /var/lib/prometheus-node-textfile-collector/litellm-free-probe.prom"
   ];
@@ -86,6 +101,9 @@ in
       volumes = [
         "/etc/localtime:/etc/localtime-host:ro"
         "${configYaml}:/app/config.yaml:ro"
+        "${./runtime-config.py}:/app/runtime_config.py:ro"
+        "${runtimeEntrypoint}:/app/docker/prod_entrypoint.sh:ro"
+        "/tmp/litellm:/tmp/litellm:ro"
         "${./opencode-usage.py}:/app/opencode_go_usage.py:ro"
         "${./opencode-session.py}:/app/opencode_session.py:ro"
         "${./reasoning-params.py}:/app/reasoning_params.py:ro"
@@ -137,14 +155,12 @@ in
   };
 
   systemd.services.litellm-price-sync = {
-    description = "Sync the OpenCode Go price table into the litellm catalog";
+    description = "Sync the OpenCode Go prices and free models into the runtime litellm catalog";
     after = [ "docker-litellm.service" ];
     wantedBy = [ "multi-user.target" ];
     path = [
       pkgs.coreutils
       pkgs.docker
-      pkgs.git
-      pkgs.util-linux
     ];
     serviceConfig = {
       Type = "oneshot";
@@ -156,8 +172,7 @@ in
       exec ${pkgs.python3}/bin/python3 ${./sync-prices.py} \
         --repo ${config.users.users.${user.name}.home}/nix \
         --groups ${zenGroupsJson} \
-        --as-user ${user.name} \
-        --apply --commit --push --rebuild --verify --metric
+        --apply --metric
     '';
   };
 

@@ -128,12 +128,12 @@ in
           })
           (rule {
             uid = "litellm-price-changed";
-            title = "Zen prices changed in the OpenCode Go table";
+            title = "Zen prices or free models changed in the OpenCode Go table";
             expr = "litellm_price_sync_change > 0";
             receiver = "telegram-admin-events";
             repeat_interval = "24h";
-            summary = "The price sync applied a new rate; budgets and spend now follow it.";
-            command = "git -C /home/labile/nix log -1 --stat modules/litellm/models/prices.json";
+            summary = "The price sync applied a new rate or free-model list; the proxy was restarted onto it.";
+            command = "cat /tmp/litellm/prices.json /tmp/litellm/free-models.json\njournalctl -u litellm-price-sync -n 40";
           })
           (rule {
             uid = "litellm-price-sync-stale";

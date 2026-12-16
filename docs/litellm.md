@@ -653,9 +653,11 @@ can see its own spend and expiry but cannot extend or revoke anything, and
 cannot enumerate other keys.
 
 Creating, extending and revoking keys needs no rebuild — the master key and
-the running container are enough. Changing models, router settings or the
-pool-usage callback does need one: those are rendered by Nix and mounted
-read-only at `/app/config.yaml` and `/app/opencode_go_usage.py`.
+the running container are enough. Changing curated models, router settings or
+the pool-usage callback does need one: those are rendered by Nix and mounted
+read-only at `/app/config.yaml` and `/app/opencode_go_usage.py`; live rates and
+free model groups are layered on that base from `/tmp/litellm` by
+`runtime-config.py` at container start.
 
 ### What a client key can see
 
@@ -963,29 +965,61 @@ model the flat card only: the `> 272K` input tier (2× input and cache, 1.5×
 output for the whole request) and the cache-write rate are not applied, so their
 `spend` is the untiered figure.
 
-The Zen rates are not written by hand any more. `modules/litellm/models/prices.json`
-is a generated snapshot — its `source` key names the catalog it came from — and
-`models/default.nix` injects its three rates into every `provider = "opencode-go"`
-group plus the off-peak rates into the windows that group declares, so editing a
-rate in a Zen group file would have no effect. `modules/litellm/sync-prices.py`
-keeps the snapshot honest: the `litellm-price-sync` oneshot — started at every
-boot (`wantedBy = multi-user.target`) and behind the daily `litellm-price-sync.timer`
-(`Persistent = true`, 30-minute jitter) — fetches the Go model catalog
-(`Accept: application/json`) from `https://opencode.ai/inference/go/v1/models`,
-reads `cost.text` and `cost.multipliers` for the groups
-`models/default.nix` exports as `zenGroupNames`, and then
+The Zen rates are a runtime overlay. `modules/litellm/models/prices.json` is the
+checked-in fallback snapshot that `models/default.nix` injects into every
+`provider = "opencode-go"` group at build time. The live rates and the free
+model list live in `/tmp/litellm/prices.json` and `/tmp/litellm/free-models.json`.
+`modules/litellm/runtime-config.py` runs from the container entrypoint
+(`runtimeEntrypoint` in `modules/litellm/default.nix`, mounted over the image's
+`/app/docker/prod_entrypoint.sh`) and, before `litellm` starts, overlays those
+files onto the Nix base config: matching pool deployments get the snapshot
+rates and their off-peak costs, and free models are appended as pool groups.
+The container mounts `/tmp/litellm` read-only and writes its generated config to
+`/tmp/litellm-config.yaml` inside the container. A missing or unreadable state
+file is ignored with a stderr warning and the Nix base config is used.
 
-- writes nothing when every rate already matches — the usual outcome, exit 0;
-- on a change writes the snapshot, commits and pushes it as `labile`
-  (`litellm: sync Zen prices from the OpenCode Go table`, the diffs in the body),
-  runs `nixos-rebuild switch` under the same 8G/10G caps the Makefile puts on a
-  build, then re-reads `GET /model/info` and asserts the proxy serves the new
-  rates; when it does not, it reverts its own commit, pushes, rebuilds and exits
-  non-zero;
-- on anything it refuses — a model id that disappeared from the catalog, a rate
-  moving more than 5×, an off-peak tariff appearing or disappearing (a free model
-  going paid), a `cost` shape the parser does not know — writes nothing and
-  exits 1.
+`modules/litellm/sync-prices.py` keeps both snapshots current. The
+`litellm-price-sync` oneshot is started at every boot (`wantedBy =
+multi-user.target`) and behind the daily `litellm-price-sync.timer`
+(`Persistent = true`, 30-minute jitter). It fetches the Go model catalog
+(`Accept: application/json`) from `https://opencode.ai/inference/go/v1/models`,
+reads `cost.text` and `cost.multipliers` for the groups `models/default.nix`
+exports as `zenGroupNames`, and then:
+
+- writes nothing when prices and the free list already match; it refreshes the
+  two files' mtimes so tmpfiles aging does not remove them, exits 0;
+- without `--apply` prints the drift and exits 1;
+- with `--apply` atomically writes both files in `/tmp/litellm`, runs
+  `docker restart litellm`, then polls `GET /model/info` for up to 180 s and
+  asserts that every named group serves the snapshot rates, every free model is
+  served at zero cost, and removed free models are gone. If verification fails
+  it restores the previous snapshots, restarts the container again and exits 1.
+  Nothing is committed, pushed or rebuilt with nixos-rebuild;
+- refuses on a named group that disappeared from the catalog, an unknown cost
+  shape, a rate moving more than 5×, or an off-peak tariff appearing or
+  disappearing: nothing is written and the run exits 1.
+
+A free model is any catalog entry with `type = "chat"` whose whole `cost` tree
+carries only zero `price` values (text input, output and cache read included).
+Each becomes a model group named by its catalog id, upstream `openai/<id>`, with
+one deployment per `LITELLM_OPENCODE_GO_KEY_<n>` variable, the same
+`x-opencode-session` hash as the paid pool, zero costs and
+`opencode_usage_metered = false` (`go.monthly_usage` is null on them). Metadata
+comes from the catalog: `limit.context` / `limit.output`, `capabilities.tools`,
+`capabilities.reasoning`, and `image/*` input modalities for vision. A model
+that becomes paid drops out of `free-models.json` on the next run and the
+verification confirms it is no longer served. Today the catalog lists three:
+`subq-savant-1.4-free`, `iceman-contributor-free` and `beam-contributor`. Direct
+calls from this host showed `subq-savant-1.4-free` and `beam-contributor`
+answering `403 RegionError: not available in your country`, and
+`iceman-contributor-free` answering `400` because providers serving it train on
+request data; the sync still adds all three because the catalog marks them
+free, so they appear in `/v1/models` even while the upstream refuses them.
+
+Keys with an empty `models` list or the `all-proxy-models` sentinel see the new
+groups; a key scoped to explicit model names answers `403 key_model_access_denied`
+until its scope is extended with `POST /key/update`. In the current database the
+only narrowly scoped key is `maksut` (`deepseek-v4.1-flash`).
 
 The source moved on 2026-11-18: the Go docs page dropped its inline
 `<div slot="go">` table and now links token prices to the client-rendered console
@@ -994,32 +1028,24 @@ the docs page used to keep it`. The catalog endpoint carries the same numbers:
 `cost.text.input.price` and `cost.text.output.price` per 1M tokens, with
 `cost.multipliers` holding the peak factor over the off-peak base (DeepSeek V4.1
 Flash: base `0.15 / 0.6 / 0.003`, factor `2` over the weekday peak windows the
-group file declares). The free-model-going-paid shape still needs a human, as on
-2026-10-16 when a free row was renamed and priced: the script refuses a 0 →
-non-zero rate or an off-peak tariff appearing, and the hand edits are the
-snapshot's rates, `metered = true` in the group file, and the upstream id.
-Ordinary rate moves never need a hand: the script applies those.
-
-One trap for those hand edits: the numbers in `prices.json` are the doubles the
-parser computes, not the decimals the catalog carries, and the diff lines print
-them through `:g`, which hides a one-ulp difference. `0.1` per 1M is
-`0.1 / 1e6`, one ulp above `1e-07`, so a hand-written `1e-07` in that field reads
-as permanent drift — every later run rewrites the file and commits the ulp. Write
-`repr(float('0.10') / 1e6)`, or take the value from a run that applied the change
-itself.
+group file declares). The fallback `prices.json` in the repo still carries the
+values from the last time it was written; the runtime snapshot in `/tmp` starts
+from it when absent.
 
 The exit code is the alarm: a failed run leaves the unit in `failed` state, which
 `modules/monitoring/failures.nix` already pages on, and
 `modules/monitoring/litellm.nix` adds the specific rules — `litellm_price_sync_anomaly > 0`
-(refused or errored), a rate change (routed to `telegram-admin-events`, so no
-RESOLVED message), and three days without a successful run. Those series live in
-the textfile-collector file the script writes next to `docker-container-state.prom`,
-and the last outcome is kept in `/var/lib/litellm-price-sync/state.json`.
+(refused or errored), a price or free-model change (routed to
+`telegram-admin-events`, so no RESOLVED message), and three days without a
+successful run. Those series live in the textfile-collector file the script
+writes next to `docker-container-state.prom`, and the last outcome is kept in
+`/var/lib/litellm-price-sync/state.json`.
 
 Manual use: `python3 modules/litellm/sync-prices.py --repo /home/labile/nix`
 prints the drift against the live catalog and exits 1 when there is any, writing
 nothing without `--apply`; `--catalog <file>` reads a saved models response
-instead of the network, which is how the refusals above are exercised.
+instead of the network, and `--state-dir <dir>` points the snapshots at a scratch
+directory.
 
 ## Pool quota API
 
@@ -1072,7 +1098,7 @@ spent, once a month. The snippet therefore adds the bench by hand, the same
 docker exec litellm python3 -c '
 from litellm.router import Router
 import yaml
-model_list = [d for d in yaml.safe_load(open("/app/config.yaml"))["model_list"]
+model_list = [d for d in yaml.safe_load(open("/tmp/litellm-config.yaml"))["model_list"]
               if d["litellm_params"]["model"].startswith("openai/")]
 r = Router(model_list=model_list, cooldown_time=600)
 r.cooldown_cache.add_deployment_to_cooldown(
