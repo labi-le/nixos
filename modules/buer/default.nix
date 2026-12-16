@@ -96,6 +96,7 @@ let
     COPY nix.conf /etc/nix/nix.conf
     COPY nix-shell /usr/local/bin/nix-shell
     COPY cargo-slot /usr/local/bin/cargo-slot
+    COPY fonts/ /usr/share/fonts/truetype/dejavu/
     COPY daemon-root/ /buer-daemon-root/
     ENV PATH=/usr/local/bin:${toolchainPkgs.nix}/bin:$PATH \
         NIX_PATH=nixpkgs=${toolchainNixpkgs} \
@@ -122,7 +123,7 @@ let
     ENTRYPOINT ["${toolchainPkgs.nix}/bin/nix-daemon"]
   '';
   toolchainContext = pkgs.runCommand "buer-toolchain-context" { } ''
-    mkdir -p $out/store $out/daemon-root/bin $out/daemon-root/tmp $out/daemon-root/root $out/daemon-root/var/empty
+    mkdir -p $out/store $out/fonts $out/daemon-root/bin $out/daemon-root/tmp $out/daemon-root/root $out/daemon-root/var/empty
     chmod 1777 $out/daemon-root/tmp
     while IFS= read -r storePath; do
       cp -a --no-preserve=ownership "$storePath" $out/store/
@@ -133,6 +134,7 @@ let
     cp ${daemonGroup} $out/group
     cp ${nixShellWrapper} $out/nix-shell
     cp ${cargoSlotRelay.client}/bin/cargo-slot $out/cargo-slot
+    cp ${pkgs.dejavu_fonts.minimal}/share/fonts/truetype/DejaVuSans.ttf $out/fonts/
     cp ${toolchainDockerfile} $out/Dockerfile
     ln -s ${toolchainPkgs.bash}/bin/bash $out/daemon-root/bin/sh
     ln -s ${toolchainPkgs.coreutils}/bin/false $out/daemon-root/bin/false
@@ -158,6 +160,9 @@ let
     ${pkgs.gnused}/bin/sed -i 's/time\.strftime("%H:%M:%S", time\.gmtime(record\.created))/time.strftime("%H:%M:%S", time.localtime(record.created))/' $out/python/robomp/src/logging_config.py
     ${pkgs.gnugrep}/bin/grep -q 'time.strftime("%H:%M:%S", time.localtime(record.created))' $out/python/robomp/src/logging_config.py
     ${pkgs.gnugrep}/bin/grep -q 'time.gmtime(record.created)' $out/python/robomp/src/logging_config.py
+    ${pkgs.patch}/bin/patch -d $out -p1 < ${./robomp-idle-compaction.patch}
+    ${pkgs.gnugrep}/bin/grep -q 'idle_compact_threshold_tokens' $out/python/robomp/src/config.py
+    ${pkgs.gnugrep}/bin/grep -q '_compact_idle_session' $out/python/robomp/src/worker.py
   '';
 
   humanizerSrc = pkgs.fetchurl {
@@ -177,6 +182,7 @@ let
       discovery.type = "litellm";
     };
   };
+  ompConfig = (pkgs.formats.yaml { }).generate "buer-omp-config.yml" (import ../omp/settings/compaction.nix);
 
   composeEnv = pkgs.writeText "buer.env" ''
     BUER_IMAGE=${botImage}
@@ -185,6 +191,7 @@ let
     BUER_NIX_VOLUME=buer-nix-${toolchainRevision}
     BUER_DATA=${dataDir}
     BUER_MODELS=${modelsYml}
+    BUER_OMP_CONFIG=${ompConfig}
     BUER_AGENTS_MD=${./agent-AGENTS.md}
     BUER_HUMANIZER_SKILL=${humanizerSkill}
     BUER_BIND_PORT=${toString bindPort}
@@ -199,6 +206,8 @@ let
     ROBOMP_THINKING=high
     ROBOMP_MAX_CONCURRENCY=${toString maxConcurrency}
     ROBOMP_RATE_LIMIT_DEFAULT=10
+    ROBOMP_IDLE_COMPACT_THRESHOLD_TOKENS=150000
+    ROBOMP_IDLE_COMPACT_TIMEOUT_SECONDS=300
   '';
 
   compose = "${pkgs.docker-compose}/bin/docker-compose --file ${./docker-compose.yml}";

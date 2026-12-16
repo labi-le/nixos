@@ -84,6 +84,23 @@ the host's `omp`. The wire format changed between `v18.8.9` and `v18.10.0`
   `modules/litellm` creates — not `https://llm.labile.cc`, because a container
   reaching the server's own public address depends on router hairpin NAT.
   `apiKey` is the env-var *name*, resolved by omp inside the agent subprocess.
+- **Compaction**: `config.yml` is generated from
+  `modules/omp/settings/compaction.nix`, shared with the host omp config, so
+  buer uses the same `extendedContext = true`, `compaction.thresholdPercent = 60`
+  (600k of the 1M window), `methodOrder = ["snapcompact", "shake", "remote", "soft"]`
+  and `keepRecentTokens = 40000`. Snapcompact needs one installed outline font
+  covering the transcript; the worker image had none, so snapcompact failed its
+  font preflight and every pass fell through to `handoff` (session
+  `01a27d50-68ae-76b1-ab8e-9ecafafc6fe3` compacted at 692 494 and 690 956
+  tokens before the fix). `toolchainContext` now copies `DejaVuSans.ttf` into
+  `/usr/share/fonts/truetype/dejavu/`. RPC mode never calls
+  `enableIdleMaintenance` (only the interactive TUI does), so the copied
+  `compaction.idle*` settings do nothing in buer by themselves; the
+  `robomp-idle-compaction.patch` worker patch sends RPC `compact` before the
+  resumed prompt when the session JSONL has been idle for
+  `ROBOMP_IDLE_COMPACT_TIMEOUT_SECONDS` (300) and `context_usage.tokens` reached
+  `ROBOMP_IDLE_COMPACT_THRESHOLD_TOKENS` (150000). That runs on a cold cache,
+  so rewriting history does not bust a warm prefix.
 - **Ingress** (vhost lives in `modules/nginx.nix`, helper `buer`):
   `buer.labile.cc` exposes exactly `/webhook/github` → `127.0.0.1:6543`; every
   other path answers 404. The dashboard is mounted for whitelisted sources
@@ -194,8 +211,10 @@ the host's `omp`. The wire format changed between `v18.8.9` and `v18.10.0`
   without changing the unit text, so an env edit alone would leave the running
   container on the old values.
 - **Local source edits over the pinned tag**: `robompSource` copies the pinned
-  tree and makes two textual substitutions. Only robomp builds from it; pi
-  keeps the pinned checkout.
+  tree and makes two textual substitutions plus one patch. Only robomp builds
+  from it; pi keeps the pinned checkout. The patch
+  (`modules/buer/robomp-idle-compaction.patch`) adds the idle-compaction RPC
+  settings and resume hook described above.
   (1) `max_event_history` in
   `python/robomp/src/worker.py` goes 50 000 → 500 000: `omp_rpc` retains every
   notification of the current turn and aborts the task with "Event history

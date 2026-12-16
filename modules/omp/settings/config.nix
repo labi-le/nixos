@@ -2,14 +2,13 @@
 
 let
   yaml = pkgs.formats.yaml { };
-  configFile = yaml.generate "omp-config.yml" {
+  baseConfig = {
     setupVersion = 2;
     encourageEdits = true;
     bashInterceptor.enabled = true;
     extensions = [ ];
     advisor.enabled = false;
     defaultThinkingLevel = "auto";
-    extendedContext = true;
     memory.backend = "mnemopi";
     modelRoleStorage = "project";
     modelRoles.dictation =
@@ -24,22 +23,6 @@ let
     };
     hideThinkingBlock = false;
     title.icons = "boring";
-    compaction = {
-      enabled = true;
-      methodOrder = [
-        "snapcompact"
-        "shake"
-        "remote"
-        "soft"
-      ];
-      midTurnEnabled = true;
-      dropUseless = true;
-      thresholdPercent = 60;
-      keepRecentTokens = 40000;
-      idleEnabled = true;
-      idleThresholdTokens = 150000;
-      idleTimeoutSeconds = 300;
-    };
     mnemopi = {
       scoping = "per-project";
       embeddingVariant = "multilingual";
@@ -80,5 +63,6 @@ let
     };
     spelling.autocomplete = "off";
   };
+  configFile = yaml.generate "omp-config.yml" (baseConfig // (import ./compaction.nix));
 in
 configFile

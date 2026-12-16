@@ -28,6 +28,8 @@ services:
       ROBOMP_MAX_CONCURRENCY: ${ROBOMP_MAX_CONCURRENCY:-3}
       ROBOMP_TASK_TIMEOUT_SECONDS: ${ROBOMP_TASK_TIMEOUT_SECONDS:-2400}
       ROBOMP_TASK_TIMEOUT_HARD_GRACE_SECONDS: ${ROBOMP_TASK_TIMEOUT_HARD_GRACE_SECONDS:-60}
+      ROBOMP_IDLE_COMPACT_THRESHOLD_TOKENS: ${ROBOMP_IDLE_COMPACT_THRESHOLD_TOKENS:-0}
+      ROBOMP_IDLE_COMPACT_TIMEOUT_SECONDS: ${ROBOMP_IDLE_COMPACT_TIMEOUT_SECONDS:-300}
       ROBOMP_REQUEST_TIMEOUT_SECONDS: ${ROBOMP_REQUEST_TIMEOUT_SECONDS:-120}
       ROBOMP_RATE_LIMIT_WINDOW_SECONDS: ${ROBOMP_RATE_LIMIT_WINDOW_SECONDS:-3600}
       ROBOMP_RATE_LIMIT_DEFAULT: ${ROBOMP_RATE_LIMIT_DEFAULT:-3}
@@ -51,6 +53,7 @@ services:
       - ${BUER_DATA:?}:/data
       - buer_nix:/nix:ro
       - ${BUER_MODELS:?}:/srv/agent-home-stage/.omp/agent/models.yml:ro
+      - ${BUER_OMP_CONFIG:?}:/srv/agent-home-stage/.omp/agent/config.yml:ro
       - ${BUER_AGENTS_MD:?}:/srv/agent-home-stage/.agent/AGENTS.md:ro
       - ${BUER_HUMANIZER_SKILL:?}:/srv/agent-home-stage/.omp/agent/skills/humanizer:ro
       - /etc/localtime:/etc/localtime-host:ro

@@ -62,7 +62,7 @@ per-service documents under `docs/`.
 | System Modules | Stylix theming | `modules/stylix.nix` | pc, fx516, notebook, server |  |
 | System Modules | Flake registry `dev` | `modules/shell/registry.nix` | pc, fx516, notebook, server | (global dev shell access); Added to `commonModules` in `flake.nix` |
 | System Modules | Oh My Pi (omp) coding agent | `modules/omp/default.nix` | pc, fx516, notebook, server | docs/routes-notes.md#omp |
-| System Modules | Oh My Pi (omp) settings | `modules/omp/settings/client.nix`, `modules/omp/settings/config.nix`, `modules/omp/settings/providers.nix` | pc, fx516, notebook, server | docs/routes-notes.md#omp |
+| System Modules | Oh My Pi (omp) settings | `modules/omp/settings/client.nix`, `modules/omp/settings/compaction.nix`, `modules/omp/settings/config.nix`, `modules/omp/settings/providers.nix` | pc, fx516, notebook, server | docs/routes-notes.md#omp |
 | System Modules | Oh My Pi input, module and package overlay | `flake.nix`, `flake.lock`, `overlays.nix` | pc, fx516, notebook, server | docs/routes-notes.md#flake |
 | System Modules | Jcode coding agent | `modules/jcode/default.nix` | pc, fx516, notebook, server | docs/routes-notes.md#jcode |
 | System Modules | Local FreeDeepseekAPI profile for jcode | `modules/jcode/deepseek-web.nix`, `modules/jcode/deepseek-session.py` | pc, fx516, notebook, server | docs/routes-notes.md#deepseek-web |
