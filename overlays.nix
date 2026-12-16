@@ -9,6 +9,16 @@ final: prev: {
     mesonFlags = (old.mesonFlags or [ ]) ++ [ "-Dwerror=false" ];
   });
 
+  niri = prev.niri.overrideAttrs (old: {
+    cargoDeps = prev.runCommand "niri-vendor-smithay-unfocused-selection" { } ''
+      cp -r ${old.cargoDeps} $out
+      for dir in $out/source-git-0/smithay-[0-9]*; do
+        chmod -R u+w "$dir"
+        ${prev.patch}/bin/patch --batch -d "$dir" -p1 < ${./pkgs/smithay-2319-unfocused-selection.patch}
+      done
+    '';
+  });
+
   nginxMainline = prev.nginxMainline.overrideAttrs (_: {
     version = "1.31.10";
     src = final.fetchurl {
