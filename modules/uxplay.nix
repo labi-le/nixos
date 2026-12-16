@@ -19,6 +19,12 @@
     };
   };
 
+  users.groups.netdev = { };
+
+  systemd.services.avahi-daemon.serviceConfig.ExecStartPre = [
+    "+${pkgs.coreutils}/bin/rm -f /run/avahi-daemon/pid"
+  ];
+
   environment.systemPackages = with pkgs; [
     uxplay
   ];
