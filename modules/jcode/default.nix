@@ -100,6 +100,9 @@ in
       mkdir -p ${jcodeDir} ${jcodeDir}/skills ${configDir}
       chown ${userName}:${userCfg.group} ${jcodeDir} ${jcodeDir}/skills ${configDir}
       rm -f ${configDir}/pool.env
+      ${pkgs.procps}/bin/pkill -u ${userName} -f ${lib.escapeShellArg "${jcodeDir}/builds/"} || true
+      rm -rf ${jcodeDir}/builds
+      rm -f ${jcodeDir}/update_metadata.json
       ${pkgs.runtimeShell} ${../omp/skills-prune.sh} ${jcodeDir}/skills${declaredSkills}
       ${builtins.concatStringsSep "\n" (map providerEnv.writeProviderEnv providerEnv.providerEnvFiles)}
     '';
