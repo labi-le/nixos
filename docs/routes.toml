@@ -939,6 +939,12 @@ hosts = ["server"]
 
 [[route]]
 group = "Server-Specific Modules"
+task = "Maksut disposable Python sandbox"
+paths = ["modules/maksut-python-sandbox.nix"]
+hosts = ["server"]
+
+[[route]]
+group = "Server-Specific Modules"
 task = "Network (server)"
 note = "Per-host `network.lanInterface` (`enp42s0`), `network.wakeOnLan`, and `network.staticLan` set in `hosts/configuration-server.nix`."
 paths = ["modules/network/default.nix"]

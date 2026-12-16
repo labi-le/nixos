@@ -45,6 +45,7 @@ in
     ./../modules/btop.nix
     ./../modules/maki
     ./../modules/pr-review
+    ./../modules/maksut-python-sandbox.nix
   ];
 
   services.btop.enable = true;
@@ -109,6 +110,8 @@ in
     startLimitIntervalSec = 0;
     serviceConfig.RestartSec = 5;
   };
+
+  services.maksut-python-sandbox.image = "sha256:4e8c4e775a8d7152c0550b67459b215ae4166882f67d9b142b242cd723923dc2";
 
   services.pr-review = {
     enable = true;

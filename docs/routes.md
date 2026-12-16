@@ -164,6 +164,7 @@ per-service documents under `docs/`.
 | Server-Specific Modules | AmneziaWG compose stack | `modules/awg/compose.nix` | server |  |
 | Server-Specific Modules | GitHub triage / fix bot | `modules/buer/default.nix`, `modules/buer/docker-compose.yml`, `docs/buer.md` | server | docs/routes-notes.md#buer |
 | Server-Specific Modules | Buer Go/Nix toolchain and isolation | `modules/buer/default.nix`, `modules/buer/docker-compose.yml`, `modules/buer/agent-AGENTS.md`, `docs/buer.md` | server |  |
+| Server-Specific Modules | Maksut disposable Python sandbox | `modules/maksut-python-sandbox.nix` | server |  |
 | Server-Specific Modules | Network (server) | `modules/network/default.nix` | pc, fx516, notebook, server |  |
 | Server-Specific Modules | Recursive validating DNS resolver | `modules/unbound.nix` | server |  |
 | Server-Specific Modules | Encrypted DNS: | `modules/unbound.nix` | server | docs/routes-notes.md#unbound |
