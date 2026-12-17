@@ -33,10 +33,12 @@ disarm `sshd`, and `services.openssh.settings.PasswordAuthentication` is
 `true`. `104.28.0.0/16` is Cloudflare WARP egress, missing from Cloudflare's
 published proxy-IP list — `104.16.0.0/12`, the ARIN block, covers it and both
 `nginx-scan-404` bans it missed (`104.28.222.47`, `104.28.160.163`).
-`93.100.194.40`, this host's own address, is listed because mailcow's hourly
+The host's own public address is not in the static list: mailcow's hourly
 ACME pre-flight reaches nginx through NAT reflection (126
-`/.well-known/acme-challenge/` 404s in the sample) — without it the host can
-ban itself.
+`/.well-known/acme-challenge/` 404s in the sample), and a static IP would
+ban the host once the WAN address changes. Each nginx jail instead has an
+`ignorecommand` script that exempts the client IP when it matches
+`/run/external-ip/address`, published by `external-ip.service`.
 
 ## Two filter traps
 
@@ -70,7 +72,7 @@ A jail name outside fail2ban's stock set inherits `port = 0:65535` from
 `[DEFAULT]`, per
 [jail.conf(5)](https://manpages.debian.org/testing/fail2ban/jail.conf.5.en.html)
 — an HTTP 404 ban used to remove ssh (22), DoT (853) and NFS (2049) too. nginx
-serves 80, 443 and `93.100.194.40`'s `38264` vhost, so all three jails carry
+serves 80, 443 and the `38264` vhost, so all three jails carry
 `port = "http,https,38264"`.
 
 ## The frp control-port jail

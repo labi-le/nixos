@@ -15,6 +15,7 @@ in
   imports = [
     ./../modules/base.nix
     ./../modules/nginx.nix
+    ./../modules/external-ip.nix
     ./../modules/litellm
     ./../modules/stt
     ./../modules/tts
@@ -113,7 +114,10 @@ in
     serviceConfig.RestartSec = 5;
   };
 
-  services.maksut-python-sandbox.image = "sha256:4e8c4e775a8d7152c0550b67459b215ae4166882f67d9b142b242cd723923dc2";
+  services.maksut-python-sandbox = {
+    image = "sha256:4e8c4e775a8d7152c0550b67459b215ae4166882f67d9b142b242cd723923dc2";
+    publicEgress = true;
+  };
 
   services.pr-review = {
     enable = true;

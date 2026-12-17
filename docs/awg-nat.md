@@ -48,27 +48,27 @@ rules in `table ip nat`; nothing is added to that shared table.
 now pinned to `"true"` — container `-e` flags win over `--env-file`, so
 this neutralises the broken commands from the secret without editing it.
 
-The WAN address is resolved at service start, the same way
-`modules/nginx.nix`'s `updateNginxIP` does it (`dig +short` against the
-local resolver, falling back to the default-route gateway, matching only
-a bare IPv4 literal so a resolver error message never reaches `nft`). The
-local resolver is `dnsmasq` on `127.0.0.1:53` (`modules/network/dns.nix`),
-not `unbound` — `unbound` has `resolveLocalQueries = false`
-(`modules/unbound.nix:58`) and cannot answer the `lan` zone at all;
-`dnsmasq` forwards `external.lan` to the router at `192.168.1.1`, which is
-what actually resolves the lookup. The `@$ROUTER` fallback exists purely
-as a backstop for the case where `dnsmasq` itself is down or has no
-upstream for the zone.
+The WAN address comes from `/run/external-ip/address`, published by
+`external-ip.service` (`modules/external-ip.nix`): it tries `getmyip`
+(STUN) first, then `dig +short` for `external.lan` against the local
+resolver and the default-route gateway, matching only a bare IPv4
+literal. The local resolver is `dnsmasq` on `127.0.0.1:53`
+(`modules/network/dns.nix`), not `unbound` — `unbound` has
+`resolveLocalQueries = false` (`modules/unbound.nix:58`) and cannot
+answer the `lan` zone at all; `dnsmasq` forwards `external.lan` to the
+router at `192.168.1.1`, which is what actually resolves the lookup. The
+`@$ROUTER` fallback exists purely as a backstop for the case where
+`dnsmasq` itself is down or has no upstream for the zone.
 
-Unlike `updateNginxIP`, failure to resolve is not silently tolerated: the
-masquerade chain is installed regardless, but the unit fails loudly (exit
-1). `Restart = "on-failure"` with `RestartSec = 30` retries the whole
-script every 30 seconds until `external.lan` resolves and the hairpin
-rule gets installed, rather than leaving the failure to sit until the
-next manual restart. The nft script uses the `table ip awg` / `delete
-table ip awg` / redefine idiom, so re-running the oneshot (restart or a
-config change) atomically replaces the table's contents instead of
-piling up chains. Table teardown moved from `ExecStop` to `ExecStopPost`
+Unlike `updateNginxIP`, failure to obtain an address is not silently
+tolerated: the masquerade chain is installed regardless, but the unit
+fails loudly (exit 1). `Restart = "on-failure"` with `RestartSec = 30`
+retries the whole script every 30 seconds until the address file appears
+and the hairpin rule gets installed, rather than leaving the failure to
+sit until the next manual restart. The nft script uses the `table ip
+awg` / `delete table ip awg` / redefine idiom, so re-running the oneshot
+(restart or a config change) atomically replaces the table's contents
+instead of piling up chains. Table teardown moved from `ExecStop` to `ExecStopPost`
 with a `-` prefix: per `systemd.service(5)`, `ExecStop` commands never run
 when the service failed to start in the first place, which is exactly the
 exit-1 path above. But the same manual page also says `ExecStopPost`
@@ -83,23 +83,21 @@ leaving the table in place. The `-` prefix on the `ExecStopPost=` unit
 line stays regardless, so a delete racing an already-absent table never
 fails the unit.
 
-The nft-generation logic — resolve `external.lan`, build the `table ip
-awg` / `delete table ip awg` / redefine block, feed it to `nft -f -` — is
-factored into its own script, `awg-nat-apply` (also
+The nft-generation logic — read `/run/external-ip/address`, build the
+`table ip awg` / `delete table ip awg` / redefine block, feed it to
+`nft -f -` — is factored into its own script, `awg-nat-apply` (also
 `pkgs.writeShellScript`), shared by `ExecStart` and a new `ExecReload`.
 `systemctl reload awg-nat.service` re-runs that atomic in-kernel replace
 without stopping the unit first, so there is no window where `table ip
 awg` is absent. A stop/start cycle, by contrast, deletes the table in
-`ExecStopPost` and only rebuilds it once `ExecStart` finishes resolving
-`external.lan` again — a `dig +short +time=2 +tries=2` round trip that
-can take up to ~4 s on the direct query and ~8 s once the `@$ROUTER`
-fallback triggers. Connections already open when the gap opens survive
-it, since NAT is bound into conntrack on the first packet and the kernel
+`ExecStopPost` and only rebuilds it once `ExecStart` reads the address
+file again. Connections already open when the gap opens survive it,
+since NAT is bound into conntrack on the first packet and the kernel
 does not re-evaluate existing conntrack entries against a new ruleset,
-but anything opened inside the gap leaves `enp42s0` with an
-unmasqueraded `10.8.0.0/24` source address. Reload avoids the gap
-entirely, because `nft -f -` replaces the table's contents in one kernel
-transaction instead of removing then recreating it.
+but anything opened inside the gap leaves `enp42s0` with an unmasqueraded
+`10.8.0.0/24` source address. Reload avoids the gap entirely, because
+`nft -f -` replaces the table's contents in one kernel transaction
+instead of removing then recreating it.
 
 The masquerade rule is `ip saddr 10.8.0.0/24 oifname "enp42s0" masquerade`,
 deliberately narrowed from the secret's own catch-all
@@ -110,29 +108,19 @@ and the VM carry their own masquerade rules in `table ip nat`, so this
 narrowing is about correctness for `table ip awg`, not about avoiding a
 collision with them.
 
-A `systemd.timers.awg-nat-refresh` fires hourly (mirroring
-`updateNginxIP`'s schedule) and runs `systemctl try-reload-or-restart
-awg-nat.service`, with a `-` prefix on `ExecStart` so the trigger
-service's own exit code can never fail. A timer that merely started
-`awg-nat.service` would be a no-op: `RemainAfterExit = true` means an
-already-active oneshot unit is considered started and a plain `start`
-does nothing, so refreshing the baked-in WAN/hairpin state after a
-DNS/DHCP change still requires an explicit action from a separate
-trigger service rather than the timer unit itself — but that action is
-`try-reload-or-restart`, not an unconditional `restart`, for two
-reasons. First, `systemctl restart` without `--no-block` waits for the
-started job and exits non-zero if the start fails; a `dig` failure
-during an hourly refresh would otherwise latch `awg-nat-refresh.service`
-itself in `failed` for an hour, regardless of `awg-nat`'s own `Restart =
-on-failure` / `RestartSec = 30`. Second, `try-reload-or-restart` is a
-no-op on an inactive unit, so a deliberately stopped `awg-nat` is not
-silently resurrected by the next hourly tick. Because `awg-nat` now has
-an `ExecReload`, the common case — the unit already active — takes the
-atomic reload path described above; only a genuinely inactive unit falls
-back to a full restart.
+`external-ip-refresh.timer` runs hourly and restarts `external-ip.service`;
+the service calls `systemctl try-reload-or-restart --no-block
+awg-nat.service` only when the published address changes. That action is
+`try-reload-or-restart`, not an unconditional `restart`, because
+`try-reload-or-restart` is a no-op on an inactive unit, so a deliberately
+stopped `awg-nat` is not silently resurrected by the hourly tick. Because
+`awg-nat` has an `ExecReload`, the unit already active takes the atomic
+reload path described above; only an inactive unit falls back to a full
+restart. The same address-change notification also restarts
+`updateNginxIP` and, when public egress is enabled, the Maksut sandbox.
 
-Ordering: `awg-nat.service` is after `network-online.target` and
-`dnsmasq.service` (so `external.lan` has a working resolver to ask), and
+Ordering: `awg-nat.service` is after `network-online.target`,
+`dnsmasq.service` and `external-ip.service`, and
 `docker-amnezia-wg-easy.service` is extended with `after`/`wants` on
 `awg-nat.service` so the NAT rules exist before the tunnel container
 starts.

@@ -692,6 +692,13 @@ hosts = ["server"]
 
 [[route]]
 group = "Server-Specific Modules"
+task = "External IPv4 detection service"
+doc = "docs/routes-notes.md#external-ip"
+paths = ["modules/external-ip.nix"]
+hosts = ["server"]
+
+[[route]]
+group = "Server-Specific Modules"
 task = "Binary cache"
 note = "(harmonia)"
 paths = ["modules/harmonia.nix", "docs/nginx.md"]

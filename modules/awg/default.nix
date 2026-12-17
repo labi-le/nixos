@@ -7,21 +7,13 @@
 }:
 let
   net = config.network;
+  externalIpFile = config.services.external-ip.addressFile;
   awgNatApply = pkgs.writeShellScript "awg-nat-apply" ''
     set -euo pipefail
 
-    resolve() {
-      dig +short +time=2 +tries=2 "$@" external.lan \
-        | grep -m1 -E '^[0-9]+(\.[0-9]+){3}$' || true
-    }
-
-    WAN_IP=$(resolve)
-
-    if [ -z "$WAN_IP" ]; then
-      ROUTER=$(ip -4 route show default | awk '{ print $3; exit }')
-      if [ -n "$ROUTER" ]; then
-        WAN_IP=$(resolve "@$ROUTER")
-      fi
+    WAN_IP=""
+    if [ -r ${externalIpFile} ]; then
+      WAN_IP=$(${pkgs.gnugrep}/bin/grep -m1 -E '^[0-9]+(\.[0-9]+){3}$' ${externalIpFile} || true)
     fi
 
     {
@@ -42,7 +34,7 @@ let
     } | nft -f -
 
     if [ -z "$WAN_IP" ]; then
-      echo "external.lan did not resolve via the local resolver or the gateway; hairpin DNAT skipped, masquerade installed" >&2
+      echo "external IP is unavailable; hairpin DNAT skipped, masquerade installed" >&2
       exit 1
     fi
   '';
@@ -91,15 +83,13 @@ in
     after = [
       "network-online.target"
       "dnsmasq.service"
+      "external-ip.service"
     ];
-    wants = [ "network-online.target" ];
-    path = [
-      pkgs.nftables
-      pkgs.dnsutils
-      pkgs.gnugrep
-      pkgs.iproute2
-      pkgs.gawk
+    wants = [
+      "network-online.target"
+      "external-ip.service"
     ];
+    path = [ pkgs.nftables ];
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
@@ -112,21 +102,7 @@ in
     wantedBy = [ "multi-user.target" ];
   };
 
-  systemd.services.awg-nat-refresh = {
-    description = "Reload (or restart) awg-nat to re-resolve external.lan";
-    serviceConfig = {
-      Type = "oneshot";
-      ExecStart = "-${pkgs.systemd}/bin/systemctl try-reload-or-restart awg-nat.service";
-    };
-  };
-
-  systemd.timers.awg-nat-refresh = {
-    wantedBy = [ "timers.target" ];
-    timerConfig = {
-      OnCalendar = "hourly";
-      Persistent = true;
-    };
-  };
+  services.external-ip.reloadUnits = [ "awg-nat.service" ];
 
   systemd.services."docker-amnezia-wg-easy" = {
     after = [ "awg-nat.service" ];

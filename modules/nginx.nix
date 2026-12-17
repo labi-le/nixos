@@ -21,7 +21,6 @@ let
   ];
   nginxJailIgnoreIp = [
     "127.0.0.1/8"
-    "93.100.194.40"
     "10.0.0.0/8"
     "172.16.0.0/12"
     "192.168.0.0/16"
@@ -47,6 +46,12 @@ let
     "2a06:98c0::/29"
     "2c0f:f248::/32"
   ];
+  externalIpFile = config.services.external-ip.addressFile;
+  fail2banIgnoreExternalIp = pkgs.writeShellScript "fail2ban-ignore-external-ip" ''
+    [ -n "$1" ] || exit 1
+    [ -r ${externalIpFile} ] || exit 1
+    [ "$1" = "$(${pkgs.coreutils}/bin/cat ${externalIpFile})" ] || exit 1
+  '';
 in
 
 {
@@ -83,6 +88,7 @@ in
       port = "http,https,38264";
       maxretry = 2;
       ignoreip = lib.concatStringsSep " " nginxJailIgnoreIp;
+      ignorecommand = "${fail2banIgnoreExternalIp} <ip>";
     };
     nginx-scan-404.settings = {
       enabled = true;
@@ -94,6 +100,7 @@ in
       bantime = "5h";
       port = "http,https,38264";
       ignoreip = lib.concatStringsSep " " nginxJailIgnoreIp;
+      ignorecommand = "${fail2banIgnoreExternalIp} <ip>";
     };
     nginx-secret-probe.settings = {
       enabled = true;
@@ -102,6 +109,7 @@ in
       backend = "auto";
       port = "http,https,38264";
       ignoreip = lib.concatStringsSep " " nginxJailIgnoreIp;
+      ignorecommand = "${fail2banIgnoreExternalIp} <ip>";
       maxretry = 2;
       findtime = 600;
       bantime = "24h";
@@ -474,10 +482,10 @@ in
           enableACME = true;
           forceSSL = true;
         };
-      "93.100.194.40" =
+      "gachi-radio-38264" =
         (gachiRadio {
-          rewrite = "http://93.100.194.40:38264";
-          rewritePlain = "93.100.194.40:38264";
+          rewrite = "http://$host:38264";
+          rewritePlain = "$host:38264";
         })
         // {
           listen = [
@@ -486,7 +494,7 @@ in
               port = 38264;
             }
           ];
-          serverName = "93.100.194.40";
+          serverName = "_";
         };
       "_" = {
         listen = [
@@ -514,68 +522,40 @@ in
     "a+ /var/log/nginx/* - - - - u:${user.name}:r--"
   ];
 
+  services.external-ip.reloadUnits = [ "updateNginxIP.service" ];
+
   systemd.services.updateNginxIP = {
-    description = "Update Nginx IP whitelist using dig";
+    description = "Update Nginx IP whitelist from the published external IP";
+    after = [ "external-ip.service" ];
+    wants = [ "external-ip.service" ];
     wantedBy = [ "multi-user.target" ];
-    # `dig +short` prints resolver errors on stdout, so its output cannot reach
-    # the config unfiltered: one timed-out lookup produced
-    # `allow ;; communications error ...`, which nginx rejected -- taking down
-    # the reload and every `nixos-rebuild switch` that triggers it.
     script = ''
-      resolve() {
-        ${pkgs.dnsutils}/bin/dig +short +time=2 +tries=2 "$@" external.lan \
-          | ${pkgs.gnugrep}/bin/grep -m1 -E '^[0-9]+(\.[0-9]+){3}$' || true
-      }
-
-      MY_IP=$(resolve)
-
-      if [ -z "$MY_IP" ]; then
-        # The gateway serves `.lan` too, so it still answers when the local
-        # resolver is down. Its address is read from the routing table because
-        # the router hands it out itself; pinning it here would rot silently.
-        ROUTER=$(${pkgs.iproute2}/bin/ip -4 route show default \
-          | ${pkgs.gawk}/bin/awk '{ print $3; exit }')
-        if [ -n "$ROUTER" ]; then
-          MY_IP=$(resolve "@$ROUTER")
-        fi
+      set -euo pipefail
+      MY_IP=""
+      if [ -r ${externalIpFile} ]; then
+        MY_IP=$(${pkgs.gnugrep}/bin/grep -m1 -E '^[0-9]+(\.[0-9]+){3}$' ${externalIpFile} || true)
       fi
-
       if [ -z "$MY_IP" ]; then
-        # An existing whitelist is worth more than a guess. Only an empty or
-        # absent one is worth replacing, and then with the static entries alone.
         if [ -s ${ipWhiteList} ]; then
-          echo "external.lan did not resolve via the local resolver or the gateway; keeping the current whitelist" >&2
+          echo "external IP is not available; keeping the current whitelist" >&2
           exit 0
         fi
-        echo "external.lan did not resolve via the local resolver or the gateway; seeding the static entries only" >&2
+        echo "external IP is not available; seeding the static entries only" >&2
       fi
-
       WANTED=$(
         ${lib.concatMapStringsSep "; " (a: "echo '${a}'") staticAllows}
         if [ -n "$MY_IP" ]; then echo "allow $MY_IP/32;"; fi
       )
-
-      # The address changes rarely, so most hourly runs have nothing to do.
-      # Reloading regardless would be two dozen chances a day to trip over an
-      # unrelated nginx problem and land in `systemctl --failed`.
-      if [ "$WANTED" = "$(cat ${ipWhiteList} 2>/dev/null)" ]; then
+      if [ "$WANTED" = "$(${pkgs.coreutils}/bin/cat ${ipWhiteList} 2>/dev/null || true)" ]; then
         exit 0
       fi
-
       printf '%s\n' "$WANTED" > ${ipWhiteList}
-      systemctl reload nginx
+      ${pkgs.systemd}/bin/systemctl reload nginx
     '';
     serviceConfig = {
       Type = "oneshot";
+      RemainAfterExit = true;
       User = "root";
-    };
-  };
-
-  systemd.timers.updateNginxIP = {
-    wantedBy = [ "timers.target" ];
-    timerConfig = {
-      OnCalendar = "hourly";
-      Persistent = true;
     };
   };
 

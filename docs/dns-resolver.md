@@ -325,7 +325,8 @@ The host keeps resolving through `dnsmasq` on `127.0.0.1:53`, whose upstream is
 the router at `192.168.1.1`. That path carries three things unbound cannot
 answer:
 
-- `.lan` names — `modules/nginx.nix` resolves `external.lan` for its whitelist
+- `.lan` names — `modules/external-ip.nix` resolves `external.lan` for the nginx
+  whitelist and other consumers
 - the `labile.cc` split-horizon record, which maps to `192.168.1.2` on the LAN
   and to the public address from outside
 - the router's per-domain VPN policy routing (`server=/domain/vpn-dns#5353`)
