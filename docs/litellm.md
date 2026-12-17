@@ -755,9 +755,20 @@ of its name rules, so `/effort` answers `Reasoning effort not available for
 this provider` and the effort hotkeys do nothing. The profile is therefore
 named `llm-labile-deepseek`: its `deepseek` substring selects the DeepSeek
 `none/low/medium/high/max` ladder, which is the ladder the server-side
-provider publishes through `supports_reasoning_effort = true`. The model-less
-`llm-labile` alias stays in `providers.nix` so sessions saved with the old
-`provider_key` still resolve; the default route uses `llm-labile-deepseek`.
+provider publishes through `supports_reasoning_effort = true`. The `llm-labile`
+alias stays in `providers.nix` without `models` or `default_model` so sessions
+saved with the old `provider_key` still resolve while the alias contributes no
+picker route; the default route uses `llm-labile-deepseek`.
+
+An inactive named profile contributes only its declared `models` to the picker
+(`named_provider_profile_routes` in jcode 1.9.0); its live `/v1/models` catalog
+is read only while the profile is active. The runtime free rows
+`beam-contributor`, `iceman-contributor-free` and `subq-savant-1.4-free` are
+therefore declared in `modules/jcode/providers.nix` `freeModels` with metadata
+from `/tmp/litellm/free-models.json`, so they appear in `/model` before any
+session activates the profile. A free row added to the gateway catalog needs
+the same manual entry here until jcode merges the disk catalog into inactive
+named-profile routes.
 
 Measured against the deployed profiles on 2026-10-11, `jcode model list
 --provider-profile <p> --json` returns the live rosters (30 ids for `byesu`,

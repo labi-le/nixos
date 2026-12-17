@@ -16,6 +16,28 @@ let
     ) poolCatalog.groups
   );
 
+  freeModels = [
+    {
+      id = "beam-contributor";
+      reasoning = true;
+      context_window = 1048576;
+    }
+    {
+      id = "iceman-contributor-free";
+      reasoning = true;
+      context_window = 262144;
+    }
+    {
+      id = "subq-savant-1.4-free";
+      reasoning = true;
+      context_window = 4194304;
+      input = [
+        "text"
+        "image"
+      ];
+    }
+  ];
+
   hasLlmLabileSecret = (config.age.secrets.llm-labile-env or null) != null;
 
   llmLabileProvider = {
@@ -26,7 +48,7 @@ let
     default_model = "deepseek-v4.1-flash";
     model_catalog = true;
     supports_reasoning_effort = true;
-    models = poolModels;
+    models = poolModels ++ freeModels;
   };
 
   baseProviders = {
@@ -236,10 +258,15 @@ let
   }
   // lib.optionalAttrs hasLlmLabileSecret {
     llm-labile-deepseek = llmLabileProvider;
-    llm-labile = llmLabileProvider // {
-      model_catalog = false;
-      models = [ ];
-    };
+    llm-labile =
+      (lib.removeAttrs llmLabileProvider [
+        "default_model"
+        "models"
+      ])
+      // {
+        model_catalog = false;
+        models = [ ];
+      };
   };
 
   extensionProviders = config.jcode.extensions.providers;
