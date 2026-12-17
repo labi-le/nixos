@@ -710,7 +710,7 @@
             "properties": [
               {
                 "id": "unit",
-                "value": "dtdurations"
+                "value": "suffix: days"
               },
               {
                 "id": "decimals",
@@ -844,7 +844,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "label_replace((max by (account, email) (clamp_max((litellm_opencode_go_window_status{email!=\"\"} == bool 1) + (litellm_opencode_go_used_percent{email!=\"\"} >= bool 100), 1)) == bool 0) * on(account, email) litellm_opencode_go_fetch_ok{email!=\"\"} or on(account, email) (litellm_opencode_go_fetch_ok{email!=\"\"} * 0), \"col\", \"in rotation\", \"__name__\", \".*\") or label_replace(litellm_opencode_go_used_percent{email!=\"\"}, \"col\", \"used $1\", \"window\", \"(.*)\") or label_replace(litellm_opencode_go_reset_at{email!=\"\"} - time(), \"col\", \"reset $1\", \"window\", \"(.*)\") or label_replace(litellm_opencode_go_fetch_ok{email!=\"\"}, \"col\", \"fetch\", \"__name__\", \".*\")",
+          "expr": "label_replace((max by (account, email) (clamp_max((litellm_opencode_go_window_status{email!=\"\"} == bool 1) + (litellm_opencode_go_used_percent{email!=\"\"} >= bool 100), 1)) == bool 0) * on(account, email) litellm_opencode_go_fetch_ok{email!=\"\"} or on(account, email) (litellm_opencode_go_fetch_ok{email!=\"\"} * 0), \"col\", \"in rotation\", \"__name__\", \".*\") or label_replace(litellm_opencode_go_used_percent{email!=\"\"}, \"col\", \"used $1\", \"window\", \"(.*)\") or label_replace(litellm_opencode_go_reset_at{email!=\"\",window!=\"monthly\"} - time(), \"col\", \"reset $1\", \"window\", \"(.*)\") or label_replace(floor((litellm_opencode_go_reset_at{email!=\"\",window=\"monthly\"} - time()) / 86400), \"col\", \"reset $1\", \"window\", \"(.*)\") or label_replace(litellm_opencode_go_fetch_ok{email!=\"\"}, \"col\", \"fetch\", \"__name__\", \".*\")",
           "format": "table",
           "instant": true,
           "range": false,
