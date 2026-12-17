@@ -82,20 +82,18 @@ in
     };
     litellm = {
       image = "ghcr.io/berriai/litellm@sha256:f06acee0976b1ad43dded9d1d110059322869106d082795d3b4b69482c8a5460";
-      environmentFiles =
-        [
-          config.age.secrets.litellm-env.path
-          config.age.secrets.opencode-go-pool-env.path
-          config.age.secrets.xiaomi-mimo-env.path
-          config.age.secrets.byesu-env.path
-          dbEnv
-        ]
-        ++ lib.optional (config.services ? stt) config.age.secrets.naberius-env.path
-        ++ lib.optional (config.services ? tts) config.age.secrets.tts-env.path;
+      environmentFiles = [
+        config.age.secrets.litellm-env.path
+        config.age.secrets.opencode-go-pool-env.path
+        config.age.secrets.xiaomi-mimo-env.path
+        config.age.secrets.byesu-env.path
+        dbEnv
+      ]
+      ++ lib.optional (config.services ? stt) config.age.secrets.naberius-env.path
+      ++ lib.optional (config.services ? tts) config.age.secrets.tts-env.path;
       environment = {
         PYTHONPATH = "/app";
-        LITELLM_WORKER_STARTUP_HOOKS = "opencode_go_usage:install_usage_route,opencode_session:install_session_forwarder,reasoning_params:install_reasoning_effort_params,stream_gate:install_stream_gate,stream_cost:install_stream_cost,byesu_provider:install_byesu_provider,chatgpt_guard:install_chatgpt_guard,gemini_access:install_gemini_access";
-        GEMINI_ALLOWED_ALIASES = "labile,pr-reviewer,buer-agent";
+        LITELLM_WORKER_STARTUP_HOOKS = "opencode_go_usage:install_usage_route,opencode_session:install_session_forwarder,reasoning_params:install_reasoning_effort_params,stream_gate:install_stream_gate,stream_cost:install_stream_cost,byesu_provider:install_byesu_provider,chatgpt_guard:install_chatgpt_guard";
         OPENCODE_USAGE_LIMIT_PERCENT = "100";
         TZ = ":/etc/localtime-host";
       };
@@ -112,7 +110,6 @@ in
         "${./stream-cost.py}:/app/stream_cost.py:ro"
         "${./byesu-provider.py}:/app/byesu_provider.py:ro"
         "${./chatgpt-guard.py}:/app/chatgpt_guard.py:ro"
-        "${./gemini-access.py}:/app/gemini_access.py:ro"
         "/var/lib/litellm-chatgpt:/root/.config/litellm/chatgpt"
       ];
       extraOptions = [
@@ -153,6 +150,31 @@ in
     serviceConfig = {
       Restart = lib.mkOverride 90 "always";
       RestartSec = lib.mkOverride 90 "5s";
+    };
+  };
+
+  systemd.services.litellm-byesu-rosters = {
+    description = "Snapshot the byesu model roster into the runtime litellm catalog";
+    before = [ "docker-litellm.service" ];
+    wantedBy = [ "multi-user.target" ];
+    path = [
+      pkgs.docker
+    ];
+    serviceConfig = {
+      Type = "oneshot";
+    };
+    script = ''
+      exec ${pkgs.python3}/bin/python3 ${./byesu-rosters.py} \
+        --env-file ${config.age.secrets.byesu-env.path}
+    '';
+  };
+
+  systemd.timers.litellm-byesu-rosters = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnCalendar = "daily";
+      RandomizedDelaySec = "30min";
+      Persistent = true;
     };
   };
 

@@ -12,6 +12,12 @@ import yaml
 POOL_API_BASE = "https://opencode.ai/zen/go/v1"
 POOL_SESSION_HEADER = "x-opencode-session"
 POOL_KEY_PREFIX = "LITELLM_OPENCODE_GO_KEY_"
+BYESU_API_BASE = "https://ru.byesu.com/v1"
+BYESU_GROUP = "byesu"
+BYESU_PREFIX = "byesu-"
+BYESU_MAX_INPUT_TOKENS = 1048576
+BYESU_MAX_OUTPUT_TOKENS = 65536
+BYESU_REASONING_LEVELS = ["low", "medium", "high"]
 
 PRICE_FIELDS = (
     ("input", "input_cost_per_token"),
@@ -148,6 +154,62 @@ def apply_free_models(config, free_state):
     return added
 
 
+def byesu_deployment(name, upstream, info):
+    return {
+        "model_name": name,
+        "model_info": dict(info),
+        "litellm_params": {
+            "model": f"byesu/{upstream}",
+            "api_base": BYESU_API_BASE,
+            "api_key": "os.environ/BYESU_API_KEY",
+            "timeout": 900,
+            "stream_timeout": 300,
+            "max_retries": 0,
+            "num_retries": 0,
+            "input_cost_per_token": 0,
+            "output_cost_per_token": 0,
+            "cache_read_input_token_cost": 0,
+        },
+    }
+
+
+def apply_byesu(config, roster):
+    upstreams = (roster or {}).get("models")
+    if not isinstance(upstreams, list):
+        return 0
+    deployments = config.setdefault("model_list", [])
+    existing = {deployment.get("model_name") for deployment in deployments}
+    served = {
+        (deployment.get("litellm_params") or {}).get("model")
+        for deployment in deployments
+        if (deployment.get("litellm_params") or {}).get("api_base") == BYESU_API_BASE
+    }
+    info = {
+        "max_input_tokens": BYESU_MAX_INPUT_TOKENS,
+        "max_output_tokens": BYESU_MAX_OUTPUT_TOKENS,
+        "supports_reasoning": True,
+        "reasoning_effort_levels": list(BYESU_REASONING_LEVELS),
+        "supports_vision": True,
+        "supports_function_calling": True,
+        "cooldown_time": 0,
+        "access_groups": [BYESU_GROUP],
+    }
+    added = 0
+    for upstream in upstreams:
+        if not isinstance(upstream, str) or not upstream:
+            continue
+        if f"byesu/{upstream}" in served:
+            continue
+        name = upstream if upstream not in existing else f"{BYESU_PREFIX}{upstream}"
+        if name in existing:
+            continue
+        deployments.append(byesu_deployment(name, upstream, info))
+        served.add(f"byesu/{upstream}")
+        existing.add(name)
+        added += 1
+    return added
+
+
 def write_config(config, path):
     directory = os.path.dirname(os.path.abspath(path))
     os.makedirs(directory, exist_ok=True)
@@ -170,11 +232,14 @@ def main():
         raise SystemExit(f"runtime config: {args.base} is not a mapping")
     prices_path = os.path.join(args.state_dir, "prices.json")
     free_path = os.path.join(args.state_dir, "free-models.json")
+    byesu_path = os.path.join(args.state_dir, "byesu-models.json")
     priced = apply_prices(config, read_json(prices_path))
     added = apply_free_models(config, read_json(free_path))
+    byesu = apply_byesu(config, read_json(byesu_path))
     write_config(config, args.out)
     print(
-        f"runtime config: {priced} priced groups, {added} free models -> {args.out}",
+        f"runtime config: {priced} priced groups, {added} free models, "
+        f"{byesu} byesu models -> {args.out}",
         file=sys.stderr,
     )
 
