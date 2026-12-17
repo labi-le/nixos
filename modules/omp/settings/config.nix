@@ -12,10 +12,7 @@ let
     memory.backend = "mnemopi";
     modelRoleStorage = "project";
     modelRoles.dictation =
-      if config.age.secrets ? llm-labile-env then
-        "llm-labile/stt"
-      else
-        "local/whisper-small";
+      if config.age.secrets ? llm-labile-env then "llm-labile/gigaam-v4" else "local/whisper-small";
     composer.tokenRate = true;
     tools = {
       xdev = true;
