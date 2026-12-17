@@ -225,21 +225,48 @@ A larger value trades latency for accuracy without a code change.
 Upstream: <https://github.com/salute-developers/GigaAM>,
 <https://huggingface.co/ai-sage/GigaAM-v4>.
 
-## naberius
+## stt
 
-**naberius (Rust GigaAM v4 ASR)**
+**stt (Rust GigaAM v4 ASR on 8098)**
 
-`modules/naberius` replaces `modules/gigaam` on the same `8098`: litellm still
-reaches the service from the docker bridge as `host.docker.internal` (the
-`br-+` rule lives in the module) and `modules/nginx.nix` still proxies
-`= /v1/audio/stream` of `llm.labile.cc` to `127.0.0.1:8098`, with
-`auth_request` against litellm and `Authorization` stripped. The module is
-inert until a host sets `services.naberius.enable`, and 8098 is exclusive, so
-the `./../modules/gigaam` import has to leave the host in the same change. The
-litellm row is `modules/litellm/models/naberius-gigaam.nix`: exposed name
-`naberius-gigaam`, upstream `openai/naberius`, key `NABERIUS_API_KEY` from
-`secrets/naberius-env.age` (recipient in `agenix-rules.nix`). Runtime choice,
-the ROCm NaN and the measured numbers: `docs/naberius.md`.
+`modules/stt/default.nix` replaces `modules/gigaam` on the same `8098`: the
+unit runs the Rust `naberius` binary (`services.stt.package`, built from the
+local `/home/labile/naberius` checkout) and litellm reaches it from the docker
+bridge as `host.docker.internal` (the `br-+` rule lives in the module).
+`modules/nginx.nix` proxies `= /v1/audio/stream` of `llm.labile.cc` to
+`127.0.0.1:8098`, with `auth_request` against litellm and `Authorization`
+stripped. The module is inert until a host sets `services.stt.enable`, and
+8098 is exclusive, so the `./../modules/gigaam` import has to leave the host in
+the same change. The litellm row is `modules/litellm/models/stt.nix`: exposed
+name `stt`, upstream `openai/naberius`, key `NABERIUS_API_KEY` from
+`secrets/naberius-env.age` (recipient in `agenix-rules.nix`). `executionProvider`
+defaults to `cpu`; selecting `rocm` reproduces the NaN encoder on `gfx1031`.
+`/var/lib/stt` must already hold the ONNX export and tokenizers; nothing is
+downloaded at start. Runtime contract, gotchas and the measured numbers:
+`docs/stt.md`.
+
+## tts
+
+**tts (Qwen3-TTS 1.7B CustomVoice on 8099)**
+
+`modules/tts/default.nix` runs `modules/tts/server.py` as the systemd unit
+`tts` on `8099`; `modules/litellm/models/tts.nix` exposes it as litellm model
+`tts` (`model_info.mode = audio_speech`, upstream `openai/tts`), priced at
+zero. Both the service and the litellm container mount
+`secrets/tts-env.age` (`TTS_API_KEY`); the module is inert until
+`services.tts.enable`. GPU-only: `server.py` exits when
+`torch.cuda.is_available()` is false. The unit's `ExecStartPre` downloads 4.5
+GB of weights into `/var/lib/tts/model` only when missing, then serves
+offline. The dependency stack is pinned (transformers 4.57.6,
+huggingface-hub 0.36.2, tokenizers 0.23.3, rebuilt accelerate) because newer
+transformers break `qwen_tts` at import. GPU flags: `HSA_OVERRIDE_GFX_VERSION=10.3.0`,
+`HSA_TOOLS_DISABLE_REGISTER=1` (idle CPU spin), `TORCH_DISABLE_NATIVE_JIT=1`
+(Triton rejects `gfx1030`), `cudnn.enabled = False` (MIOpen search costs
+seconds), float16 (bfloat16 is 4x slower on the talker), and `DeviceAllow` must
+name the exact `/dev/kfd` and `/dev/dri/*` nodes. Requests serialize under one
+`GENERATE_LOCK`; there is no streaming and no MP3. Litellm reaches the service
+as `host.docker.internal:8099` via the module's `br-+` rule. Contract, gotchas
+and measurements: `docs/tts.md`.
 
 ## drive
 
