@@ -71,6 +71,15 @@ peak.
 bfloat16 against 4.25 s in float16 for the same phrase; `server.py` pins
 float16.
 
+**Batch-1 kernel count dominates.** Eager PyTorch on gfx1030 issued about
+6500 GPU kernels per 12 Hz audio frame. The code predictor's 15 sequential
+5-layer steps through HF `generate()` took about 74% of frame wall time.
+`server.py` swaps `Qwen3TTSRMSNorm.forward` for `torch.nn.functional.rms_norm`
+and stores talker and projector `nn.Linear` weights transposed contiguous,
+computing `x @ weight`; the `(6144, 2048)` talker `down_proj` keeps the
+original layout because its transposed kernel measured slower. This cut
+steady-state synthesis from about 1.55x to 1.25x realtime on the RX 6700 XT.
+
 **numba needs a writable cache.** `NUMBA_CACHE_DIR` points into the
 StateDirectory; without it librosa's import of numba fails on the read-only
 store. The qwen-tts build sets a writable build-time numba cache for
@@ -96,20 +105,18 @@ API; the upstream streaming mode is not wired.
 ## Measurements
 
 2026-12-17 on the RX 6700 XT (`gfx1031`) with `HSA_OVERRIDE_GFX_VERSION=10.3.0`,
-`TORCH_DISABLE_NATIVE_JIT=1`, float16 and MIOpen disabled; the unit took 14 s
-from start to `listening` with weights already in `/var/lib/tts/model`
-(7.5 s in-process load), and the first start downloaded 4.5 GB in 45 s. The
-first request after a restart added about 9 s of warm-up: 14.2 s for a 3.12 s
-Russian clip through the gateway, against 5.0 s warm.
+`TORCH_DISABLE_NATIVE_JIT=1`, float16, MIOpen disabled and the batch-1 fast
+path enabled. The unit took 10 s from start to `listening` with weights
+already in `/var/lib/tts/model`; the first request after restart took 9.42 s
+for a 0.72 s clip, then warm requests ran at about 1.25x realtime:
 
-| Input | Audio | Warm request |
+| Input | Audio | Warm request (3 runs) |
 | --- | --- | --- |
-| Russian, vivian, 2 sentences | 3.12 s | 4.86 s |
-| English, vivian, auto | 3.60 s | 5.59 s |
-| Russian, ono_anna, instructions, 2 sentences | 8.64 s | 18.31 s (first request) |
-| Russian, `Привет.` | 1.12 s | 0.93 s |
+| Russian, vivian, `Привет` | 0.48-0.56 s | 0.69-0.76 s |
+| Russian, vivian, `Привет, как дела?` | 0.96-1.12 s | 1.24-1.49 s |
+| Russian, vivian, 51 characters | 3.52-5.36 s | 4.40-6.66 s |
 
-All WAVs are 24 kHz mono PCM16 and non-silent.
+All WAVs are 24 kHz mono PCM16 and non-silent (RMS 0.09-0.12).
 
 ## Rejected alternatives
 
@@ -118,6 +125,11 @@ All WAVs are 24 kHz mono PCM16 and non-silent.
 - **FlashAttention 2**: no ROCm wheel in nixpkgs; SDPA attention is used.
 - **bfloat16**: supported by torch, but 4x slower on the talker here.
 - **MIOpen conv path**: works, but algorithm search per shape costs seconds.
+- **HIP graph capture of the code predictor**: a random-weight synthetic
+  24-frame run improved from 2.83 s to 1.78 s, but in the service it sampled
+  codec tokens that never reached EOS and filled `max_new_tokens`; one startup
+  also aborted with a gfxhub page fault on ROCm 7.2.4/gfx1030. Rejected as
+  unstable.
 - **Pulling weights in `server.py`**: a restart without network would fail;
   the one-shot `ExecStartPre` keeps downloads out of the serving process.
 

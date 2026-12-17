@@ -16,7 +16,10 @@ os.environ.setdefault("TORCH_DISABLE_NATIVE_JIT", "1")
 import numpy as np
 import soundfile as sf
 import torch
+import torch.nn as nn
+import torch.nn.functional as F
 from qwen_tts import Qwen3TTSModel
+from qwen_tts.core.models import modeling_qwen3_tts as qwen3_tts_modeling
 
 torch.backends.cudnn.enabled = False
 
@@ -52,6 +55,45 @@ model = Qwen3TTSModel.from_pretrained(
     dtype=dtype,
     local_files_only=True,
 )
+
+
+class TransposedLinear(nn.Module):
+    def __init__(self, linear):
+        super().__init__()
+        self.in_features = linear.in_features
+        self.out_features = linear.out_features
+        self.weight = nn.Parameter(linear.weight.detach().t().contiguous())
+        self.bias = linear.bias
+
+    def forward(self, x):
+        y = x @ self.weight
+        if self.bias is not None:
+            y = y + self.bias
+        return y
+
+
+def transpose_linears(module):
+    for name, child in list(module.named_children()):
+        if isinstance(child, nn.Linear):
+            if (child.in_features, child.out_features) == (6144, 2048):
+                continue
+            replacement = TransposedLinear(child)
+            if isinstance(module, (nn.ModuleList, nn.Sequential)):
+                module[int(name)] = replacement
+            else:
+                setattr(module, name, replacement)
+        else:
+            transpose_linears(child)
+
+
+def install_fast_path(inner):
+    qwen3_tts_modeling.Qwen3TTSRMSNorm.forward = lambda self, x: F.rms_norm(
+        x, (x.shape[-1],), self.weight, self.variance_epsilon
+    )
+    transpose_linears(inner.talker)
+
+
+install_fast_path(model.model)
 SUPPORTED_VOICES = sorted(model.get_supported_speakers() or [DEFAULT_VOICE])
 SUPPORTED_LANGUAGES = sorted(model.get_supported_languages() or ["auto"])
 GENERATE_LOCK = threading.Lock()
