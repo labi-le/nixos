@@ -73,6 +73,29 @@ def write_roster(path, names):
     os.replace(tmp, path)
 
 
+def snapshot(path):
+    try:
+        with open(path, "rb") as handle:
+            return handle.read()
+    except FileNotFoundError:
+        return None
+
+
+def restore(path, content):
+    if content is None:
+        try:
+            os.unlink(path)
+        except FileNotFoundError:
+            pass
+        return
+    directory = os.path.dirname(path)
+    handle, tmp = tempfile.mkstemp(prefix=".byesu-models.", dir=directory)
+    with os.fdopen(handle, "wb") as out:
+        out.write(content)
+        os.fchmod(out.fileno(), 0o644)
+    os.replace(tmp, path)
+
+
 def run(cmd, capture=False, timeout=None):
     result = subprocess.run(
         cmd,
@@ -139,9 +162,18 @@ def main():
     except (Abort, OSError, ValueError) as failure:
         print(f"refusing to apply: {failure}", file=sys.stderr)
         return 1
-    if read_roster(path) == names:
+    previous = read_roster(path)
+    if previous == names and container_running(args.container):
+        try:
+            verify(args.proxy, args.container, names, VERIFY_TIMEOUT_SECONDS)
+            print(f"no drift: byesu still serves {len(names)} models")
+            return 0
+        except Abort:
+            print("roster unchanged but the proxy does not serve it; rewriting and restarting", file=sys.stderr)
+    elif previous == names:
         print(f"no drift: byesu still serves {len(names)} models")
         return 0
+    raw = snapshot(path)
     write_roster(path, names)
     print(f"wrote {len(names)} byesu models to {path}")
     if not container_running(args.container):
@@ -150,7 +182,13 @@ def main():
         run(["docker", "restart", args.container], timeout=120)
         verify(args.proxy, args.container, names, VERIFY_TIMEOUT_SECONDS)
     except Exception as failure:
-        print(f"restarted {args.container} but verification failed: {failure}", file=sys.stderr)
+        restore(path, raw)
+        try:
+            run(["docker", "restart", args.container], timeout=120)
+        except Exception as rollback:
+            print(f"verification failed and the rollback restart failed: {rollback}", file=sys.stderr)
+            return 1
+        print(f"verification failed: {failure}; restored the previous roster", file=sys.stderr)
         return 1
     return 0
 

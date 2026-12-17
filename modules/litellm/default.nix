@@ -156,6 +156,8 @@ in
   systemd.services.litellm-byesu-rosters = {
     description = "Snapshot the byesu model roster into the runtime litellm catalog";
     before = [ "docker-litellm.service" ];
+    after = [ "network-online.target" ];
+    wants = [ "network-online.target" ];
     wantedBy = [ "multi-user.target" ];
     path = [
       pkgs.docker
