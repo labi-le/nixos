@@ -710,7 +710,7 @@
             "properties": [
               {
                 "id": "unit",
-                "value": "suffix: days"
+                "value": "suffix:days"
               },
               {
                 "id": "decimals",
