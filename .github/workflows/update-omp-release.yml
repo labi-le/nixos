@@ -1,0 +1,69 @@
+name: "Update OMP release"
+
+on:
+  schedule:
+    - cron: "17 */4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@main
+
+      - name: Update version and hashes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          release=$(curl -sL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/can1357/oh-my-pi/releases/latest" | jq -r '.tag_name')
+          version=${release#v}
+          if [ -z "$version" ] || [ "$version" = "null" ]; then
+            echo "failed to resolve latest release" >&2
+            exit 1
+          fi
+          curl -fsSL "https://github.com/can1357/oh-my-pi/releases/download/$release/SHA256SUMS.txt" -o checksums.txt
+          sed -i "s/version = \"[^\"]*\"/version = \"$version\"/" pkgs/omp-release.nix
+          for pair in x86_64-linux:omp-linux-x64 aarch64-linux:omp-linux-arm64 x86_64-darwin:omp-darwin-x64 aarch64-darwin:omp-darwin-arm64; do
+            system=${pair%%:*}
+            asset=${pair#*:}
+            hash=$(awk -v asset="$asset" '$2 == asset {print $1}' checksums.txt)
+            sri=$(nix hash convert --to sri "sha256:$hash")
+            sed -i "/$system = {/,/};/{ s|asset = \"[^\"]*\"|asset = \"$asset\"|; s|hash = \"sha256-[^\"]*\"|hash = \"$sri\"|; }" pkgs/omp-release.nix
+          done
+          rm checksums.txt
+
+      - name: Validate Nix syntax
+        run: nix-instantiate --parse pkgs/omp-release.nix >/dev/null
+
+      - name: Create pull request
+        id: cpr
+        uses: peter-evans/create-pull-request@v8
+        with:
+          base: main
+          commit-message: "omp: update release"
+          title: "omp: update release"
+          branch: update-omp-release
+          delete-branch: true
+
+      - name: Merge pull request
+        if: steps.cpr.outputs.pull-request-number != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          merge() {
+            for attempt in 1 2 3 4 5 6; do
+              if gh pr merge "$1" --merge; then return 0; fi
+              sleep $((attempt * 5))
+            done
+            return 1
+          }
+          merge "${{ steps.cpr.outputs.pull-request-number }}"

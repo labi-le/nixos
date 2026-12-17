@@ -94,11 +94,13 @@ final: prev: {
   index-repo = inputs.index-repo.packages.${system}.default;
   omp =
     let
-      base = inputs.llm-agents.packages.${system}.omp;
+      base = final.callPackage ./pkgs/omp-release.nix { };
     in
     prev.runCommand "omp-${base.version}" { nativeBuildInputs = [ prev.makeWrapper ]; } ''
       mkdir -p $out/bin
-      makeWrapper ${base}/bin/omp $out/bin/omp --set ONNXRUNTIME_NODE_INSTALL_CUDA skip
+      makeWrapper ${base}/bin/omp $out/bin/omp \
+        --set ONNXRUNTIME_NODE_INSTALL_CUDA skip \
+        --set PI_SKIP_VERSION_CHECK 1
     '';
   maki = inputs.llm-agents.packages.${system}.maki;
   jcode = inputs.llm-agents.packages.${system}.jcode;
