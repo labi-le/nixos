@@ -552,6 +552,13 @@ patch at worker startup. To bump, resolve the new amd64 digest
 (`docker manifest inspect`), check the version it reports, then update the
 `image` line and `make switch`.
 
+The 1.108 LTS line lacks
+[#48953](https://github.com/BerriAI/litellm/pull/48953), so streamed chat
+completions from an OpenCode deployment (upstream `usage.cost: 0`) were logged
+at $0. `modules/litellm/stream-cost.py` runs as a worker startup hook and
+recomputes the stream cost from the deployment's custom rates before the spend
+log is written.
+
 ## Key lifecycle
 
 The admin key is `LITELLM_MASTER_KEY` in `secrets/litellm-env.age`, deployed
