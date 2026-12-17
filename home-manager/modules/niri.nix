@@ -11,6 +11,8 @@ let
   brightnessctl = "${pkgs.brightnessctl}/bin/brightnessctl";
   openrgbProfile = "${pkgs.openrgb-profile}/bin/openrgb-profile";
   keychronBacklight = "${pkgs.keychron-backlight}/bin/keychron-backlight";
+  keychronStatus = "${pkgs.keychron-litellm-status}/bin/keychron-litellm-status";
+  keychronStatusEnable = osConfig.programs.niri.enable && osConfig.networking.hostName == "pc";
 
   niriPower = pkgs.writeShellScript "niri-power" ''
     state="''${1:-toggle}"
@@ -28,7 +30,7 @@ let
       on)
         ${pkgs.niri}/bin/niri msg action power-on-monitors
         ${openrgbProfile} default
-        ${keychronBacklight} on
+        ${keychronStatus} restore
         ${pkgs.coreutils}/bin/rm -f "$marker"
         ;;
       off)
@@ -99,7 +101,7 @@ let
       ];
     }
     { spawn-at-startup._args = [ "${pkgs.openrgb-profile}/bin/openrgb-profile" "--wait" "default" ]; }
-    { spawn-at-startup._args = [ "${pkgs.keychron-backlight}/bin/keychron-backlight" "on" ]; }
+    { spawn-at-startup._args = [ "${pkgs.keychron-litellm-status}/bin/keychron-litellm-status" "restore" ]; }
   ];
 
   outputNodes = lib.mapAttrsToList (
@@ -352,6 +354,9 @@ let
   } // lib.optionalAttrs osConfig.hardware.backlight {
     "XF86MonBrightnessUp".spawn = [ brightnessctl "-c" "backlight" "set" "+5%" ];
     "XF86MonBrightnessDown".spawn = [ brightnessctl "-c" "backlight" "set" "5%-" ];
+  } // lib.optionalAttrs keychronStatusEnable {
+    # The XKB layout exposes the physical F14 key as XF86Launch5.
+    "XF86Launch5".spawn = [ keychronStatus "next" ];
   };
 in
 
@@ -389,6 +394,32 @@ in
     };
     Install = {
       WantedBy = [ "graphical-session.target" ];
+    };
+  };
+
+  systemd.user.services.keychron-litellm-status = lib.mkIf keychronStatusEnable {
+    Unit = {
+      Description = "Recolour the Keychron Q6 Max from the selected Prometheus metric";
+      StartLimitIntervalSec = 0;
+    };
+    Service = {
+      Type = "oneshot";
+      ExecStart = keychronStatus;
+      TimeoutStartSec = 20;
+    };
+  };
+
+  systemd.user.timers.keychron-litellm-status = lib.mkIf keychronStatusEnable {
+    Unit = {
+      Description = "Poll the selected metric for the Keychron Q6 Max";
+    };
+    Timer = {
+      OnBootSec = "10s";
+      OnUnitActiveSec = "30s";
+      AccuracySec = "5s";
+    };
+    Install = {
+      WantedBy = [ "timers.target" ];
     };
   };
 

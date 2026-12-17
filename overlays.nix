@@ -79,6 +79,9 @@ final: prev: {
   openrgb-profile = prev.callPackage ./pkgs/openrgb-profile.nix { };
   openrgb-rescan = prev.callPackage ./pkgs/openrgb-rescan.nix { };
   keychron-backlight = prev.callPackage ./pkgs/keychron-backlight.nix { };
+  keychron-litellm-status = prev.callPackage ./pkgs/keychron-litellm-status.nix {
+    keychronBacklight = final.keychron-backlight;
+  };
   clip-links = prev.callPackage ./pkgs/clip-links.nix { };
   yam = prev.callPackage ./pkgs/yam.nix { };
   cargo-slot = prev.callPackage ./pkgs/cargo-slot.nix { };

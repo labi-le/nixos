@@ -562,7 +562,7 @@ hosts = ["pc"]
 group = "PC-Specific Modules"
 task = "Keyboard backlight"
 doc = "docs/routes-notes.md#keychron-backlight"
-paths = ["pkgs/keychron-backlight.nix"]
+paths = ["pkgs/keychron-backlight.nix", "pkgs/keychron-litellm-status.nix"]
 hosts = ["pc"]
 
 [[route]]

@@ -74,18 +74,32 @@ writers.writePython3Bin "keychron-backlight" { flakeIgnore = [ "E501" ]; } ''
 
   def main():
       argv = sys.argv[1:]
-      if len(argv) != 1 or argv[0] not in ("on", "off"):
-          print("usage: keychron-backlight on|off", file=sys.stderr)
-          return 2
-      node = find_node()
-      if node is None:
+      if argv in (["on"], ["off"]):
+          node = find_node()
+          if node is None:
+              return 0
+          if argv[0] == "off":
+              set_effect(node, EFFECT_OFF)
+          else:
+              set_color(node, COLOR_RED_HUE, COLOR_RED_SAT)
+              set_effect(node, EFFECT_SOLID)
           return 0
-      if argv[0] == "off":
-          set_effect(node, EFFECT_OFF)
-      else:
-          set_color(node, COLOR_RED_HUE, COLOR_RED_SAT)
-          set_effect(node, EFFECT_SOLID)
-      return 0
+      if len(argv) == 3 and argv[0] == "color":
+          try:
+              hue = int(argv[1])
+              sat = int(argv[2])
+          except ValueError:
+              hue = -1
+              sat = -1
+          if 0 <= hue <= 255 and 0 <= sat <= 255:
+              node = find_node()
+              if node is None:
+                  return 1
+              set_color(node, hue, sat)
+              set_effect(node, EFFECT_SOLID)
+              return 0
+      print("usage: keychron-backlight on|off|color <hue> <sat>", file=sys.stderr)
+      return 2
 
 
   if __name__ == "__main__":

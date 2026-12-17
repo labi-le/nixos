@@ -107,7 +107,7 @@ per-service documents under `docs/`.
 | PC-Specific Modules | Netac 2TB NVMe TRIM workaround (/mnt/ssd2tb) | `hosts/configuration.nix`, `docs/nvme-netac-2tb.md` | pc | docs/nvme-netac-2tb.md |
 | PC-Specific Modules | GPU profile (LACT: undervolt, fan curve, power profile) | `hosts/lact-pc.yaml` | pc | Deployed to `/etc/lact/config.yaml` via `environment.etc`; GUI cannot save while it is a store symlink |
 | PC-Specific Modules | RGB lighting (OpenRGB): | `pkgs/openrgb-profile.nix`, `pkgs/openrgb-rescan.nix` | pc | docs/routes-notes.md#openrgb-profile |
-| PC-Specific Modules | Keyboard backlight | `pkgs/keychron-backlight.nix` | pc | docs/routes-notes.md#keychron-backlight |
+| PC-Specific Modules | Keyboard backlight | `pkgs/keychron-backlight.nix`, `pkgs/keychron-litellm-status.nix` | pc | docs/routes-notes.md#keychron-backlight |
 | PC-Specific Modules | Hardware watchdog | `hosts/configuration.nix` | pc | (sp5100_tco); armed by `systemd.settings.Manager.RuntimeWatchdogSec`; self-reboot 60s after a hang |
 | PC-Specific Modules | belphegor, gnupg, dconf | `hosts/configuration.nix` | pc |  |
 | FX516-Specific Modules | FX516 host config entry point | `hosts/configuration-fx516.nix` | fx516 |  |
