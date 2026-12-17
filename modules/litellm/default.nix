@@ -81,7 +81,7 @@ in
       log-driver = "journald";
     };
     litellm = {
-      image = "ghcr.io/berriai/litellm@sha256:f63fb81b831b170ec16851e23c36ac5bf52ef106b271406429524a2ed730bbfd";
+      image = "ghcr.io/berriai/litellm@sha256:f06acee0976b1ad43dded9d1d110059322869106d082795d3b4b69482c8a5460";
       environmentFiles =
         [
           config.age.secrets.litellm-env.path

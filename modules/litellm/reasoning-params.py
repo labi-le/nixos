@@ -22,13 +22,13 @@ def _publish_to_deployments(router):
             model_info["supported_openai_params"] = _with_reasoning_effort(model_info.get("supported_openai_params"))
 
 
-def _patched_set_model_list(self, model_list):
-    _original_set_model_list(self, model_list)
+def _patched_set_model_list(self, model_list, *args, **kwargs):
+    _original_set_model_list(self, model_list, *args, **kwargs)
     _publish_to_deployments(self)
 
 
-def _patched_get_model_group_info(self, model_group):
-    info = _original_get_model_group_info(self, model_group)
+def _patched_get_model_group_info(self, model_group, *args, **kwargs):
+    info = _original_get_model_group_info(self, model_group, *args, **kwargs)
     if info is not None:
         for deployment in self.model_list:
             if deployment.get("model_name") == model_group:
