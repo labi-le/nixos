@@ -74,7 +74,7 @@ let
     ];
 
   metadata = group:
-    if builtins.elem (group.mode or null) [ "audio_transcription" "audio_speech" ] then {
+    (if builtins.elem (group.mode or null) [ "audio_transcription" "audio_speech" ] then {
       mode = group.mode;
       cooldown_time = 0;
     }
@@ -88,6 +88,9 @@ let
       supports_vision = group.supportsVision;
       supports_function_calling = group.supportsFunctionCalling;
       cooldown_time = 0;
+    })
+    // lib.optionalAttrs (group ? accessGroups) {
+      access_groups = group.accessGroups;
     };
 
   poolDeployment = group: index: {
