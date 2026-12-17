@@ -18,6 +18,17 @@ let
 
   hasLlmLabileSecret = (config.age.secrets.llm-labile-env or null) != null;
 
+  llmLabileProvider = {
+    type = "openai-compatible";
+    base_url = "https://llm.labile.cc/v1";
+    api_key_env = "LLM_LABILE_API_KEY";
+    env_file = "llm-labile.env";
+    default_model = "deepseek-v4.1-flash";
+    model_catalog = true;
+    supports_reasoning_effort = true;
+    models = poolModels;
+  };
+
   baseProviders = {
     byesu = {
       type = "openai-compatible";
@@ -224,15 +235,10 @@ let
     };
   }
   // lib.optionalAttrs hasLlmLabileSecret {
-    llm-labile = {
-      type = "openai-compatible";
-      base_url = "https://llm.labile.cc/v1";
-      api_key_env = "LLM_LABILE_API_KEY";
-      env_file = "llm-labile.env";
-      default_model = "deepseek-v4.1-flash";
-      model_catalog = true;
-      supports_reasoning_effort = true;
-      models = poolModels;
+    llm-labile-deepseek = llmLabileProvider;
+    llm-labile = llmLabileProvider // {
+      model_catalog = false;
+      models = [ ];
     };
   };
 
@@ -241,7 +247,7 @@ let
   defaultRoute =
     if hasLlmLabileSecret then
       {
-        provider = "llm-labile";
+        provider = "llm-labile-deepseek";
         model = "deepseek-v4.1-flash";
       }
     else

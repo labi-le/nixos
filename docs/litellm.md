@@ -16,14 +16,15 @@ from a list here, and an OpenAI-backed group is dispatched over the Responses
 route; it also authenticates against `byesu`, `plusvibe`, `closerouter` and
 `refuseless` directly. maki reaches the same gateway through
 `modules/maki/lua/llm_labile.lua` (`llm-labile-cc`, `LLM_LABILE_API_KEY` from
-`/run/agenix/llm-labile-env`). jcode reaches it as provider `llm-labile` in
-`modules/jcode/providers.nix` (`https://llm.labile.cc/v1`,
-`api_key_env = "LLM_LABILE_API_KEY"`, `env_file = "llm-labile.env"`,
-`model_catalog = true`, declared only when `llm-labile-env` exists), with
-`deepseek-v4.1-flash` as its default route on hosts that receive the secret;
+`/run/agenix/llm-labile-env`). jcode reaches it as provider
+`llm-labile-deepseek` in `modules/jcode/providers.nix`
+(`https://llm.labile.cc/v1`, `api_key_env = "LLM_LABILE_API_KEY"`,
+`env_file = "llm-labile.env"`, `model_catalog = true`, declared only when
+`llm-labile-env` exists), with `deepseek-v4.1-flash` as its default route on
+hosts that receive the secret;
 its metadata rows come from `import ../litellm/models`, one per non-audio chat
 group, so a new group appears in jcode's `/model` picker without an edit there.
-Hosts outside the secret's recipients (fx516) get no `llm-labile` provider and
+Hosts outside the secret's recipients (fx516) get no `llm-labile-deepseek` provider and
 jcode keeps the direct `opencode-go` default. jcode also declares `byesu`,
 `closerouter`, `plusvibe`, `refuseless` and the keyless `inkling` profile
 (`http://pc:8195/v1`, `inkling2-mini-ie`, 262144 context, text and image
@@ -725,7 +726,7 @@ pinned by hand in `modules/jcode/space-bunny.nix`. And a bare
 name … Call /v1/models`. Minimal profile in `~/.jcode/config.toml`:
 
 ```toml
-[providers.llm-labile]
+[providers.llm-labile-deepseek]
 type = "openai-compatible"
 base_url = "https://llm.labile.cc/v1"
 api_key_env = "LLM_LABILE_API_KEY"
@@ -734,7 +735,7 @@ default_model = "deepseek-v4.1-flash"
 model_catalog = true
 supports_reasoning_effort = true
 
-[[providers.llm-labile.models]]
+[[providers.llm-labile-deepseek.models]]
 id = "deepseek-v4.1-flash"
 reasoning = true
 context_window = 1000000
@@ -747,11 +748,22 @@ declared profile exists only when `llm-labile-env` exists; its `api_key_env`
 must be the secret's own variable name because `writeProviderEnv` writes
 `<variable>=<value>` to `~/.config/jcode/llm-labile.env`.
 
+The interactive TUI runs as a remote client and derives the effort ladder from
+the provider and model names through `inferred_reasoning_efforts` instead of
+asking the server. `llm-labile` paired with `subq-savant-1.4-free` matches none
+of its name rules, so `/effort` answers `Reasoning effort not available for
+this provider` and the effort hotkeys do nothing. The profile is therefore
+named `llm-labile-deepseek`: its `deepseek` substring selects the DeepSeek
+`none/low/medium/high/max` ladder, which is the ladder the server-side
+provider publishes through `supports_reasoning_effort = true`. The model-less
+`llm-labile` alias stays in `providers.nix` so sessions saved with the old
+`provider_key` still resolve; the default route uses `llm-labile-deepseek`.
+
 Measured against the deployed profiles on 2026-10-11, `jcode model list
 --provider-profile <p> --json` returns the live rosters (30 ids for `byesu`,
 98 for `closerouter`, 5 for `llm-labile`), so the static `models` blocks in
 `modules/jcode/providers.nix` are metadata overlays, not rosters: the
-`llm-labile` rows are generated from `import ../litellm/models`, one per
+`llm-labile-deepseek` rows are generated from `import ../litellm/models`, one per
 non-audio group, while `byesu` (seven rows), `closerouter` (four), `plusvibe`
 (nine) and `refuseless` (nine) keep explicit capability rows. Deleting them
 costs capability rather than staleness, and the reason is a key mismatch rather
