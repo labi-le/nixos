@@ -1,6 +1,7 @@
 import hmac
 import io
 import json
+import math
 import os
 import threading
 import time
@@ -134,16 +135,58 @@ def synthesize(body):
     if instructions is not None and not isinstance(instructions, str):
         raise ClientError("instructions must be a string")
 
+    temperature = body.get("temperature")
+    if temperature is not None:
+        if (
+            isinstance(temperature, bool)
+            or not isinstance(temperature, (int, float))
+            or not math.isfinite(temperature)
+            or not 0 <= temperature <= 2
+        ):
+            raise ClientError("temperature must be a number between 0 and 2")
+        temperature = float(temperature)
+
+    top_p = body.get("top_p")
+    if top_p is not None:
+        if (
+            isinstance(top_p, bool)
+            or not isinstance(top_p, (int, float))
+            or not math.isfinite(top_p)
+            or not 0 < top_p <= 1
+        ):
+            raise ClientError("top_p must be a number greater than 0 and at most 1")
+        top_p = float(top_p)
+
+    seed = body.get("seed")
+    if seed is not None:
+        if isinstance(seed, bool) or not isinstance(seed, int):
+            raise ClientError("seed must be an integer")
+
     response_format = body.get("response_format") or "wav"
     if response_format not in ("wav", "pcm"):
         raise ClientError("unsupported response_format; supported: wav, pcm")
 
+    generate_kwargs = {}
+    if temperature is not None:
+        if temperature == 0:
+            generate_kwargs["do_sample"] = False
+            generate_kwargs["subtalker_dosample"] = False
+        else:
+            generate_kwargs["temperature"] = temperature
+    if top_p is not None and temperature != 0:
+        generate_kwargs["top_p"] = top_p
+
     with GENERATE_LOCK:
+        if seed is not None:
+            seed_value = seed & 0xFFFFFFFFFFFFFFFF
+            torch.manual_seed(seed_value)
+            torch.cuda.manual_seed_all(seed_value)
         wavs, sample_rate = model.generate_custom_voice(
             text=text,
             language=language,
             speaker=voice,
             instruct=instructions or None,
+            **generate_kwargs,
         )
 
     wav = np.asarray(wavs[0], dtype=np.float32)

@@ -10,8 +10,12 @@ The module is inert until a host sets `services.tts.enable`.
 
 `POST /v1/audio/speech` with `Authorization: Bearer $TTS_API_KEY` accepts a
 JSON object: `input`, optional `voice` (default `vivian`, case-insensitive),
-`language` (default `auto`), `instructions`, `response_format` (`wav` or
-`pcm`, default `wav`). `model` is ignored. `GET /health` is unauthenticated;
+`language` (default `auto`), `instructions`, `temperature` (default `0.9`,
+range `0..2`; `0` selects greedy), `top_p` (default `1.0`, range `(0, 1]`),
+`seed` (integer; resets torch/ROCm RNG), `response_format` (`wav` or `pcm`,
+default `wav`). `temperature` and `top_p` apply to talker sampling; the code
+predictor keeps its `0.9`/`1.0` defaults. `temperature: 0` switches both to
+greedy. `model` is ignored. `GET /health` is unauthenticated;
 `GET /v1/models` returns a single model entry for litellm health checks; the
 gateway row is `qwen3-tts`.
 Errors use the OpenAI error envelope with `400`, `401`, `404` or `500`.
@@ -97,6 +101,14 @@ request; a long phrase delays the next one. There is no queue limit.
 **No streaming and no MP3.** `server.py` returns the complete waveform; litellm
 and the client buffer the whole WAV. This is the CustomVoice 1.7B non-streaming
 API; the upstream streaming mode is not wired.
+
+**LiteLLM drops extra speech fields.** `litellm.main.speech()` only forwards
+`response_format`, `speed` and `instructions`, so `language`, `temperature`,
+`top_p` and `seed` never reach the provider. Through the gateway `language`
+silently became `auto`: on a long Russian prompt with `temperature=0.3`,
+`top_p=0.7` and `seed=42` that produced 57 s of audio against 8.56 s direct
+(2026-12-18). The `tts_sampling` startup hook patches `speech()` and
+`OpenAIChatCompletion.audio_speech()` to pass those fields through `extra_body`.
 
 **`127.0.0.1:8099` is not reachable from the litellm container.** Litellm uses
 `http://host.docker.internal:8099/v1`; the `br-+` rule in the module and the
