@@ -1,5 +1,5 @@
 {
-  name = "tts";
+  name = "qwen3-tts";
   provider = "local";
   upstream = "openai/tts";
   mode = "audio_speech";

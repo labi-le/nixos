@@ -1072,7 +1072,7 @@ A key reaches a Model Access Group by carrying the group name in its own
 it inherits. Two groups exist, and both are declared in code rather than through
 `/access_group/new`, which only manages models added to the database:
 
-- `voice` on `stt` and `tts` (`modules/litellm/models/{stt,tts}.nix`).
+- `voice` on `gigaam-v4` and `qwen3-tts` (`modules/litellm/models/{stt,tts}.nix`).
 - `opencode-go` on every OpenCode deployment: the paid pool gets it from
   `poolDeployment` in `models/default.nix`, and the free models the price sync
   layers on at container start get it from `model_info_of` in
@@ -1081,7 +1081,7 @@ it inherits. Two groups exist, and both are declared in code rather than through
 
 `all-proxy-models` and an empty list both mean "no restriction at this layer",
 which makes any access group redundant beside them: a key carrying
-`["all-proxy-models","voice"]` already reaches `stt` and `tts`. A key restricted
+`["all-proxy-models","voice"]` already reaches `gigaam-v4` and `qwen3-tts`. A key restricted
 to `["voice","opencode-go"]` reaches only those two groups, so the ChatGPT,
 Gemini and Mimo groups answer `403 key_model_access_denied` for it.
 `POST /key/update` replaces the whole list, so a rescope that omits
@@ -1336,31 +1336,40 @@ agenix: litellm rewrites it whenever it refreshes, so a secret managed by the
 repo would be overwritten in place. Deleting the volume means one more device
 login.
 
-## Audio transcription
+## Audio models
 
-`stt` (`models/stt.nix`) declares `provider = "local"`,
+The two audio groups carry model-specific names, with `stt` and `tts` kept as
+hidden aliases. `router_settings.model_group_alias` in `config.nix` maps each
+old name to its group with `hidden: true`, which suppresses it in `/v1/models`
+and `/model_group/info` while leaving calls by that name working. An alias
+resolves *before* litellm's key-permission check and appends its target to the
+candidate names, so a key scoped to `["voice"]` reaches the group through
+either name; the reverse direction is what makes the alias worth keeping,
+because clients pinned the short names while the groups were named after the
+generic capability rather than the model inside.
+
+`gigaam-v4` (`models/stt.nix`) declares `provider = "local"`,
 `model_info.mode = "audio_transcription"`, and the upstream `openai/naberius`
 at `http://host.docker.internal:8098/v1`, priced at zero, with
 `api_key = os.environ/NABERIUS_API_KEY` from the stt module's agenix
 secret. Provider groups name an environment variable instead of a literal
 `apiKey`. The host-side service is in `modules/stt`; contract and
-measurements are in `docs/stt.md`. The Python `gigaam-v4` service was
-replaced by the Rust one and its row is gone.
+measurements are in `docs/stt.md`.
 The endpoint routes by `model` like chat, so
-`client.audio.transcriptions.create(model="stt", file=...)` works
+`client.audio.transcriptions.create(model="gigaam-v4", file=...)` works
 through `https://llm.labile.cc/v1`.
 
 omp uses the same row for dictation: `modules/omp/settings/providers.nix`
-declares `stt` as a custom `openai-transcriptions` model on the
+declares `gigaam-v4` as a custom `openai-transcriptions` model on the
 `llm-labile` provider, because litellm rich discovery drops every row whose
 mode is `audio_transcription`, and, on hosts that carry `llm-labile-env`,
-`modelRoles.dictation` selects `llm-labile/stt`. The native
+`modelRoles.dictation` selects `llm-labile/gigaam-v4`. The native
 `app.stt.toggle` keybinding is removed; the live `alt+s` is the WebSocket
 extension `modules/omp/extensions/stream-dictation.ts`. The JSON and verbose
 responses carry `usage: {type: "duration", seconds: ...}` because omp's STT
 schema rejects the null usage litellm emits when the upstream omits it.
 
-`tts` (`models/tts.nix`) declares `provider = "local"`,
+`qwen3-tts` (`models/tts.nix`) declares `provider = "local"`,
 `model_info.mode = "audio_speech"`, and the upstream `openai/tts` at
 `http://host.docker.internal:8099/v1`, priced at zero, with
 `api_key = os.environ/TTS_API_KEY` from the tts module's agenix secret. The
@@ -1456,14 +1465,16 @@ and host timings for it live in `docs/routes-notes.md` § gigaam.
   `litellm-chatgpt-login` repairs.
 - Transcription through the proxy:
   `curl -s https://llm.labile.cc/v1/audio/transcriptions -H "Authorization:
-  Bearer $KEY" -F file=@x.wav -F model=stt` → `{"text":"…"}`. A
+  Bearer $KEY" -F file=@x.wav -F model=gigaam-v4` → `{"text":"…"}`. The
+  alias still answers: `-F model=stt` behaves identically; a `400 Invalid
+  model name` means `model_group_alias` lost its `stt` entry. A
   connection timeout means the `br-+` firewall rule or
   `host.docker.internal` is missing; `502` means `systemctl status stt` is
   not active.
 - Speech synthesis through the proxy:
   `curl -s https://llm.labile.cc/v1/audio/speech -H "Authorization: Bearer
   $KEY" -H 'Content-Type: application/json' -d
-  '{"model":"tts","input":"привет","voice":"vivian"}' --output speech.wav` →
+  '{"model":"qwen3-tts","input":"привет","voice":"vivian"}' --output speech.wav` →
   a valid WAV. A connection timeout means the `br-+` firewall rule or
   `host.docker.internal` is missing; `502` means `systemctl status tts` is not
   active; `400` naming the voice means the speaker is not one of the nine

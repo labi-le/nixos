@@ -2,7 +2,8 @@
 
 `modules/tts/default.nix` runs `modules/tts/server.py` as the systemd unit
 `tts` on port `8099`. `modules/litellm/models/tts.nix` exposes it as the
-litellm model `tts` (`model_info.mode = audio_speech`, upstream `openai/tts`).
+litellm model `qwen3-tts` (`model_info.mode = audio_speech`, upstream
+`openai/tts`); `tts` remains a hidden `model_group_alias`.
 The module is inert until a host sets `services.tts.enable`.
 
 ## Contract
@@ -11,7 +12,8 @@ The module is inert until a host sets `services.tts.enable`.
 JSON object: `input`, optional `voice` (default `vivian`, case-insensitive),
 `language` (default `auto`), `instructions`, `response_format` (`wav` or
 `pcm`, default `wav`). `model` is ignored. `GET /health` is unauthenticated;
-`GET /v1/models` returns a single `tts` model entry for litellm health checks.
+`GET /v1/models` returns a single model entry for litellm health checks; the
+gateway row is `qwen3-tts`.
 Errors use the OpenAI error envelope with `400`, `401`, `404` or `500`.
 
 Voices: `aiden`, `dylan`, `eric`, `ono_anna`, `ryan`, `serena`, `sohee`,
@@ -142,10 +144,12 @@ All WAVs are 24 kHz mono PCM16 and non-silent.
 - Through the proxy:
   `curl -s https://llm.labile.cc/v1/audio/speech -H "Authorization: Bearer
   $LLM_KEY" -H 'Content-Type: application/json' -d
-  '{"model":"tts","input":"Привет","voice":"vivian","instructions":"Говори
-  весело"}' --output x.wav` → the same WAV. A `400 Invalid model name` means
-  `models/default.nix` lost the `tts.nix` import; a connection timeout means
-  the `br-+` rule or `host.docker.internal` is missing.
+  '{"model":"qwen3-tts","input":"Привет","voice":"vivian","instructions":"Говори
+  весело"}' --output x.wav` → the same WAV, and `"model":"tts"` answers
+  identically through the hidden alias. A `400 Invalid model name` means
+  `models/default.nix` lost the `tts.nix` import or `config.nix` lost the
+  `tts` alias entry; a connection timeout means the `br-+` rule or
+  `host.docker.internal` is missing.
 - `journalctl -u tts -f` shows `tts: synthesized ...` with elapsed seconds
   for each request and `tts: loaded ...` once at startup.
 

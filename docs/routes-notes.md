@@ -238,7 +238,8 @@ bridge as `host.docker.internal` (the `br-+` rule lives in the module).
 stripped. The module is inert until a host sets `services.stt.enable`, and
 8098 is exclusive, so the `./../modules/gigaam` import has to leave the host in
 the same change. The litellm row is `modules/litellm/models/stt.nix`: exposed
-name `stt`, upstream `openai/naberius`, key `NABERIUS_API_KEY` from
+name `gigaam-v4` (`stt` survives as a hidden `model_group_alias`), upstream
+`openai/naberius`, key `NABERIUS_API_KEY` from
 `secrets/naberius-env.age` (recipient in `agenix-rules.nix`). `executionProvider`
 defaults to `cpu`; selecting `rocm` reproduces the NaN encoder on `gfx1031`.
 `/var/lib/stt` must already hold the ONNX export and tokenizers; nothing is
@@ -251,8 +252,9 @@ downloaded at start. Runtime contract, gotchas and the measured numbers:
 
 `modules/tts/default.nix` runs `modules/tts/server.py` as the systemd unit
 `tts` on `8099`; `modules/litellm/models/tts.nix` exposes it as litellm model
-`tts` (`model_info.mode = audio_speech`, upstream `openai/tts`), priced at
-zero. Both the service and the litellm container mount
+`qwen3-tts` (`stt`/`tts` aliases are hidden entries in
+`router_settings.model_group_alias`; `model_info.mode = audio_speech`, upstream
+`openai/tts`), priced at zero. Both the service and the litellm container mount
 `secrets/tts-env.age` (`TTS_API_KEY`); the module is inert until
 `services.tts.enable`. GPU-only: `server.py` exits when
 `torch.cuda.is_available()` is false. The unit's `ExecStartPre` downloads 4.5

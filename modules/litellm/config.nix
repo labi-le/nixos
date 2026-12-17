@@ -17,6 +17,16 @@
     routing_strategy = "simple-shuffle";
     enable_weighted_failover = true;
     max_fallbacks = 2;
+    model_group_alias = {
+      stt = {
+        model = "gigaam-v4";
+        hidden = true;
+      };
+      tts = {
+        model = "qwen3-tts";
+        hidden = true;
+      };
+    };
   };
   litellm_settings = {
     telemetry = false;

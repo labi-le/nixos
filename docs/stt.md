@@ -2,7 +2,8 @@
 
 `modules/stt/default.nix` runs the Rust `naberius` binary as the systemd unit
 `stt` on port `8098`; `modules/litellm/models/stt.nix` is the litellm row that
-proxies to it. It is the replacement for the Python `modules/gigaam` service
+proxies to it as the model `gigaam-v4` (the short name `stt` survives as a
+hidden `model_group_alias`). It is the replacement for the Python `modules/gigaam` service
 and shares its port and nginx location. The module is inert until a host sets
 `services.stt.enable`; importing it only declares the options and the secret.
 
@@ -132,10 +133,12 @@ in 0.379 s and 71 s in 3.10 s on CPU, and the warm ROCm batch did 0.162 s and
   route the binary has not implemented.
 - Through the proxy:
   `curl -s https://llm.labile.cc/v1/audio/transcriptions -H "Authorization:
-  Bearer $KEY" -F file=@x.wav -F model=stt` → the same text. A
+  Bearer $KEY" -F file=@x.wav -F model=gigaam-v4` → the same text, and
+  `model=stt` answers identically through the hidden alias. A
   connection timeout means the `br-+` rule or `host.docker.internal` is
   missing; `400 Invalid model name` means `models/default.nix` lost the
-  import; `502` means the unit is down.
+  import or `config.nix` lost the `stt` alias entry; `502` means the unit is
+  down.
 - Streaming through the public path: hold `alt+s` (the omp extension opens
   `wss://llm.labile.cc/v1/audio/stream`) with `journalctl -u stt -f`
   open. A `401` in the nginx log is litellm rejecting the gateway key; a
