@@ -12,7 +12,8 @@ let
     (import ./gpt-6-luna.nix)
     (import ./gpt-6.1-sol.nix)
     (import ./mimo-v2.6-pro.nix)
-    (import ./naberius-gigaam.nix)
+    (import ./stt.nix)
+    (import ./tts.nix)
   ] ++ (import ./byesu-gemini.nix);
 
   zenGroupNames = map (group: group.name) (
@@ -73,9 +74,12 @@ let
     ];
 
   metadata = group:
-    if (group.mode or null) == "audio_transcription" then {
+    if builtins.elem (group.mode or null) [ "audio_transcription" "audio_speech" ] then {
       mode = group.mode;
       cooldown_time = 0;
+    }
+    // lib.optionalAttrs ((group.mode or null) == "audio_speech") {
+      health_check_voice = group.healthCheckVoice or "vivian";
     } else {
       max_input_tokens = group.maxInputTokens;
       max_output_tokens = group.maxOutputTokens;

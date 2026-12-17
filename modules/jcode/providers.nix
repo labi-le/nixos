@@ -11,7 +11,9 @@ let
   };
 
   poolModels = map poolModel (
-    builtins.filter (group: (group.mode or null) != "audio_transcription") poolCatalog.groups
+    builtins.filter (
+      group: !(builtins.elem (group.mode or null) [ "audio_transcription" "audio_speech" ])
+    ) poolCatalog.groups
   );
 
   hasLlmLabileSecret = (config.age.secrets.llm-labile-env or null) != null;

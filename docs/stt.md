@@ -1,11 +1,10 @@
-# naberius — GigaAM v4 ASR on 8098
+# stt: GigaAM v4 ASR on 8098
 
-`modules/naberius/default.nix` runs the Rust `naberius` binary as a systemd
-unit on port `8098`; `modules/litellm/models/naberius-gigaam.nix` is the
-litellm row that proxies to it. It is the replacement for the Python
-`modules/gigaam` service and shares its port and nginx location. The module is
-inert until a host sets `services.naberius.enable`; importing it only declares
-the options and the secret.
+`modules/stt/default.nix` runs the Rust `naberius` binary as the systemd unit
+`stt` on port `8098`; `modules/litellm/models/stt.nix` is the litellm row that
+proxies to it. It is the replacement for the Python `modules/gigaam` service
+and shares its port and nginx location. The module is inert until a host sets
+`services.stt.enable`; importing it only declares the options and the secret.
 
 ## Contract
 
@@ -40,7 +39,7 @@ and the inference lock are shared, and a bounded queue admits sessions instead
 of rejecting the second one with `busy`; a long batch therefore delays the
 next stream packet.
 
-The litellm deployment is `model_name = naberius-gigaam`,
+The litellm deployment is `model_name = stt`,
 `model = openai/naberius`, `api_base = http://host.docker.internal:8098/v1`,
 `model_info.mode = audio_transcription`, priced at zero. That is the documented
 shape for a custom OpenAI-compatible transcription endpoint
@@ -48,7 +47,7 @@ shape for a custom OpenAI-compatible transcription endpoint
 
 ## Model directory
 
-`/var/lib/naberius` is a `DynamicUser` StateDirectory, passed as
+`/var/lib/stt` is a `DynamicUser` StateDirectory, passed as
 `NABERIUS_MODEL_DIR`. It must already contain the ONNX export and its
 tokenizers when the unit starts: the `v4_rnnt_dynamic_*` graphs and
 `*_tokenizer.model` files produced by `tools/export_onnx.py` in the naberius
@@ -61,13 +60,13 @@ correct directory may take to load.
 ## Gotchas
 
 **The port is exclusive.** `modules/gigaam` binds the same `8098`, so enabling
-naberius while the gigaam import is still in the host leaves one of them in a
+stt while the gigaam import is still in the host leaves one of them in a
 restart loop with `Address already in use`, and litellm talks to whichever won.
 
 **`127.0.0.1:8098` is the container's own loopback, not the host's.** The
 litellm container reaches the service as `host.docker.internal`; the
 `--add-host` flag in `modules/litellm/default.nix` and the `br-+` firewall rule
-in the naberius module are both load-bearing. Without them the proxy reports a
+in the stt module are both load-bearing. Without them the proxy reports a
 connection timeout, not an error from the service.
 
 **The WebSocket arrives without the bearer key.** `modules/nginx.nix` clears
@@ -80,7 +79,7 @@ bounds that.
 
 **ROCm is not the default.** ONNX Runtime's ROCm provider produced NaN encoder
 output on this RX 6700 XT (`gfx1031`) during the spike, so
-`services.naberius.executionProvider` defaults to `cpu`. The option still
+`services.stt.executionProvider` defaults to `cpu`. The option still
 selects `rocm`, adding `video` and the `/dev/kfd` and `/dev/dri` device rules;
 selecting it today reproduces the NaN, not the warm GPU timings below.
 
@@ -115,10 +114,10 @@ in 0.379 s and 71 s in 3.10 s on CPU, and the warm ROCm batch did 0.162 s and
 
 ## Verify
 
-- `systemctl status naberius` → `active (running)`. A restart loop with
+- `systemctl status stt` → `active (running)`. A restart loop with
   `Address already in use` means the gigaam import is still present; a unit
   stuck `activating` means the model directory is incomplete;
-  `services.naberius.package` unset fails evaluation, not the unit.
+  `services.stt.package` unset fails evaluation, not the unit.
 - `ss -ltnp | grep ':8098'` → `0.0.0.0:8098` owned by `naberius`. A
   `127.0.0.1:8098` listener means litellm will time out on
   `host.docker.internal`.
@@ -133,12 +132,12 @@ in 0.379 s and 71 s in 3.10 s on CPU, and the warm ROCm batch did 0.162 s and
   route the binary has not implemented.
 - Through the proxy:
   `curl -s https://llm.labile.cc/v1/audio/transcriptions -H "Authorization:
-  Bearer $KEY" -F file=@x.wav -F model=naberius-gigaam` → the same text. A
+  Bearer $KEY" -F file=@x.wav -F model=stt` → the same text. A
   connection timeout means the `br-+` rule or `host.docker.internal` is
   missing; `400 Invalid model name` means `models/default.nix` lost the
   import; `502` means the unit is down.
 - Streaming through the public path: hold `alt+s` (the omp extension opens
-  `wss://llm.labile.cc/v1/audio/stream`) with `journalctl -u naberius -f`
+  `wss://llm.labile.cc/v1/audio/stream`) with `journalctl -u stt -f`
   open. A `401` in the nginx log is litellm rejecting the gateway key; a
   handshake that returns `101` with no session in the journal never reached
   the service.

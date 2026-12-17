@@ -1,0 +1,236 @@
+import hmac
+import io
+import json
+import os
+import threading
+import time
+import traceback
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+os.environ.setdefault("HF_HUB_OFFLINE", "1")
+os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
+os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
+os.environ.setdefault("HSA_TOOLS_DISABLE_REGISTER", "1")
+os.environ.setdefault("TORCH_DISABLE_NATIVE_JIT", "1")
+
+import numpy as np
+import soundfile as sf
+import torch
+from qwen_tts import Qwen3TTSModel
+
+torch.backends.cudnn.enabled = False
+
+MODEL_DIR = os.environ.get("TTS_MODEL_DIR", "/var/lib/tts/model")
+BIND_ADDR = os.environ.get("TTS_BIND_ADDR", "0.0.0.0:8099")
+API_KEY = os.environ.get("TTS_API_KEY")
+DEFAULT_VOICE = "vivian"
+
+if not API_KEY:
+    raise SystemExit("TTS_API_KEY is not set")
+
+if not torch.cuda.is_available():
+    print(
+        f"tts: cuda unavailable hip={getattr(torch.version, 'hip', None)} "
+        f"uid={os.getuid()} groups={os.getgroups()} home={os.environ.get('HOME')!r}",
+        flush=True,
+    )
+    for path in ("/dev/kfd", "/dev/dri/card1", "/dev/dri/renderD128"):
+        try:
+            fd = os.open(path, os.O_RDWR)
+            os.close(fd)
+            print(f"tts: open {path} ok", flush=True)
+        except OSError as error:
+            print(f"tts: open {path} failed: {error}", flush=True)
+    raise SystemExit("PyTorch reports no ROCm GPU; refusing to run on CPU")
+
+device_name = torch.cuda.get_device_name(0)
+hip_version = getattr(torch.version, "hip", None)
+dtype = torch.float16
+model = Qwen3TTSModel.from_pretrained(
+    MODEL_DIR,
+    device_map="cuda:0",
+    dtype=dtype,
+    local_files_only=True,
+)
+SUPPORTED_VOICES = sorted(model.get_supported_speakers() or [DEFAULT_VOICE])
+SUPPORTED_LANGUAGES = sorted(model.get_supported_languages() or ["auto"])
+GENERATE_LOCK = threading.Lock()
+
+print(
+    f"tts: loaded {MODEL_DIR} on {device_name} hip={hip_version} dtype={dtype} "
+    f"voices={SUPPORTED_VOICES} languages={SUPPORTED_LANGUAGES}",
+    flush=True,
+)
+
+
+class ClientError(ValueError):
+    pass
+
+
+def synthesize(body):
+    text = body.get("input")
+    if not isinstance(text, str) or not text.strip():
+        raise ClientError("input must be a non-empty string")
+
+    voice = body.get("voice") or DEFAULT_VOICE
+    if not isinstance(voice, str):
+        raise ClientError("voice must be a string")
+    voice = voice.lower()
+    if voice not in SUPPORTED_VOICES:
+        raise ClientError(f"unsupported voice: {voice}; supported: {', '.join(SUPPORTED_VOICES)}")
+
+    language = body.get("language") or "auto"
+    if not isinstance(language, str):
+        raise ClientError("language must be a string")
+    language = language.lower()
+    if language not in SUPPORTED_LANGUAGES:
+        raise ClientError(
+            f"unsupported language: {language}; supported: {', '.join(SUPPORTED_LANGUAGES)}"
+        )
+
+    instructions = body.get("instructions")
+    if instructions is not None and not isinstance(instructions, str):
+        raise ClientError("instructions must be a string")
+
+    response_format = body.get("response_format") or "wav"
+    if response_format not in ("wav", "pcm"):
+        raise ClientError("unsupported response_format; supported: wav, pcm")
+
+    with GENERATE_LOCK:
+        wavs, sample_rate = model.generate_custom_voice(
+            text=text,
+            language=language,
+            speaker=voice,
+            instruct=instructions or None,
+        )
+
+    wav = np.asarray(wavs[0], dtype=np.float32)
+    if not np.isfinite(wav).all():
+        raise RuntimeError("synthesized audio contains NaN or infinity")
+
+    if response_format == "pcm":
+        pcm = (np.clip(wav, -1.0, 1.0) * 32767.0).astype("<i2").tobytes()
+        return pcm, "audio/pcm"
+
+    buf = io.BytesIO()
+    sf.write(buf, wav, sample_rate, format="WAV", subtype="PCM_16")
+    return buf.getvalue(), "audio/wav"
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        print(f"tts: {self.address_string()} {fmt % args}", flush=True)
+
+    def send_json(self, status, payload):
+        data = json.dumps(payload).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def send_error_json(self, status, message, error_type="invalid_request_error", code=None):
+        self.send_json(
+            status,
+            {
+                "error": {
+                    "message": message,
+                    "type": error_type,
+                    "param": None,
+                    "code": code,
+                }
+            },
+        )
+
+    def authorized(self):
+        auth = self.headers.get("Authorization", "")
+        return hmac.compare_digest(auth, f"Bearer {API_KEY}")
+
+    def do_GET(self):
+        path = self.path.split("?", 1)[0]
+        if path == "/health":
+            self.send_json(
+                200,
+                {
+                    "status": "ok",
+                    "device": device_name,
+                    "hip": hip_version,
+                    "dtype": str(dtype),
+                    "voices": SUPPORTED_VOICES,
+                    "languages": SUPPORTED_LANGUAGES,
+                },
+            )
+            return
+        if path in ("/v1/models", "/models"):
+            self.send_json(
+                200,
+                {
+                    "object": "list",
+                    "data": [
+                        {
+                            "id": "tts",
+                            "object": "model",
+                            "created": 0,
+                            "owned_by": "tts",
+                        }
+                    ],
+                },
+            )
+            return
+        self.send_error_json(404, "not found")
+
+    def do_POST(self):
+        path = self.path.split("?", 1)[0]
+        if path != "/v1/audio/speech":
+            self.send_error_json(404, "not found")
+            return
+        if not self.authorized():
+            self.send_error_json(401, "Invalid API key", code="invalid_api_key")
+            return
+
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            self.send_error_json(400, "invalid Content-Length")
+            return
+        if length <= 0 or length > 1_048_576:
+            self.send_error_json(400, "request body must be between 1 byte and 1 MiB")
+            return
+
+        try:
+            body = json.loads(self.rfile.read(length))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            self.send_error_json(400, "request body must be valid JSON")
+            return
+        if not isinstance(body, dict):
+            self.send_error_json(400, "request body must be a JSON object")
+            return
+
+        started = time.monotonic()
+        try:
+            audio, content_type = synthesize(body)
+        except ClientError as error:
+            self.send_error_json(400, str(error))
+            return
+        except Exception as error:
+            traceback.print_exc()
+            self.send_error_json(500, f"synthesis failed: {error}", error_type="server_error")
+            return
+
+        elapsed = time.monotonic() - started
+        print(
+            f"tts: synthesized voice={body.get('voice') or DEFAULT_VOICE} "
+            f"format={body.get('response_format') or 'wav'} bytes={len(audio)} in {elapsed:.2f}s",
+            flush=True,
+        )
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(audio)))
+        self.end_headers()
+        self.wfile.write(audio)
+
+
+host, _, port = BIND_ADDR.rpartition(":")
+server = ThreadingHTTPServer((host or "0.0.0.0", int(port)), Handler)
+print(f"tts: listening on {BIND_ADDR}", flush=True)
+server.serve_forever()

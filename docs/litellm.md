@@ -1272,31 +1272,38 @@ login.
 
 ## Audio transcription
 
-`naberius-gigaam` (`models/naberius-gigaam.nix`) declares `provider = "local"`,
+`stt` (`models/stt.nix`) declares `provider = "local"`,
 `model_info.mode = "audio_transcription"`, and the upstream `openai/naberius`
 at `http://host.docker.internal:8098/v1`, priced at zero, with
-`api_key = os.environ/NABERIUS_API_KEY` from the naberius module's agenix
+`api_key = os.environ/NABERIUS_API_KEY` from the stt module's agenix
 secret. Provider groups name an environment variable instead of a literal
-`apiKey`. The host-side service is in `modules/naberius`; contract and
-measurements are in `docs/naberius.md`. The Python `gigaam-v4` service was
+`apiKey`. The host-side service is in `modules/stt`; contract and
+measurements are in `docs/stt.md`. The Python `gigaam-v4` service was
 replaced by the Rust one and its row is gone.
 The endpoint routes by `model` like chat, so
-`client.audio.transcriptions.create(model="naberius-gigaam", file=...)` works
+`client.audio.transcriptions.create(model="stt", file=...)` works
 through `https://llm.labile.cc/v1`.
 
 omp uses the same row for dictation: `modules/omp/settings/providers.nix`
-declares `naberius-gigaam` as a custom `openai-transcriptions` model on the
+declares `stt` as a custom `openai-transcriptions` model on the
 `llm-labile` provider, because litellm rich discovery drops every row whose
 mode is `audio_transcription`, and, on hosts that carry `llm-labile-env`,
-`modelRoles.dictation` selects `llm-labile/naberius-gigaam`. The native
+`modelRoles.dictation` selects `llm-labile/stt`. The native
 `app.stt.toggle` keybinding is removed; the live `alt+s` is the WebSocket
 extension `modules/omp/extensions/stream-dictation.ts`. The JSON and verbose
 responses carry `usage: {type: "duration", seconds: ...}` because omp's STT
 schema rejects the null usage litellm emits when the upstream omits it.
 
-The service is CPU-only and priced at zero, so its calls do not consume a key's
-budget. Model choice, accuracy figures and host timings live in
-`docs/routes-notes.md` § gigaam.
+`tts` (`models/tts.nix`) declares `provider = "local"`,
+`model_info.mode = "audio_speech"`, and the upstream `openai/tts` at
+`http://host.docker.internal:8099/v1`, priced at zero, with
+`api_key = os.environ/TTS_API_KEY` from the tts module's agenix secret. The
+host-side service is in `modules/tts`; contract and measurements are in
+`docs/tts.md`. `POST /v1/audio/speech` accepts `model`, `input`, `voice`,
+`instructions`, `language` and `response_format` (`wav` or `pcm`).
+Both audio rows are priced at zero, so their calls do not consume a key's
+budget. The transcription service runs on CPU; model choice, accuracy figures
+and host timings for it live in `docs/routes-notes.md` § gigaam.
 
 ## Verify
 
@@ -1379,10 +1386,18 @@ budget. Model choice, accuracy figures and host timings live in
   `litellm-chatgpt-login` repairs.
 - Transcription through the proxy:
   `curl -s https://llm.labile.cc/v1/audio/transcriptions -H "Authorization:
-  Bearer $KEY" -F file=@x.wav -F model=naberius-gigaam` → `{"text":"…"}`. A
+  Bearer $KEY" -F file=@x.wav -F model=stt` → `{"text":"…"}`. A
   connection timeout means the `br-+` firewall rule or
-  `host.docker.internal` is missing; `502` means `systemctl status naberius` is
+  `host.docker.internal` is missing; `502` means `systemctl status stt` is
   not active.
+- Speech synthesis through the proxy:
+  `curl -s https://llm.labile.cc/v1/audio/speech -H "Authorization: Bearer
+  $KEY" -H 'Content-Type: application/json' -d
+  '{"model":"tts","input":"привет","voice":"vivian"}' --output speech.wav` →
+  a valid WAV. A connection timeout means the `br-+` firewall rule or
+  `host.docker.internal` is missing; `502` means `systemctl status tts` is not
+  active; `400` naming the voice means the speaker is not one of the nine
+  presets.
 - Trap: `systemctl cat docker-litellm` prints the unit, not the `docker run`
   line — the arguments are in the `ExecStart` script it points at. Use that
   script path, or `docker inspect litellm` for the effective mounts and

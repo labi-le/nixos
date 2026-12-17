@@ -1,5 +1,5 @@
 {
-  name = "naberius-gigaam";
+  name = "stt";
   provider = "local";
   upstream = "openai/naberius";
   mode = "audio_transcription";

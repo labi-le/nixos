@@ -16,7 +16,8 @@ in
     ./../modules/base.nix
     ./../modules/nginx.nix
     ./../modules/litellm
-    ./../modules/naberius
+    ./../modules/stt
+    ./../modules/tts
     ./../modules/buer
     ./../modules/drive.nix
     ./../modules/kernel-server.nix
@@ -50,7 +51,8 @@ in
 
   services.btop.enable = true;
 
-  services.naberius.enable = true;
+  services.stt.enable = true;
+  services.tts.enable = true;
 
   network = {
     enableFirewall = true;

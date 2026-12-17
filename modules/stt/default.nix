@@ -6,14 +6,14 @@
 }:
 
 let
-  cfg = config.services.naberius;
+  cfg = config.services.stt;
   port = 8098;
   modelDir = "${builtins.storePath "/nix/store/gfcaxsphw76a1h7v9xpldi360lp9v1l7-onnx"}";
   onnxruntime = pkgs.callPackage ../../pkgs/onnxruntime-1.23.2.nix { };
 in
 {
-  options.services.naberius = {
-    enable = lib.mkEnableOption "the naberius GigaAM transcription service";
+  options.services.stt = {
+    enable = lib.mkEnableOption "the stt GigaAM speech-to-text service";
 
     package = lib.mkOption {
       type = lib.types.package;
@@ -51,8 +51,8 @@ in
       };
     }
     (lib.mkIf cfg.enable {
-    systemd.services.naberius = {
-      description = "naberius GigaAM v4 transcription service";
+    systemd.services.stt = {
+      description = "stt GigaAM v4 speech-to-text service";
       wantedBy = [ "multi-user.target" ];
       wants = [ "network-online.target" ];
       after = [ "network-online.target" ];
@@ -67,7 +67,7 @@ in
         EnvironmentFile = config.age.secrets.naberius-env.path;
         ExecStart = "${cfg.package}/bin/naberius";
         DynamicUser = true;
-        StateDirectory = "naberius";
+        StateDirectory = "stt";
         StateDirectoryMode = "0750";
         Restart = "always";
         RestartSec = 5;

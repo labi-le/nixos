@@ -90,7 +90,8 @@ in
           config.age.secrets.byesu-env.path
           dbEnv
         ]
-        ++ lib.optional (config.services ? naberius) config.age.secrets.naberius-env.path;
+        ++ lib.optional (config.services ? stt) config.age.secrets.naberius-env.path
+        ++ lib.optional (config.services ? tts) config.age.secrets.tts-env.path;
       environment = {
         PYTHONPATH = "/app";
         LITELLM_WORKER_STARTUP_HOOKS = "opencode_go_usage:install_usage_route,opencode_session:install_session_forwarder,reasoning_params:install_reasoning_effort_params,stream_gate:install_stream_gate,byesu_provider:install_byesu_provider,chatgpt_guard:install_chatgpt_guard,gemini_access:install_gemini_access";
