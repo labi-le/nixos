@@ -808,24 +808,38 @@ parsed, and that is why its catalog also advertises image and video ids
 (`black-forest-labs/*`, `bytedance/seedream-*`, `bytedance/seedance-*`)
 alongside chat models.
 
-### Access to Gemini models
+### Access to byesu models
 
-Every model whose last path segment starts with `gemini` is reserved for the
-master key and three aliases: `labile`, `pr-reviewer` and `buer-agent`. The hook
-`modules/litellm/gemini-access.py` is another `LITELLM_WORKER_STARTUP_HOOKS`
-entry: `async_pre_call_hook` looks at the requested model's last path segment,
-admits the master key by role (`proxy_admin` / `proxy_admin_viewer`) and keys
-whose alias is in `GEMINI_ALLOWED_ALIASES`, and answers every other key with
-`403 invalid_request_error` naming the allowed aliases. There is no counter and
-no state file: the hook is a gate, not a quota. The prefix matches the four
-byesu groups and any Gemini group added later.
+The whole byesu roster is one Model Access Group, `byesu`, with no hand-kept
+list behind it. `modules/litellm/byesu-rosters.py` reads
+`https://ru.byesu.com/v1/models` with the `BYESU_API_KEY` from
+`secrets/byesu-env.age`, writes the 92 ids to `/tmp/litellm/byesu-models.json`,
+and `runtime-config.py` renders one deployment per id with
+`model_info.access_groups = ["byesu"]` at container start. The unit
+`litellm-byesu-rosters` runs before `docker-litellm` and repeats daily on
+`litellm-byesu-rosters.timer`; a roster change needs no rebuild, only the
+restart the script performs after rewriting the snapshot.
 
-Measured 2026-12-11 on the deployed proxy: a throwaway key outside the list
-answers `403` for `gemini-4-argon`, `gemini-4-carbon-medium`,
-`gemini-4-hydrogen-medium` and `gemini-4-neon-medium`, with `spend = 0` and no
-spend-log row. Before this gate covered the whole family, only
-`gemini-4-argon` was restricted and the other three groups were callable by any
-unrestricted key.
+Two things the roster forces. Four ids already name a group served by another
+provider (`deepseek-v4.1-flash`, `gpt-6-astra`, `gpt-6-luna`,
+`gpt-6.1-sol`), and litellm merges deployments that share `model_name`, so the
+byesu rows are published as `byesu-<id>` while their `litellm_params.model`
+keeps the upstream id; deduplication is keyed on that upstream id under
+`api_base = https://ru.byesu.com/v1`, which is what makes a second render a
+no-op. The roster also carries image and video rows (`gpt-image-*`,
+`seedream-5.5`, `muse-video`, `gemini-nano-banana-*`): they advertise
+`supported_endpoint_types: ["openai"]`, so they are chat-incompatible in
+practice but are published all the same, and a client that sends chat to them
+gets the upstream's error rather than a routing one.
+
+Every byesu row is priced at zero because byesu exposes no machine-readable
+price; the metadata is the same for all of them (`1048576` input, `65536`
+output, reasoning `low`/`medium`/`high`, vision and tools). The previous
+hand-written `gemini-4-argon`, `gemini-4-carbon-medium`,
+`gemini-4-hydrogen-medium` and `gemini-4-neon-medium` groups and the
+`gemini-access.py` alias gate are gone: a key reaches gemini through membership
+in `byesu`, so a key restricted to `["voice","opencode-go"]` answers `403
+key_model_access_denied` for those ids without a hook.
 
 ## Keys and usage from the command line
 
@@ -1160,9 +1174,9 @@ print(r.cooldown_cache.get_active_cooldowns(
     model_ids=[d["model_info"]["id"] for d in r.model_list], parent_otel_span=None))'
 ```
 
-The filter is load-bearing: the catalog now carries `byesu/gemini-4-argon`, and
-a bare `python3 -c` has none of the proxy's startup hooks, so a Router over the
-whole `model_list` dies with `LLM Provider NOT provided` before it can bench
+The filter is load-bearing: the catalog now carries 92 `byesu/*` deployments,
+and a bare `python3 -c` has none of the proxy's startup hooks, so a Router over
+the whole `model_list` dies with `LLM Provider NOT provided` before it can bench
 anything. A pool deployment is enough — the poller benches through the same
 call. Expected output is one tuple: the deployment id plus
 `{'exception_received': 'probe', 'status_code': '429', 'timestamp':
@@ -1413,14 +1427,18 @@ and host timings for it live in `docs/routes-notes.md` § gigaam.
   upstream shows account switches at 15, 15, 20, 20 and 25 s intervals and keeps
   going instead of returning `408`. A `429 all_deployments_in_cooldown` still
   means a bench crept back in.
-- The Gemini access gate is installed: `docker logs litellm 2>&1 | grep
-  'gemini access'` → `gemini access: gemini-* models limited to the master key
-  and aliases ['buer-agent', 'labile', 'pr-reviewer']`. A key outside that list
-  answers `403` with `"type": "invalid_request_error"` and a message naming the
-  aliases for every `gemini-*` model; the master key and the three aliases pass
-  the gate and reach byesu (`503` until byesu serves `gemini-4-argon`). No line
-  means `LITELLM_WORKER_STARTUP_HOOKS` lost the entry or `gemini-access.py` is
-  not mounted, and every key can then call every Gemini group.
+- The byesu roster is rendered: `docker exec litellm python3 -c 'import
+  yaml,collections; ml=yaml.safe_load(open("/tmp/litellm-config.yaml"))["model_list"];
+  print(len({d["model_name"] for d in ml if (d["model_info"] or {}).get("access_groups")==["byesu"]}))'`
+  → the id count in `/tmp/litellm/byesu-models.json` (92 on 2026-12-17). Zero
+  means `runtime-config.py` did not find the snapshot, and a count below the
+  snapshot's means the name-collision prefix (`byesu-<id>`) is no longer unique.
+  `systemctl status litellm-byesu-rosters` names the last run; a failed unit
+  means byesu answered nothing or the verification restart did not come up.
+  `docker exec litellm python3 -c 'import yaml; ml=yaml.safe_load(open("/tmp/litellm-config.yaml"))["model_list"];
+  print(sum(1 for d in ml if (d["litellm_params"] or {}).get("api_base")=="https://ru.byesu.com/v1"))'`
+  → 92, and a second render adds none, because deduplication keys on the
+  upstream id under that `api_base`.
 - Provider limits are published:
   `cat /var/lib/prometheus-node-textfile-collector/litellm-provider-limits.prom`
   → seven pool accounts with three windows each, then the Codex block;
