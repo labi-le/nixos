@@ -1051,8 +1051,27 @@ free, so they appear in `/v1/models` even while the upstream refuses them.
 
 Keys with an empty `models` list or the `all-proxy-models` sentinel see the new
 groups; a key scoped to explicit model names answers `403 key_model_access_denied`
-until its scope is extended with `POST /key/update`. In the current database the
-only narrowly scoped key is `maksut` (`deepseek-v4.1-flash`).
+until its scope is extended with `POST /key/update`.
+
+A key reaches a Model Access Group by carrying the group name in its own
+`models` list, so the group is a scope a key can widen to, never a permission
+it inherits. Two groups exist, and both are declared in code rather than through
+`/access_group/new`, which only manages models added to the database:
+
+- `voice` on `stt` and `tts` (`modules/litellm/models/{stt,tts}.nix`).
+- `opencode-go` on every OpenCode deployment: the paid pool gets it from
+  `poolDeployment` in `models/default.nix`, and the free models the price sync
+  layers on at container start get it from `model_info_of` in
+  `runtime-config.py`. A free model the sync discovers later therefore lands in
+  the group without an edit here.
+
+`all-proxy-models` and an empty list both mean "no restriction at this layer",
+which makes any access group redundant beside them: a key carrying
+`["all-proxy-models","voice"]` already reaches `stt` and `tts`. A key restricted
+to `["voice","opencode-go"]` reaches only those two groups, so the ChatGPT,
+Gemini and Mimo groups answer `403 key_model_access_denied` for it.
+`POST /key/update` replaces the whole list, so a rescope that omits
+`all-proxy-models` narrows the key.
 
 The source moved on 2026-11-18: the Go docs page dropped its inline
 `<div slot="go">` table and now links token prices to the client-rendered console

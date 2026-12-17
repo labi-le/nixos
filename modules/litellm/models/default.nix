@@ -14,7 +14,8 @@ let
     (import ./mimo-v2.6-pro.nix)
     (import ./stt.nix)
     (import ./tts.nix)
-  ] ++ (import ./byesu-gemini.nix);
+  ]
+  ++ (import ./byesu-gemini.nix);
 
   zenGroupNames = map (group: group.name) (
     builtins.filter (group: group.provider == "opencode-go") declaredGroups
@@ -73,22 +74,33 @@ let
       (builtins.substring 20 12 hex)
     ];
 
-  metadata = group:
-    (if builtins.elem (group.mode or null) [ "audio_transcription" "audio_speech" ] then {
-      mode = group.mode;
-      cooldown_time = 0;
-    }
-    // lib.optionalAttrs ((group.mode or null) == "audio_speech") {
-      health_check_voice = group.healthCheckVoice or "vivian";
-    } else {
-      max_input_tokens = group.maxInputTokens;
-      max_output_tokens = group.maxOutputTokens;
-      supports_reasoning = group.reasoningEffortLevels != [ ];
-      reasoning_effort_levels = group.reasoningEffortLevels;
-      supports_vision = group.supportsVision;
-      supports_function_calling = group.supportsFunctionCalling;
-      cooldown_time = 0;
-    })
+  metadata =
+    group:
+    (
+      if
+        builtins.elem (group.mode or null) [
+          "audio_transcription"
+          "audio_speech"
+        ]
+      then
+        {
+          mode = group.mode;
+          cooldown_time = 0;
+        }
+        // lib.optionalAttrs ((group.mode or null) == "audio_speech") {
+          health_check_voice = group.healthCheckVoice or "vivian";
+        }
+      else
+        {
+          max_input_tokens = group.maxInputTokens;
+          max_output_tokens = group.maxOutputTokens;
+          supports_reasoning = group.reasoningEffortLevels != [ ];
+          reasoning_effort_levels = group.reasoningEffortLevels;
+          supports_vision = group.supportsVision;
+          supports_function_calling = group.supportsFunctionCalling;
+          cooldown_time = 0;
+        }
+    )
     // lib.optionalAttrs (group ? accessGroups) {
       access_groups = group.accessGroups;
     };
@@ -98,6 +110,7 @@ let
     model_info =
       metadata group
       // {
+        access_groups = [ "opencode-go" ];
         opencode_usage_metered = group.metered;
       }
       // lib.optionalAttrs (group.offPeakPricing != null) {
