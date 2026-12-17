@@ -94,6 +94,7 @@ def model_info_of(entry):
         "supports_function_calling": bool(entry.get("supports_function_calling")),
         "cooldown_time": 0,
         "opencode_usage_metered": False,
+        "access_groups": ["opencode-go"],
     }
 
 
