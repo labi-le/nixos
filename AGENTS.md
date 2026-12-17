@@ -14,7 +14,7 @@ You are a highly skilled software architect. Prioritize performance, reliability
 - Store worktrees under `.worktrees/`. If Git does not ignore that directory, add `.worktrees/` to `.gitignore` before creating the first worktree.
 - Perform edits, checks and requested commits inside the task worktree. Pass its absolute path to every subagent and require all subagent commands to run there.
 - Do not merge, push or delete the task branch automatically; integrate it only when the user requests it. Before running `make switch` from the main checkout, ensure the requested changes have been merged or otherwise applied there; commits left only in the worktree are not deployed.
-- Remove the worktree after integration with `git worktree remove`. Delete the task branch only after it is no longer needed.
+- After merging the task branch into `main`, remove the worktree with `git worktree remove` before finishing the task. This cleanup is mandatory. Delete the task branch only after it is no longer needed.
 
 # Agent Instructions
 
