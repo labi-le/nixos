@@ -734,9 +734,9 @@ hosts = ["server"]
 
 [[route]]
 group = "Server-Specific Modules"
-task = "tts speech synthesis (Qwen3-TTS 1.7B CustomVoice; OpenAI-compatible audio speech)"
+task = "tts speech synthesis (phenex C++/HIP Qwen3-TTS 1.7B CustomVoice; OpenAI-compatible audio speech)"
 doc = "docs/routes-notes.md#tts"
-paths = ["modules/tts/default.nix", "modules/tts/server.py", "modules/tts/download_model.py", "pkgs/qwen-tts.nix", "modules/litellm/models/tts.nix", "docs/tts.md"]
+paths = ["modules/tts/default.nix", "pkgs/phenex.nix", "modules/litellm/models/tts.nix", "docs/tts.md"]
 hosts = ["server"]
 
 [[route]]

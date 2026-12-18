@@ -8,45 +8,27 @@
 let
   cfg = config.services.tts;
   port = 8099;
-
-  ps = pkgs.python314Packages;
-  hf0 = ps.huggingface-hub_0;
-  torchRocm = ps.torchWithRocm;
-  tokenizers = (ps.tokenizers.override { huggingface-hub = hf0; }).overridePythonAttrs (old: {
-    doCheck = false;
-    nativeCheckInputs = [ ];
-    postUnpack = "";
-    postPatch = "";
-  });
-  accelerateRocm = (ps.accelerate.override {
-    torch = torchRocm;
-    huggingface-hub = hf0;
-  }).overridePythonAttrs (old: {
-    doCheck = false;
-    nativeCheckInputs = [ ];
-  });
-  transformers4 = (ps.transformers_4.override {
-    huggingface-hub = hf0;
-    tokenizers = tokenizers;
-  }).overridePythonAttrs (old: {
-    doCheck = false;
-    nativeCheckInputs = [ ];
-    pythonRelaxDeps = (old.pythonRelaxDeps or [ ]) ++ [ "tokenizers" ];
-    postPatch = (old.postPatch or "") + ''
-      substituteInPlace src/transformers/dependency_versions_table.py \
-        --replace-fail '"tokenizers": "tokenizers>=0.22.0,<=0.23.0"' '"tokenizers": "tokenizers>=0.22.0,<=0.23.3"'
-    '';
-    meta = old.meta // {
-      broken = false;
-    };
-  });
-  qwen-tts = ps.callPackage ../../pkgs/qwen-tts.nix {
-    torch = torchRocm;
-    accelerate = accelerateRocm;
-    huggingface-hub = hf0;
-    transformers = transformers4;
-  };
-  ttsPython = pkgs.python314.withPackages (_: [ qwen-tts ]);
+  phenex = pkgs.callPackage ../../pkgs/phenex.nix { };
+  modelDir = "/var/lib/tts/models-gguf";
+  talkerFile = "qwen-talker-1.7b-customvoice-Q8_0.gguf";
+  codecFile = "qwen-tokenizer-12hz-Q8_0.gguf";
+  downloadModels = pkgs.writeShellScript "tts-download-models" ''
+    set -euo pipefail
+    dir="''${TTS_MODEL_DIR:?}"
+    mkdir -p "$dir"
+    download() {
+      local name="$1"
+      local url="$2"
+      if [ -s "$dir/$name" ]; then
+        return
+      fi
+      local tmp="$dir/$name.part"
+      ${lib.getExe pkgs.curl} -fL --retry 3 --retry-delay 2 -o "$tmp" "$url"
+      mv "$tmp" "$dir/$name"
+    }
+    download "${talkerFile}" "https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF/resolve/main/${talkerFile}"
+    download "${codecFile}" "https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF/resolve/main/${codecFile}"
+  '';
 in
 {
   options.services.tts = {
@@ -73,20 +55,15 @@ in
         wants = [ "network-online.target" ];
         after = [ "network-online.target" ];
         environment = {
-          TTS_BIND_ADDR = "${cfg.bindAddress}:${toString port}";
-          TTS_MODEL_DIR = "/var/lib/tts/model";
-          TTS_MODEL_REPO = "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice";
-          HF_HOME = "/var/lib/tts/hf";
-          NUMBA_CACHE_DIR = "/var/lib/tts/numba";
-          HSA_OVERRIDE_GFX_VERSION = "10.3.0";
+          TTS_MODEL_DIR = modelDir;
+          TTS_HOST = cfg.bindAddress;
+          TTS_PORT = toString port;
           HSA_TOOLS_DISABLE_REGISTER = "1";
-          TORCH_DISABLE_NATIVE_JIT = "1";
-          PYTHONUNBUFFERED = "1";
         };
         serviceConfig = {
           EnvironmentFile = config.age.secrets.tts-env.path;
-          ExecStartPre = "${ttsPython}/bin/python ${./download_model.py}";
-          ExecStart = "${ttsPython}/bin/python ${./server.py}";
+          ExecStartPre = downloadModels;
+          ExecStart = "${phenex}/bin/phenex";
           DynamicUser = true;
           StateDirectory = "tts";
           StateDirectoryMode = "0750";
@@ -97,7 +74,7 @@ in
           ProtectSystem = "strict";
           ProtectHome = true;
           NoNewPrivileges = true;
-          SupplementaryGroups = [ "video" ];
+          SupplementaryGroups = [ "video" "render" ];
           DeviceAllow = [
             "/dev/kfd rw"
             "/dev/dri/card1 rw"

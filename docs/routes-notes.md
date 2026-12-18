@@ -248,26 +248,25 @@ downloaded at start. Runtime contract, gotchas and the measured numbers:
 
 ## tts
 
-**tts (Qwen3-TTS 1.7B CustomVoice on 8099)**
+**tts (phenex C++/HIP Qwen3-TTS 1.7B CustomVoice on 8099)**
 
-`modules/tts/default.nix` runs `modules/tts/server.py` as the systemd unit
-`tts` on `8099`; `modules/litellm/models/tts.nix` exposes it as litellm model
-`qwen3-tts` (`stt`/`tts` aliases are hidden entries in
+`modules/tts/default.nix` runs `phenex` from `pkgs/phenex.nix` (C++/HIP build
+of `labi-le/phenex` with the vendored `qwentts.cpp` GGML engine, targeting
+`gfx1031`) as the systemd unit `tts` on `8099`;
+`modules/litellm/models/tts.nix` exposes it as litellm model `qwen3-tts`
+(`stt`/`tts` aliases are hidden entries in
 `router_settings.model_group_alias`; `model_info.mode = audio_speech`, upstream
 `openai/tts`), priced at zero. Both the service and the litellm container mount
 `secrets/tts-env.age` (`TTS_API_KEY`); the module is inert until
-`services.tts.enable`. GPU-only: `server.py` exits when
-`torch.cuda.is_available()` is false. The unit's `ExecStartPre` downloads 4.5
-GB of weights into `/var/lib/tts/model` only when missing, then serves
-offline. The dependency stack is pinned (transformers 4.57.6,
-huggingface-hub 0.36.2, tokenizers 0.23.3, rebuilt accelerate) because newer
-transformers break `qwen_tts` at import. GPU flags: `HSA_OVERRIDE_GFX_VERSION=10.3.0`,
-`HSA_TOOLS_DISABLE_REGISTER=1` (idle CPU spin), `TORCH_DISABLE_NATIVE_JIT=1`
-(Triton rejects `gfx1030`), `cudnn.enabled = False` (MIOpen search costs
-seconds), float16 (bfloat16 is 4x slower on the talker), and `DeviceAllow` must
-name the exact `/dev/kfd` and `/dev/dri/*` nodes. Requests serialize under one
-`GENERATE_LOCK`; there is no streaming and no MP3. Litellm reaches the service
-as `host.docker.internal:8099` via the module's `br-+` rule. Contract, gotchas
+`services.tts.enable`. The unit's `ExecStartPre` downloads the Q8_0 GGUF talker
+and tokenizer/codec weights from `Serveurperso/Qwen3-TTS-GGUF` into
+`/var/lib/tts/models-gguf` only when missing, then serves offline. The binary
+needs no `LD_LIBRARY_PATH` and no `HSA_OVERRIDE_GFX_VERSION`: it is compiled
+natively for `gfx1031` with ROCm store rpaths, and `DeviceAllow` must name the
+exact `/dev/kfd` and `/dev/dri/*` nodes while
+`SupplementaryGroups = ["video" "render"]`. Requests serialize through one
+engine mutex; there is no streaming and no MP3. Litellm reaches the service as
+`host.docker.internal:8099` via the module's `br-+` rule. Contract, gotchas
 and measurements: `docs/tts.md`.
 
 ## drive

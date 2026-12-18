@@ -134,7 +134,7 @@ per-service documents under `docs/`.
 | Server-Specific Modules | LiteLLM | `modules/litellm/default.nix` | server | docs/routes-notes.md#litellm |
 | Server-Specific Modules | GigaAM ASR (OpenAI-compatible transcription API) | `modules/gigaam/default.nix`, `modules/gigaam/package.nix`, `modules/gigaam/server.py` | server | docs/routes-notes.md#gigaam |
 | Server-Specific Modules | stt ASR (Rust GigaAM v4; OpenAI-compatible transcription and WebSocket streaming) | `modules/stt/default.nix`, `modules/litellm/models/stt.nix`, `docs/stt.md` | server | docs/routes-notes.md#stt |
-| Server-Specific Modules | tts speech synthesis (Qwen3-TTS 1.7B CustomVoice; OpenAI-compatible audio speech) | `modules/tts/default.nix`, `modules/tts/server.py`, `modules/tts/download_model.py`, `pkgs/qwen-tts.nix`, `modules/litellm/models/tts.nix`, `docs/tts.md` | server | docs/routes-notes.md#tts |
+| Server-Specific Modules | tts speech synthesis (phenex C++/HIP Qwen3-TTS 1.7B CustomVoice; OpenAI-compatible audio speech) | `modules/tts/default.nix`, `pkgs/phenex.nix`, `modules/litellm/models/tts.nix`, `docs/tts.md` | server | docs/routes-notes.md#tts |
 | Server-Specific Modules | Drive mounts | `modules/drive.nix`, `docs/zfs-pool.md` | server | docs/routes-notes.md#drive |
 | Server-Specific Modules | Kernel (mainline, ZFS-compatible) | `modules/kernel-server.nix` | server | docs/routes-notes.md#kernel-server |
 | Server-Specific Modules | ZFS support (kernel module, hostId; scrub and trim timers on for hosts with a pool; mirror read bias toward flash) | `modules/zfs.nix` | server | docs/routes-notes.md#zfs |
