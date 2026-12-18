@@ -10,24 +10,66 @@ let
   port = 8099;
   phenex = pkgs.callPackage ../../pkgs/phenex.nix { };
   modelDir = "/var/lib/tts/models-gguf";
-  talkerFile = "qwen-talker-1.7b-customvoice-Q8_0.gguf";
   codecFile = "qwen-tokenizer-12hz-Q8_0.gguf";
+  codecUrl = "https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF/resolve/b7ee2e8c7459c3bea99da23e3d178125a7d1713c/${codecFile}";
+  codecSha256 = "1883beeed99348fc35e23dd225e9082f93f6f8c109330a33d935baa8acdbfd94";
+  talkerFile = "qwen-talker-1.7b-base-ru-stress-Q8_0.gguf";
+  talkerSha256 = "de5ab0b516de7f6f6d04e9375e3a59a7b4e4ff714c5a898f89269588d2223596";
+  legacyTalkerFile = "qwen-talker-1.7b-customvoice-Q8_0.gguf";
+  refWavFile = "ref.wav";
+  refWavSha256 = "9420677cb818b135df544df097110fd35308bfa643a88684d33e0b94e096498d";
+  refTextFile = "ref.txt";
+  refText = "Спокойный вечер опустился на тихий город.";
+  converter = ./convert-ru-stress-q8.py;
+  python = pkgs.python3.withPackages (ps: [
+    ps.numpy
+    ps.gguf
+  ]);
   downloadModels = pkgs.writeShellScript "tts-download-models" ''
     set -euo pipefail
     dir="''${TTS_MODEL_DIR:?}"
     mkdir -p "$dir"
-    download() {
+    curl="${lib.getExe pkgs.curl}"
+    sha256sum="${lib.getExe' pkgs.coreutils "sha256sum"}"
+    check_sha() {
+      local file="$1"
+      local want="$2"
+      [ -f "$file" ] || return 1
+      local got
+      got="$("$sha256sum" "$file")"
+      [ "''${got%% *}" = "$want" ]
+    }
+    fetch() {
       local name="$1"
       local url="$2"
-      if [ -s "$dir/$name" ]; then
+      local want="$3"
+      local dst="$dir/$name"
+      if check_sha "$dst" "$want"; then
         return
       fi
-      local tmp="$dir/$name.part"
-      ${lib.getExe pkgs.curl} -fL --retry 3 --retry-delay 2 -o "$tmp" "$url"
-      mv "$tmp" "$dir/$name"
+      local tmp="$dst.part"
+      rm -f "$tmp"
+      "$curl" -fL --retry 3 --retry-delay 2 -o "$tmp" "$url"
+      if ! check_sha "$tmp" "$want"; then
+        rm -f "$tmp"
+        echo "tts: sha256 mismatch for $name" >&2
+        exit 1
+      fi
+      mv -f "$tmp" "$dst"
     }
-    download "${talkerFile}" "https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF/resolve/main/${talkerFile}"
-    download "${codecFile}" "https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF/resolve/main/${codecFile}"
+    fetch "${codecFile}" "${codecUrl}" "${codecSha256}"
+    rm -f "$dir/${legacyTalkerFile}"
+    if ! check_sha "$dir/${talkerFile}" "${talkerSha256}"; then
+      rm -f "$dir/${talkerFile}" "$dir/${talkerFile}.tmp"
+      "${python}/bin/python3" ${converter} "$dir/${talkerFile}"
+    fi
+    if ! check_sha "$dir/${refWavFile}" "${refWavSha256}"; then
+      rm -f "$dir/${refWavFile}.part"
+      install -m 0644 ${./ref-ono-anna-ru.wav} "$dir/${refWavFile}.part"
+      mv -f "$dir/${refWavFile}.part" "$dir/${refWavFile}"
+    fi
+    printf '%s' "${refText}" > "$dir/${refTextFile}.part"
+    mv -f "$dir/${refTextFile}.part" "$dir/${refTextFile}"
   '';
 in
 {
@@ -59,6 +101,9 @@ in
           TTS_HOST = cfg.bindAddress;
           TTS_PORT = toString port;
           HSA_TOOLS_DISABLE_REGISTER = "1";
+          PHENEX_REF_AUDIO = "${modelDir}/${refWavFile}";
+          PHENEX_REF_TEXT = refText;
+          PHENEX_VOICE_ALIASES = "ono_anna,vivian";
         };
         serviceConfig = {
           EnvironmentFile = config.age.secrets.tts-env.path;

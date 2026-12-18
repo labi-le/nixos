@@ -1,40 +1,23 @@
 {
   stdenv,
-  fetchFromGitHub,
-  cmake,
-  ninja,
+  fetchurl,
+  autoPatchelfHook,
   rocmPackages,
 }:
 stdenv.mkDerivation (finalAttrs: {
   pname = "phenex";
   version = "0.1.0";
-  src = fetchFromGitHub {
-    owner = "labi-le";
-    repo = "phenex";
-    rev = "eeba22bfbc255f174d524f925561b2cbdfd08a4f";
-    hash = "sha256-ImF4f4GdSYSXBQfDGkq6DuDr0Y1YC43JmKBrPD8S2IM=";
+  src = fetchurl {
+    url = "https://github.com/labi-le/phenex/releases/download/v${finalAttrs.version}/phenex-linux-x86_64-gfx1031.tar.gz";
+    hash = "sha256-M4gd/2IjhXKgZyLkoCr2BsaTybI1LpnwwEHyMhWlQ04=";
   };
-  nativeBuildInputs = [
-    cmake
-    ninja
-  ];
-  buildInputs = with rocmPackages; [
+  sourceRoot = ".";
+  nativeBuildInputs = [ autoPatchelfHook ];
+  buildInputs = (with rocmPackages; [
     clr
     hipblas
     rocblas
-  ];
-  cmakeFlags = [
-    "-DCMAKE_BUILD_TYPE=Release"
-    "-DBUILD_SHARED_LIBS=OFF"
-    "-DGGML_HIP=ON"
-    "-DGGML_HIP_GRAPHS=OFF"
-    "-DGGML_CUDA_GRAPHS=OFF"
-    "-DGGML_CCACHE=OFF"
-    "-DGGML_NATIVE=OFF"
-    "-DAMDGPU_TARGETS=gfx1031"
-    "-DCMAKE_HIP_ARCHITECTURES=gfx1031"
-    "-DCMAKE_HIP_COMPILER=${rocmPackages.clr.hipClangPath}/clang++"
-  ];
+  ]) ++ [ stdenv.cc.cc.lib ];
   installPhase = ''
     runHook preInstall
     install -Dm755 phenex "$out/bin/phenex"

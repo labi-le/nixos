@@ -1,184 +1,153 @@
-# tts: Qwen3-TTS 1.7B CustomVoice on 8099
+# tts: Qwen3-TTS 1.7B Base + ru-stress ICL on 8099
 
-`modules/tts/default.nix` runs `${pkgs.phenex}/bin/phenex` as the systemd unit
-`tts` on port `8099`. `pkgs/phenex.nix` builds
-[`labi-le/phenex`](https://github.com/labi-le/phenex) at
-`eeba22bfbc255f174d524f925561b2cbdfd08a4f`, a C++/HIP server around the
-vendored `qwentts.cpp` GGML engine, configured for HIP with
-`CMAKE_HIP_ARCHITECTURES=gfx1031` and linked with ROCm store rpaths.
-`modules/litellm/models/tts.nix` exposes it as the litellm model `qwen3-tts`
-(`model_info.mode = audio_speech`, upstream `openai/tts`); `tts` remains a
-hidden `model_group_alias`. The module is inert until a host sets
+`modules/tts/default.nix` runs `${pkgs.phenex}/bin/phenex` as `tts` on 8099.
+`pkgs/phenex.nix` fetches GitHub Release `v0.1.0`
+(`phenex-linux-x86_64-gfx1031.tar.gz`, SRI
+`sha256-M4gd/2IjhXKgZyLkoCr2BsaTybI1LpnwwEHyMhWlQ04=`,
+`labi-le/phenex@a825087a` with `7c2d42af`) and patches the prebuilt binary with
+`autoPatchelfHook` over `stdenv.cc.cc.lib` and ROCm `clr`, `hipblas`, `rocblas`
+instead of compiling C++ locally. `modules/litellm/models/tts.nix` exposes it
+as litellm model `qwen3-tts` (`mode = audio_speech`, upstream `openai/tts`);
+`tts` is a hidden `model_group_alias`. Inert until a host sets
 `services.tts.enable`.
 
 ## Contract
 
-`POST /v1/audio/speech` with `Authorization: Bearer $TTS_API_KEY` accepts a
-JSON object:
+`POST /v1/audio/speech` (Bearer `$TTS_API_KEY` direct, litellm key via proxy)
+takes `input` (required non-empty UTF-8; `U+0301` after a stressed vowel marks
+stress), `voice` (`ono_anna` or `vivian`, case-insensitive aliases for the one
+ICL reference; direct `phenex` defaults to `ono_anna`, litellm rejects a
+missing `voice` with `400`), `language` (default `auto`), `instructions`
+(accepted and ignored on Base), `temperature` (`0.9`, `0..2`, `0` greedy),
+`top_p` (`1.0`, `(0, 1]`), `seed`, `repetition_penalty` (`1.05`, `(0, 10]`),
+`max_new_tokens` (`16..4096`) and `response_format` (`wav` or `pcm`, default
+`wav`). `temperature`/`top_p` apply to talker sampling; `temperature=0` is
+greedy. `model` is ignored; `/health` returns `{"status":"ok"}`, `/v1/models`
+and `/models` return one `tts` entry, errors use the OpenAI envelope with
+`400`, `401`, `404` or `500`. `secrets/tts-env.age` carries `TTS_API_KEY`;
+service and litellm mount it; the litellm row is priced at zero.
 
-- `input` (required, non-empty string)
-- `voice` (default `vivian`, case-insensitive; must be one of the model's
-  speakers)
-- `language` (default `auto`)
-- `instructions` (optional string)
-- `temperature` (default `0.9`, range `0..2`; `0` selects greedy)
-- `top_p` (default `1.0`, range `(0, 1]`)
-- `seed` (optional integer)
-- `repetition_penalty` (default `1.05`, range `(0, 10]`)
-- `max_new_tokens` (optional integer, clamped to `16..4096`; the default is
-  `min(4096, max(256, 3 * len(input) + len(instructions) / 2 + 128))`)
-- `response_format` (`wav` or `pcm`, default `wav`)
+## Weights, reference and offline load
 
-`temperature` and `top_p` apply to talker sampling; the code predictor keeps
-its `0.9`/`1.0` defaults. `temperature: 0` also switches the code predictor to
-greedy. `model` is ignored. `GET /health` is unauthenticated and returns
-`{"status":"ok"}`; `GET /v1/models` and `GET /models` return a single `tts`
-model entry; the gateway row is `qwen3-tts`. Errors use the OpenAI error
-envelope with `400`, `401`, `404` or `500`.
+`ExecStartPre` verifies sha256 in `/var/lib/tts/models-gguf` and only fetches
+or converts missing files: codec `qwen-tokenizer-12hz-Q8_0.gguf` from
+`Serveurperso/Qwen3-TTS-GGUF@b7ee2e8c`; talker
+`qwen-talker-1.7b-base-ru-stress-Q8_0.gguf` (2,079,448,256 B) converted once
+by `convert-ru-stress-q8.py` from
+`siriusfreak/qwen3-tts-12hz-1.7b-ru-stress-cf@c16b3af3` `model.safetensors`,
+streamed by HTTP Range and quantized Q8_0 (legacy
+`qwen-talker-1.7b-customvoice-Q8_0.gguf` removed); and `ref.wav` from
+`modules/tts/ref-ono-anna-ru.wav` (199,724 B) with `ref.txt` =
+`Спокойный вечер опустился на тихий город.`. `phenex` picks the largest
+`*talker*` and `*tokenizer*`/`*codec*` `.gguf`, extracts the speaker embedding
+and ICL codes once, warms up with `ref.txt`, then listens;
+`HSA_TOOLS_DISABLE_REGISTER=1` avoids the ROCr idle CPU spin.
 
-Voices: `aiden`, `dylan`, `eric`, `ono_anna`, `ryan`, `serena`, `sohee`,
-`uncle_fu`, `vivian`. Languages: `auto`, `beijing_dialect`, `chinese`,
-`english`, `french`, `german`, `italian`, `japanese`, `korean`, `portuguese`,
-`russian`, `sichuan_dialect`, `spanish`. `instructions` is forwarded to the
-engine's custom-voice synthesis.
+## Stress, normalization and chunking
 
-The agenix file `secrets/tts-env.age` carries `TTS_API_KEY`; both the service
-and the litellm container mount it. The litellm row is priced at zero.
-
-## Weights and offline load
-
-`Serveurperso/Qwen3-TTS-GGUF` provides the pre-quantized files:
-
-- `qwen-talker-1.7b-customvoice-Q8_0.gguf` (2,042,834,304 B) from
-  `https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF/resolve/main/qwen-talker-1.7b-customvoice-Q8_0.gguf`
-- `qwen-tokenizer-12hz-Q8_0.gguf` (291,150,624 B) from
-  `https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF/resolve/main/qwen-tokenizer-12hz-Q8_0.gguf`
-
-The unit's `ExecStartPre` runs a `writeShellScript` using `curl`: it checks
-`/var/lib/tts/models-gguf/<file>` (written through a `.part` temp file), skips
-any file that already exists and is non-empty, and otherwise downloads it.
-`phenex` scans the directory for `.gguf` files, picks the largest file whose
-name contains `talker` as the talker and the largest whose name contains
-`tokenizer` or `codec` as the codec, then loads them once before listening.
-No HuggingFace Python stack or network access is needed at serving time.
-`HSA_TOOLS_DISABLE_REGISTER=1` stays in the unit to avoid the ROCr idle CPU
-spin; `TORCH_DISABLE_NATIVE_JIT` and `HSA_OVERRIDE_GFX_VERSION` are gone.
+`U+0301` after the stressed vowel is the ru-stress notation; chunking never
+splits a combining mark from its base. `normalize_cyrillic_mixed_case`
+lowercases later uppercase letters in mixed-case Cyrillic words (`ПредстАвь` ->
+`Представь`) but leaves all-uppercase words (`СССР`) unchanged, so
+uppercase-stress notation is not read as stress yet no longer causes the 167 s
+runaway. `instructions` is ignored on Base (`N_instruct=0`,
+`params.instruct = nullptr`). `split_text_chunks` packs sentences (`.!?…` +
+whitespace) to 220 UTF-8 codepoints, splits overlong sentences on clause
+separators/whitespace without breaking combining marks, and synthesizes chunks
+with `seed + chunk_index`, a 4800-sample (200 ms) gap and silence trim; 701
+marked chars -> 5 chunks, 631 uppercase -> 4.
 
 ## Gotchas
 
-**GPU only in practice.** The binary is built with `GGML_HIP=ON` targeting
-`gfx1031`; on the RX 6700 XT the engine reports `[Load] Talker backend:
-ROCm0` and places the talker, code predictor, codec and KV cache on the GPU.
-The GGML build still includes the CPU backend as a very slow fallback when no
-GPU is visible. The unit sets `DeviceAllow` to the exact nodes `/dev/kfd`,
-`/dev/dri/card1` and `/dev/dri/renderD128`; the directory `/dev/dri` and globs
-are not enough. The unit joins the `video` and `render` groups.
+**GPU only.** `phenex` logs `[Load] Talker backend: ROCm0`; the binary targets
+`gfx1031`. `DeviceAllow` lists exact `/dev/kfd`, `/dev/dri/card1`,
+`/dev/dri/renderD128` (globs are not enough) and the unit joins `video` and
+`render`; the CPU backend is a slow fallback. `autoPatchelfHook` over
+`stdenv.cc.cc.lib`, ROCm `clr`, `hipblas`, `rocblas` is required, or exec fails
+on missing shared libraries.
 
-**Native `gfx1031`, no override.** `pkgs/phenex.nix` passes
-`-DCMAKE_HIP_ARCHITECTURES=gfx1031 -DAMDGPU_TARGETS=gfx1031` and uses
-`rocmPackages.clr.hipClangPath` as the HIP compiler, so the GPU is addressed
-natively without `HSA_OVERRIDE_GFX_VERSION`. Nix's compiler wrapper records
-the ROCm store paths in the binary's rpath; no `LD_LIBRARY_PATH` is needed.
+**Serialized; WAV/PCM only.** One engine handle and mutex serve every request;
+a long phrase delays the next (`TimeoutStartSec=0` allows the first
+download/conversion). There is no streaming or MP3; PCM carries
+`X-Audio-Sample-Rate: 24000`, `X-Audio-Channels: 1`, `X-Audio-Format: s16le`.
 
-**Build shape.** `-DBUILD_SHARED_LIBS=OFF` statically links the GGML/hip
-backend libraries into the single `phenex` binary, and
-`-DGGML_HIP_GRAPHS=OFF -DGGML_CUDA_GRAPHS=OFF` matches the upstream
-`release-hip` preset. The build installs only `bin/phenex`.
+**LiteLLM drops extra speech fields.** The `tts_sampling` startup hook passes
+`language`, `temperature`, `top_p`, `seed` and `repetition_penalty` through
+`extra_body`; `litellm.main.speech()` alone forwards only `response_format`,
+`speed` and `instructions`.
 
-**Requests serialize.** One engine handle and one mutex serve every request;
-a long phrase delays the next one. Startup loads the ~2.4 GB of GGUF weights,
-runs one short warmup synthesis, then listens. `TimeoutStartSec=0` allows the
-first load and `ExecStartPre` download. There is no queue limit and no
-streaming; `max_new_tokens` is capped at 4096 to bound runaway synthesis.
+**Low temperature stalls in silence.** At `temperature <= 0.3` with pauses or
+soft instructions the talker can loop on silence until `max_new_tokens` (407
+frames / 32.6 s, Russian `ono_anna`, 2026-12-18); `repetition_penalty: 1.15`
+or `0.7..0.9` breaks it. `phenex` trims trailing silence over `0.5 s` (50 ms
+windows, RMS `< 0.003`), keeping `0.25 s`.
 
-**No streaming and no MP3.** The server returns a complete WAV or raw s16le
-PCM response; litellm and the client buffer the whole body. `response_format`
-supports `wav` and `pcm` only. PCM responses carry `X-Audio-Sample-Rate: 24000`,
-`X-Audio-Channels: 1` and `X-Audio-Format: s16le`.
-
-**LiteLLM drops extra speech fields.** `litellm.main.speech()` only forwards
-`response_format`, `speed` and `instructions`, so `language`, `temperature`,
-`top_p`, `seed` and `repetition_penalty` never reach the provider unless the
-`tts_sampling` startup hook patches `speech()` and
-`OpenAIChatCompletion.audio_speech()` to pass those fields through
-`extra_body`.
-
-**Low temperature can stall in silence.** At `temperature <= 0.3` with pauses
-or soft/breathy instructions, the talker can loop on silence tokens until
-`max_new_tokens` (observed 407 frames / 32.6 s on Russian `ono_anna`,
-2026-12-18). Passing `repetition_penalty: 1.15` or using `temperature: 0.7..0.9`
-breaks the loop; `phenex` also trims trailing silence longer than `0.5 s`
-(50 ms windows with RMS `< 0.003`), keeping a `0.25 s` tail.
-
-**`127.0.0.1:8099` is not reachable from the litellm container.** Litellm uses
-`http://host.docker.internal:8099/v1`; the `br-+` rule in the module and the
-`--add-host` flag in `modules/litellm/default.nix` are both required.
+**`127.0.0.1:8099` is unreachable from litellm.** Litellm uses
+`http://host.docker.internal:8099/v1`; the `br-+` rule and `--add-host` in
+`modules/litellm/default.nix` are both required.
 
 ## Measurements
 
-2026-12-18 spike on the RX 6700 XT (`gfx1031`) with `qwentts.cpp`/phenex in
-HIP mode, Q8_0 GGUF weights, `use_fa = true`, native `gfx1031` (no
-`HSA_OVERRIDE_GFX_VERSION`):
+Live 2026-12-19 via `https://llm.labile.cc/v1/audio/speech` (`model=qwen3-tts`,
+`voice=ono_anna`, `language=russian`, `seed=42`, `temperature=0.7`,
+`top_p=0.7`, RX 6700 XT `gfx1031`, `phenex` v0.1.0); STT via
+`/v1/audio/transcriptions` `model=stt` on 16 kHz resamples split under the
+1 MB nginx cap:
 
-- Loaded weights: talker 1,765.0 MB + code predictor 177.5 MB, codec
-  240.9 MB + 896 MB KV cache (`max_seq_len 4096`).
-- English custom-voice phrase (`vivian`, 14 text tokens): 5.44 s of 24 kHz
-  mono WAV, 68 frames, total synthesis 1.29 s (RTF 0.237), TTFA 78.0 ms,
-  talker decode 6.64 ms/frame, code predictor 8.00 ms/frame, codec decode
-  236.2 ms.
-- HTTP `/v1/audio/speech` `response_format=wav` returned a 145,964 B WAV in
-  about 0.85 s; `/health` returned 200 and `/v1/models` returned the `tts`
-  entry.
+| case | HTTP | latency | WAV | engine RTF | RMS | chunks | STT CER |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| short marks (59 chars, 7 U+0301) | 200 | 1.085 s | 4.16 s | 0.251 | -33.95 dB | 1 | 0.0000 |
+| short marks repeat | 200 | 0.968 s | 4.16 s | 0.229 | -33.95 dB | 1 | identical |
+| short plain (52 chars) | 200 | 1.003 s | 4.24 s | 0.233 | -35.56 dB | 1 | 0.0000 |
+| long marks (701 chars, 70 marks, instructions) | 200 | 11.422 s | 52.08 s | 0.222 | -32.83 dB | 5 | 0.0078 |
+| long uppercase (631 chars, instructions) | 200 | 10.917 s | 50.76 s | 0.217 | -33.06 dB | 4 | 0.0039 |
+| greedy temp 0, repetition_penalty 1.15 | 200 | 0.982 s | 4.24 s | 0.228 | -32.41 dB | 1 | 0.0000 |
+
+Both long cases reached EOS with STT ending `с морем.`; uppercase took 50.76 s,
+not 167 s. Repeat determinism sha256
+`1b5e28928eb71d7791865ec4e94f1c3ad3959da9b203daf9561d93f240515ee5`
+(199,724 B). Edge: `temperature=3` -> 400; direct without Bearer -> 401;
+`voice` omitted via proxy -> litellm 400, direct `phenex` -> 200 (`ono_anna`).
 
 ## Rejected alternatives
 
-- **Python `qwen-tts` / PyTorch ROCm stack**: the old `modules/tts/server.py`
-  needed `HSA_OVERRIDE_GFX_VERSION=10.3.0` for `gfx1030` kernels, MIOpen
-  disabled and a pinned transformers stack, and ran near 1.0-1.15x realtime;
-  the C++/HIP engine runs the same Q8_0 weights natively at ~0.24 RTF with a
-  single binary.
-- **CPU fallback as the normal path**: the service is built for GPU inference;
-  the CPU backend is only an uncovered fallback, not a supported serving mode
-  on this host.
-- **Pulling weights in the server process**: a restart without network would
-  fail; the one-shot `ExecStartPre` keeps downloads out of the serving process.
-- **Streaming and MP3**: the phenex/litellm path returns complete WAV/PCM and
-  does not encode MP3.
+- **Variant 2a cross-merge**: merging the Base-trained ru-stress LoRA into
+  CustomVoice matched BPE and produced valid Q8_0 GGUF, but early EOS and
+  silence trimmed phrases and collapsed long text with instructions to
+  0.9–2.4 s (2026-12-19 spike, RX 6700 XT); rejected.
+- **CustomVoice path**: ignored `U+0301` and misread uppercase-stress notation.
+- **Python `qwen-tts` / PyTorch ROCm stack**: needed `HSA_OVERRIDE_GFX_VERSION`
+  and transformers pins, ran 1.0–1.15x realtime; C++/HIP runs at ~0.22–0.26.
+- **CPU fallback, in-server pulls, streaming/MP3**: not serving modes.
 
 ## Verify
 
-- `systemctl status tts` → `active (running)`; the journal shows
+- `systemctl status tts` -> `active (running)`, `NRestarts=0`; journal shows
   `[Load] Talker backend: ROCm0`, `phenex: loaded /var/lib/tts/models-gguf`,
-  `phenex: warmed up in ...s`, then `phenex: listening on 0.0.0.0:8099`.
-  `TTS_API_KEY is not set` or a model-directory error is the expected shape of
-  a start failure.
-- `ls -lh /var/lib/tts/models-gguf` → `qwen-talker-1.7b-customvoice-Q8_0.gguf`
-  and `qwen-tokenizer-12hz-Q8_0.gguf`.
-- `ss -ltnp | grep ':8099'` → `0.0.0.0:8099` owned by `phenex`. A missing
-  listener or `502` through the proxy means the model is still loading or the
-  unit failed; `Address already in use` means another process holds `8099`.
-- `curl -s http://127.0.0.1:8099/health` → `{"status":"ok"}`; a connection
-  refused means the server has not reached `listen`.
-- Direct synthesis:
-  `curl -s http://127.0.0.1:8099/v1/audio/speech -H "Authorization: Bearer
-  $KEY" -H 'Content-Type: application/json' -d
+  `phenex: warmed up in ...s`, `phenex: listening on 0.0.0.0:8099`. Missing
+  `ref.wav`/model errors or a restart loop mean weights/reference failed;
+  `TTS_API_KEY is not set` means the agenix env file is absent.
+- `sudo ls -lh /var/lib/tts/models-gguf` -> base ru-stress talker
+  (2,079,448,256 B), tokenizer, `ref.wav`, `ref.txt`; a legacy `customvoice`
+  talker means `ExecStartPre` did not run.
+- `ss -ltnp | grep ':8099'` -> `0.0.0.0:8099` owned by `phenex`; no listener
+  means loading/failed; `curl -s http://127.0.0.1:8099/health` ->
+  `{"status":"ok"}`, refused means not listening.
+- Direct: `curl -s http://127.0.0.1:8099/v1/audio/speech -H "Authorization:
+  Bearer $TTS_API_KEY" -H 'Content-Type: application/json' -d
   '{"input":"Привет","voice":"vivian","language":"russian"}' --output x.wav`
-  → a non-empty RIFF WAV; `401` is a wrong key, `400` names the rejected
-  voice/language/field, `500` includes the synthesis error.
-- Through the proxy:
-  `curl -s https://llm.labile.cc/v1/audio/speech -H "Authorization: Bearer
-  $LLM_KEY" -H 'Content-Type: application/json' -d
-  '{"model":"qwen3-tts","input":"Привет","voice":"vivian","instructions":"Говори
-  весело"}' --output x.wav` → the same WAV, and `"model":"tts"` answers
-  identically through the hidden alias. A `400 Invalid model name` means
-  `models/default.nix` lost the `tts.nix` import or `config.nix` lost the
-  `tts` alias entry; a connection timeout means the `br-+` rule or
-  `host.docker.internal` is missing.
-- `journalctl -u tts -f` shows `phenex: synthesized voice=... format=... bytes=...
-  in ...s` for each request and `phenex: loaded ...` once at startup.
+  -> RIFF WAV; `401` wrong key, `400` rejected field/voice, `500` synth error.
+- Proxy: same URL `https://llm.labile.cc/v1/audio/speech` with
+  `"model":"qwen3-tts"` -> WAV; `"model":"tts"` answers identically. Missing
+  `voice` is litellm `400`; a voice error lists `ono_anna, vivian`; `400
+  Invalid model name` means missing `tts.nix` import/alias; timeout means
+  `br-+` or `host.docker.internal` is missing.
+- `journalctl -u tts -f` shows `phenex: synthesized voice=... format=...
+  bytes=... in ...s` per request and `[Prompt] Built: ... N_instruct=0`.
 
 Upstream: <https://github.com/labi-le/phenex>,
 <https://github.com/ServeurpersoCom/qwentts.cpp>,
+<https://huggingface.co/siriusfreak/qwen3-tts-12hz-1.7b-ru-stress-cf>,
 <https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF>,
-<https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice>,
+<https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base>,
 <https://docs.litellm.ai/docs/audio_speech>.

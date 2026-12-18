@@ -1376,7 +1376,10 @@ schema rejects the null usage litellm emits when the upstream omits it.
 host-side service is in `modules/tts`; contract and measurements are in
 `docs/tts.md`. `POST /v1/audio/speech` accepts `model`, `input`, `voice`,
 `instructions`, `language`, `temperature`, `top_p`, `seed`,
-`repetition_penalty` and `response_format` (`wav` or `pcm`).
+`repetition_penalty` and `response_format` (`wav` or `pcm`). LiteLLM's OpenAI
+TTS validation requires `voice` as a string; the deployed Base model accepts
+the aliases `ono_anna` and `vivian` (direct `phenex` defaults it to
+`ono_anna`).
 Both audio rows are priced at zero, so their calls do not consume a key's
 budget. The transcription service runs on CPU; model choice, accuracy figures
 and host timings for it live in `docs/routes-notes.md` § gigaam.
@@ -1478,8 +1481,10 @@ and host timings for it live in `docs/routes-notes.md` § gigaam.
   '{"model":"qwen3-tts","input":"привет","voice":"vivian"}' --output speech.wav` →
   a valid WAV. A connection timeout means the `br-+` firewall rule or
   `host.docker.internal` is missing; `502` means `systemctl status tts` is not
-  active; `400` naming the voice means the speaker is not one of the nine
-  presets.
+  active; `400` naming the voice means the speaker is not one of the model's
+  aliases (`ono_anna`, `vivian`); omitting `voice` is a litellm-side `400`
+  (`'voice' is required to be passed as a string for OpenAI TTS`) even
+  though direct `phenex` defaults it.
 - Trap: `systemctl cat docker-litellm` prints the unit, not the `docker run`
   line — the arguments are in the `ExecStart` script it points at. Use that
   script path, or `docker inspect litellm` for the effective mounts and
