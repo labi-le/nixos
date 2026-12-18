@@ -76,13 +76,22 @@ bfloat16 against 4.25 s in float16 for the same phrase; `server.py` pins
 float16.
 
 **Batch-1 kernel count dominates.** Eager PyTorch on gfx1030 issued about
-6500 GPU kernels per 12 Hz audio frame. The code predictor's 15 sequential
-5-layer steps through HF `generate()` took about 74% of frame wall time.
-`server.py` swaps `Qwen3TTSRMSNorm.forward` for `torch.nn.functional.rms_norm`
-and stores talker and projector `nn.Linear` weights transposed contiguous,
-computing `x @ weight`; the `(6144, 2048)` talker `down_proj` keeps the
-original layout because its transposed kernel measured slower. This cut
-steady-state synthesis from about 1.55x to 1.25x realtime on the RX 6700 XT.
+6500 GPU kernels per 12 Hz audio frame. `server.py` swaps
+`Qwen3TTSRMSNorm.forward` for `torch.nn.functional.rms_norm`, stores talker
+and projector `nn.Linear` weights transposed contiguous computing
+`x @ weight`, keeps the `(6144, 2048)` talker `down_proj` in its original
+layout, and replaces the code predictor's nested 15-step HF `generate()` loop
+with a direct 15-step loop over `code_predictor` that skips the unused
+`output_hidden_states` return. At startup it runs one short warmup synthesis
+before listening, moving the ~9.5 s first-call overhead from the first client
+into start.
+
+**Top-k sampling is a threshold, not a top-k scatter.** HF
+`TopKLogitsWarper` masks `scores < kth_value`, keeping ties. Scattering exactly
+k indices matched greedy output but changed a seeded sampled request (410924
+bytes legacy vs 668204 custom, 2026-12-18). `sample_codec_token` uses HF's
+threshold top-k and ascending top-p masks; seeded short and long requests are
+byte-identical to the legacy path.
 
 **numba needs a writable cache.** `NUMBA_CACHE_DIR` points into the
 StateDirectory; without it librosa's import of numba fails on the read-only
@@ -124,19 +133,21 @@ silently became `auto`: on a long Russian prompt with `temperature=0.3`,
 
 ## Measurements
 
-2026-12-17 on the RX 6700 XT (`gfx1031`) with `HSA_OVERRIDE_GFX_VERSION=10.3.0`,
-`TORCH_DISABLE_NATIVE_JIT=1`, float16, MIOpen disabled and the batch-1 fast
-path enabled. The unit took 10 s from start to `listening` with weights
-already in `/var/lib/tts/model`; the first request after restart took 9.42 s
-for a 0.72 s clip, then warm requests ran at about 1.25x realtime:
+2026-12-18 on the RX 6700 XT (`gfx1031`) with `HSA_OVERRIDE_GFX_VERSION=10.3.0`,
+`TORCH_DISABLE_NATIVE_JIT=1`, float16, MIOpen disabled, fast path and direct
+code-predictor loop enabled, weights in `/var/lib/tts/model`. Startup:
+`Started` to `loaded` ~12 s, then `warmed up in 9.49 s`, then `listening`
+(~22 s total). Warm requests after `listening`:
 
-| Input | Audio | Warm request (3 runs) |
+| Input | Audio | Warm request |
 | --- | --- | --- |
-| Russian, vivian, `Привет` | 0.48-0.56 s | 0.69-0.76 s |
-| Russian, vivian, `Привет, как дела?` | 0.96-1.12 s | 1.24-1.49 s |
-| Russian, vivian, 51 characters | 3.52-5.36 s | 4.40-6.66 s |
+| Russian, vivian, `Привет` | 0.56 s | 0.70-0.72 s (3 runs) |
+| Russian, vivian, `Привет, как дела?`, temperature 0.3, top_p 0.7, seed 42 | 1.68 s | 2.05-2.11 s (3 runs) |
+| long Russian ono_anna with instructions, same seed | 8.56 s | 10.64 s (1 run) |
 
-All WAVs are 24 kHz mono PCM16 and non-silent (RMS 0.09-0.12).
+All WAVs are 24 kHz mono PCM16; RMS is 0.09-0.12 for the short clips and
+0.0307 for the long one. The seeded long WAV is byte-identical to the
+pre-loop 410924-byte output.
 
 ## Rejected alternatives
 
@@ -152,13 +163,17 @@ All WAVs are 24 kHz mono PCM16 and non-silent (RMS 0.09-0.12).
   unstable.
 - **Pulling weights in `server.py`**: a restart without network would fail;
   the one-shot `ExecStartPre` keeps downloads out of the serving process.
+- **Rust + ONNX Runtime port**: ORT's ROCm provider returned NaN encoder
+  output on this gfx1031 card (see `docs/stt.md`), and CPU EP loses GPU
+  synthesis; not wired.
 
 ## Verify
 
 - `systemctl status tts` → `active (running)` and the journal has
-  `tts: loaded /var/lib/tts/model on ... hip=...`; `tts: listening on
-  0.0.0.0:8099` means the model loaded. `no ROCm GPU` or `TTS_API_KEY is not
-  set` is the expected shape of a start failure.
+  `tts: loaded /var/lib/tts/model on ... hip=...`, then `tts: warmed up in
+  ...s`, then `tts: listening on 0.0.0.0:8099`. Active alone can still be
+  loading or warming (~22 s from `Started`). `no ROCm GPU` or `TTS_API_KEY is
+  not set` is the expected shape of a start failure.
 - `ss -ltnp | grep ':8099'` → `0.0.0.0:8099` owned by the env's `python`.
   A missing listener or `502` through the proxy means the model is still
   loading or the unit failed; `Address already in use` means another process

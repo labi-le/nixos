@@ -6,6 +6,7 @@ import os
 import threading
 import time
 import traceback
+import types
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
@@ -58,6 +59,29 @@ model = Qwen3TTSModel.from_pretrained(
 )
 
 
+def sample_codec_token(logits, do_sample, top_k, top_p, temperature):
+    logits = logits.float()
+    if not do_sample:
+        return torch.argmax(logits, dim=-1)
+    if temperature != 1.0:
+        logits = logits / temperature
+    if top_k and top_k > 0:
+        top_k = min(top_k, logits.shape[-1])
+        indices_to_remove = logits < torch.topk(logits, top_k, dim=-1)[0][..., -1, None]
+        logits = logits.masked_fill(indices_to_remove, -float("inf"))
+    if top_p is not None and top_p < 1.0:
+        sorted_logits, sorted_indices = torch.sort(logits, descending=False, dim=-1)
+        cumulative = torch.cumsum(torch.softmax(sorted_logits, dim=-1), dim=-1)
+        sorted_indices_to_remove = cumulative <= (1 - top_p)
+        sorted_indices_to_remove[..., -1:] = False
+        indices_to_remove = sorted_indices_to_remove.scatter(
+            1, sorted_indices, sorted_indices_to_remove
+        )
+        logits = logits.masked_fill(indices_to_remove, -float("inf"))
+    probs = torch.softmax(logits, dim=-1)
+    return torch.multinomial(probs, num_samples=1).squeeze(-1)
+
+
 class TransposedLinear(nn.Module):
     def __init__(self, linear):
         super().__init__()
@@ -71,6 +95,55 @@ class TransposedLinear(nn.Module):
         if self.bias is not None:
             y = y + self.bias
         return y
+
+
+def install_code_predictor_fast_path(code_predictor):
+    def generate(
+        self,
+        inputs_embeds=None,
+        max_new_tokens=None,
+        do_sample=True,
+        top_k=50,
+        top_p=1.0,
+        temperature=0.9,
+        return_dict_in_generate=True,
+        **kwargs,
+    ):
+        if inputs_embeds is None or max_new_tokens is None:
+            raise RuntimeError("code predictor fast path requires inputs_embeds and max_new_tokens")
+        if do_sample is None:
+            do_sample = True
+        if top_k is None:
+            top_k = 50
+        if top_p is None:
+            top_p = 1.0
+        if temperature is None:
+            temperature = 0.9
+        output = self(
+            inputs_embeds=inputs_embeds,
+            use_cache=True,
+            output_hidden_states=False,
+            return_dict=True,
+        )
+        token = sample_codec_token(output.logits[:, -1, :], do_sample, top_k, top_p, temperature)
+        tokens = [token[:, None]]
+        for step in range(1, max_new_tokens):
+            output = self(
+                input_ids=token[:, None],
+                past_key_values=output.past_key_values,
+                use_cache=True,
+                generation_steps=step,
+                output_hidden_states=False,
+                return_dict=True,
+            )
+            token = sample_codec_token(output.logits[:, -1, :], do_sample, top_k, top_p, temperature)
+            tokens.append(token[:, None])
+        sequences = torch.cat(tokens, dim=-1)
+        if return_dict_in_generate:
+            return types.SimpleNamespace(sequences=sequences, hidden_states=None)
+        return sequences
+
+    code_predictor.generate = types.MethodType(generate, code_predictor)
 
 
 def transpose_linears(module):
@@ -92,6 +165,7 @@ def install_fast_path(inner):
         x, (x.shape[-1],), self.weight, self.variance_epsilon
     )
     transpose_linears(inner.talker)
+    install_code_predictor_fast_path(inner.talker.code_predictor)
 
 
 install_fast_path(model.model)
@@ -104,6 +178,14 @@ print(
     f"voices={SUPPORTED_VOICES} languages={SUPPORTED_LANGUAGES}",
     flush=True,
 )
+warmup_started = time.monotonic()
+model.generate_custom_voice(
+    text="ok",
+    language="auto",
+    speaker=SUPPORTED_VOICES[0],
+    max_new_tokens=16,
+)
+print(f"tts: warmed up in {time.monotonic() - warmup_started:.2f}s", flush=True)
 
 
 class ClientError(ValueError):
