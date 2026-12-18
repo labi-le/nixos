@@ -98,6 +98,14 @@ with checks disabled. Transformers 5.22.1 breaks qwen_tts at import with
 **Requests serialize.** One model instance and one `GENERATE_LOCK` serve every
 request; a long phrase delays the next one. There is no queue limit.
 
+**Sampling can run to `max_new_tokens`.** The model `generation_config.json`
+sets `max_new_tokens: 8192`, and `_merge_generate_kwargs` prefers it over the
+2048 fallback. When the talker misses EOS it generates 8192 frames (655 s of
+audio, over 13 min at ~1.25x realtime) while holding `GENERATE_LOCK` and
+keeping the GPU and one CPU thread near 100% (observed 2026-12-18). The server
+passes an explicit cap of `min(4096, max(256, 3 * len(text) +
+len(instructions) // 2 + 128))`.
+
 **No streaming and no MP3.** `server.py` returns the complete waveform; litellm
 and the client buffer the whole WAV. This is the CustomVoice 1.7B non-streaming
 API; the upstream streaming mode is not wired.

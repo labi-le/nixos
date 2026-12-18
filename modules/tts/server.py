@@ -166,7 +166,12 @@ def synthesize(body):
     if response_format not in ("wav", "pcm"):
         raise ClientError("unsupported response_format; supported: wav, pcm")
 
-    generate_kwargs = {}
+    generate_kwargs = {
+        "max_new_tokens": min(
+            4096,
+            max(256, 3 * len(text) + len(instructions or "") // 2 + 128),
+        )
+    }
     if temperature is not None:
         if temperature == 0:
             generate_kwargs["do_sample"] = False
