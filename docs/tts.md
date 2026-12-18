@@ -3,7 +3,7 @@
 `modules/tts/default.nix` runs `${pkgs.phenex}/bin/phenex` as the systemd unit
 `tts` on port `8099`. `pkgs/phenex.nix` builds
 [`labi-le/phenex`](https://github.com/labi-le/phenex) at
-`e172d431928e6ba11194022bf9ac78c7ac3d8294`, a C++/HIP server around the
+`8ea8e1c8693faf2862de03cee419a30f77810ef6`, a C++/HIP server around the
 vendored `qwentts.cpp` GGML engine, configured for HIP with
 `CMAKE_HIP_ARCHITECTURES=gfx1031` and linked with ROCm store rpaths.
 `modules/litellm/models/tts.nix` exposes it as the litellm model `qwen3-tts`
@@ -24,6 +24,7 @@ JSON object:
 - `temperature` (default `0.9`, range `0..2`; `0` selects greedy)
 - `top_p` (default `1.0`, range `(0, 1]`)
 - `seed` (optional integer)
+- `repetition_penalty` (default `1.05`, range `(0, 10]`)
 - `max_new_tokens` (optional integer, clamped to `16..4096`; the default is
   `min(4096, max(256, 3 * len(input) + len(instructions) / 2 + 128))`)
 - `response_format` (`wav` or `pcm`, default `wav`)
@@ -97,10 +98,17 @@ supports `wav` and `pcm` only. PCM responses carry `X-Audio-Sample-Rate: 24000`,
 
 **LiteLLM drops extra speech fields.** `litellm.main.speech()` only forwards
 `response_format`, `speed` and `instructions`, so `language`, `temperature`,
-`top_p`, `seed` and `max_new_tokens` never reach the provider unless the
+`top_p`, `seed` and `repetition_penalty` never reach the provider unless the
 `tts_sampling` startup hook patches `speech()` and
 `OpenAIChatCompletion.audio_speech()` to pass those fields through
 `extra_body`.
+
+**Low temperature can stall in silence.** At `temperature <= 0.3` with pauses
+or soft/breathy instructions, the talker can loop on silence tokens until
+`max_new_tokens` (observed 407 frames / 32.6 s on Russian `ono_anna`,
+2026-12-18). Passing `repetition_penalty: 1.15` or using `temperature: 0.7..0.9`
+breaks the loop; `phenex` also trims trailing silence longer than `0.5 s`
+(50 ms windows with RMS `< 0.003`), keeping a `0.25 s` tail.
 
 **`127.0.0.1:8099` is not reachable from the litellm container.** Litellm uses
 `http://host.docker.internal:8099/v1`; the `br-+` rule in the module and the
