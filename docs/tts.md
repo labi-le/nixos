@@ -77,21 +77,21 @@ float16.
 
 **Batch-1 kernel count dominates.** Eager PyTorch on gfx1030 issued about
 6500 GPU kernels per 12 Hz audio frame. `server.py` swaps
-`Qwen3TTSRMSNorm.forward` for `torch.nn.functional.rms_norm`, stores talker
-and projector `nn.Linear` weights transposed contiguous computing
-`x @ weight`, keeps the `(6144, 2048)` talker `down_proj` in its original
-layout, and replaces the code predictor's nested 15-step HF `generate()` loop
-with a direct 15-step loop over `code_predictor` that skips the unused
-`output_hidden_states` return. At startup it runs one short warmup synthesis
-before listening, moving the ~9.5 s first-call overhead from the first client
-into start.
+`Qwen3TTSRMSNorm.forward` for `torch.nn.functional.rms_norm`, fuses each
+attention's `q_proj`/`k_proj`/`v_proj` and each MLP's `gate_proj`/`up_proj`
+into single transposed-contiguous weights (`x @ weight`), keeps the
+`(6144, 2048)` talker `down_proj` in its original layout, and replaces the
+code predictor's nested 15-step HF `generate()` loop with a direct 15-step
+loop over `code_predictor` that skips the unused `output_hidden_states`
+return. At startup it runs one short warmup synthesis before listening, moving
+the ~10 s first-call overhead from the first client into start.
 
 **Top-k sampling is a threshold, not a top-k scatter.** HF
 `TopKLogitsWarper` masks `scores < kth_value`, keeping ties. Scattering exactly
 k indices matched greedy output but changed a seeded sampled request (410924
 bytes legacy vs 668204 custom, 2026-12-18). `sample_codec_token` uses HF's
-threshold top-k and ascending top-p masks; seeded short and long requests are
-byte-identical to the legacy path.
+threshold top-k and ascending top-p masks (verified byte-identical to legacy
+before QKV/MLP fusion).
 
 **numba needs a writable cache.** `NUMBA_CACHE_DIR` points into the
 StateDirectory; without it librosa's import of numba fails on the read-only
@@ -134,20 +134,20 @@ silently became `auto`: on a long Russian prompt with `temperature=0.3`,
 ## Measurements
 
 2026-12-18 on the RX 6700 XT (`gfx1031`) with `HSA_OVERRIDE_GFX_VERSION=10.3.0`,
-`TORCH_DISABLE_NATIVE_JIT=1`, float16, MIOpen disabled, fast path and direct
-code-predictor loop enabled, weights in `/var/lib/tts/model`. Startup:
-`Started` to `loaded` ~12 s, then `warmed up in 9.49 s`, then `listening`
-(~22 s total). Warm requests after `listening`:
+`TORCH_DISABLE_NATIVE_JIT=1`, float16, MIOpen disabled, fused QKV/gate+up
+projections and direct code-predictor loop enabled, weights in
+`/var/lib/tts/model`. Startup: `Started` to `loaded` ~12 s, then
+`warmed up in 10.19 s`, then `listening` (~22 s total). Warm requests after
+`listening` (~1.09-1.15x realtime, ~88 ms/frame vs ~90 ms/frame pre-fusion):
 
 | Input | Audio | Warm request |
 | --- | --- | --- |
-| Russian, vivian, `Привет` | 0.56 s | 0.70-0.72 s (3 runs) |
-| Russian, vivian, `Привет, как дела?`, temperature 0.3, top_p 0.7, seed 42 | 1.68 s | 2.05-2.11 s (3 runs) |
-| long Russian ono_anna with instructions, same seed | 8.56 s | 10.64 s (1 run) |
+| Russian, vivian, `Привет` | 0.56 s | 0.68 s |
+| Russian, vivian, `Привет, как дела?`, temperature 0.3, top_p 0.7, seed 42 | 1.60 s | 1.79-2.10 s (3 runs) |
+| long Russian ono_anna with instructions, same seed | 14.08 s | 15.35-15.53 s (2 runs, 1.09-1.10x RT) |
 
-All WAVs are 24 kHz mono PCM16; RMS is 0.09-0.12 for the short clips and
-0.0307 for the long one. The seeded long WAV is byte-identical to the
-pre-loop 410924-byte output.
+Fusing QKV and gate+up changes fp16 matmul reduction order, so same-seed WAV
+bytes differ from the pre-fusion build while remaining deterministic per seed.
 
 ## Rejected alternatives
 
@@ -166,6 +166,10 @@ pre-loop 410924-byte output.
 - **Rust + ONNX Runtime port**: ORT's ROCm provider returned NaN encoder
   output on this gfx1031 card (see `docs/stt.md`), and CPU EP loses GPU
   synthesis; not wired.
+- **Per-step HIP Graph capture of `code_predictor` (sampling outside graph)**:
+  isolated benchmark sped up 15 steps from 53.88 ms to 39.58 ms (1.36x), but
+  in-service replay during startup warmup aborted the ROCm hardware queue with
+  `HSA_STATUS_ERROR_EXCEPTION` (`_assert_async_cuda_kernel`, 2026-12-18).
 
 ## Verify
 

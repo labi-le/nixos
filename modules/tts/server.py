@@ -146,6 +146,105 @@ def install_code_predictor_fast_path(code_predictor):
     code_predictor.generate = types.MethodType(generate, code_predictor)
 
 
+def fuse_projections(module):
+    for child in module.modules():
+        if isinstance(child, qwen3_tts_modeling.Qwen3TTSTalkerTextMLP):
+            w_gate = child.gate_proj.weight.detach()
+            w_up = child.up_proj.weight.detach()
+            child.gate_up_weight = nn.Parameter(
+                torch.cat((w_gate, w_up), dim=0).t().contiguous(),
+                requires_grad=False,
+            )
+            child.gate_up_split = child.intermediate_size
+            del child.gate_proj
+            del child.up_proj
+
+            def mlp_forward(self, x):
+                gate, up = (x @ self.gate_up_weight).split(self.gate_up_split, dim=-1)
+                return self.down_proj(F.silu(gate) * up)
+
+            child.forward = types.MethodType(mlp_forward, child)
+        elif isinstance(
+            child,
+            (qwen3_tts_modeling.Qwen3TTSTalkerAttention, qwen3_tts_modeling.Qwen3TTSAttention),
+        ):
+            if (
+                child.q_proj.bias is not None
+                or child.k_proj.bias is not None
+                or child.v_proj.bias is not None
+            ):
+                continue
+            w_q = child.q_proj.weight.detach()
+            w_k = child.k_proj.weight.detach()
+            w_v = child.v_proj.weight.detach()
+            child.qkv_weight = nn.Parameter(
+                torch.cat((w_q, w_k, w_v), dim=0).t().contiguous(),
+                requires_grad=False,
+            )
+            child.qkv_splits = (w_q.shape[0], w_k.shape[0], w_v.shape[0])
+            del child.q_proj
+            del child.k_proj
+            del child.v_proj
+            is_talker = isinstance(child, qwen3_tts_modeling.Qwen3TTSTalkerAttention)
+
+            def attn_forward(
+                self,
+                hidden_states,
+                position_embeddings,
+                attention_mask,
+                past_key_values=None,
+                cache_position=None,
+                _is_talker=is_talker,
+                **kwargs,
+            ):
+                input_shape = hidden_states.shape[:-1]
+                hidden_shape = (*input_shape, -1, self.head_dim)
+                q, k, v = (hidden_states @ self.qkv_weight).split(self.qkv_splits, dim=-1)
+                query_states = self.q_norm(q.view(hidden_shape)).transpose(1, 2)
+                key_states = self.k_norm(k.view(hidden_shape)).transpose(1, 2)
+                value_states = v.view(hidden_shape).transpose(1, 2)
+                cos, sin = position_embeddings
+                if _is_talker:
+                    query_states, key_states = qwen3_tts_modeling.apply_multimodal_rotary_pos_emb(
+                        query_states,
+                        key_states,
+                        cos,
+                        sin,
+                        self.rope_scaling["mrope_section"],
+                        self.rope_scaling["interleaved"],
+                    )
+                else:
+                    query_states, key_states = qwen3_tts_modeling.apply_rotary_pos_emb(
+                        query_states, key_states, cos, sin
+                    )
+                if past_key_values is not None:
+                    cache_kwargs = {"sin": sin, "cos": cos, "cache_position": cache_position}
+                    key_states, value_states = past_key_values.update(
+                        key_states, value_states, self.layer_idx, cache_kwargs
+                    )
+                attention_interface = qwen3_tts_modeling.eager_attention_forward
+                if self.config._attn_implementation != "eager":
+                    attention_interface = qwen3_tts_modeling.ALL_ATTENTION_FUNCTIONS[
+                        self.config._attn_implementation
+                    ]
+                attn_output, attn_weights = attention_interface(
+                    self,
+                    query_states,
+                    key_states,
+                    value_states,
+                    attention_mask,
+                    dropout=0.0 if not self.training else self.attention_dropout,
+                    scaling=self.scaling,
+                    sliding_window=self.sliding_window,
+                    **kwargs,
+                )
+                attn_output = attn_output.reshape(*input_shape, -1).contiguous()
+                attn_output = self.o_proj(attn_output)
+                return attn_output, attn_weights
+
+            child.forward = types.MethodType(attn_forward, child)
+
+
 def transpose_linears(module):
     for name, child in list(module.named_children()):
         if isinstance(child, nn.Linear):
@@ -164,6 +263,7 @@ def install_fast_path(inner):
     qwen3_tts_modeling.Qwen3TTSRMSNorm.forward = lambda self, x: F.rms_norm(
         x, (x.shape[-1],), self.weight, self.variance_epsilon
     )
+    fuse_projections(inner.talker)
     transpose_linears(inner.talker)
     install_code_predictor_fast_path(inner.talker.code_predictor)
 
