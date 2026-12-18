@@ -11,8 +11,8 @@ stdenv.mkDerivation (finalAttrs: {
   src = fetchFromGitHub {
     owner = "labi-le";
     repo = "phenex";
-    rev = "e172d431928e6ba11194022bf9ac78c7ac3d8294";
-    hash = "sha256-a56ZgRDHyiu/7/mtqoHFRYIR4ahHbO4W/rF5xw5Uxo4=";
+    rev = "8ea8e1c8693faf2862de03cee419a30f77810ef6";
+    hash = "sha256-NYb2McBGxdWFcTY6KigHiQNNGMZl72XVA52Qqfa+NeA=";
   };
   nativeBuildInputs = [
     cmake

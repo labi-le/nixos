@@ -1375,8 +1375,8 @@ schema rejects the null usage litellm emits when the upstream omits it.
 `api_key = os.environ/TTS_API_KEY` from the tts module's agenix secret. The
 host-side service is in `modules/tts`; contract and measurements are in
 `docs/tts.md`. `POST /v1/audio/speech` accepts `model`, `input`, `voice`,
-`instructions`, `language`, `temperature`, `top_p`, `seed` and
-`response_format` (`wav` or `pcm`).
+`instructions`, `language`, `temperature`, `top_p`, `seed`,
+`repetition_penalty` and `response_format` (`wav` or `pcm`).
 Both audio rows are priced at zero, so their calls do not consume a key's
 budget. The transcription service runs on CPU; model choice, accuracy figures
 and host timings for it live in `docs/routes-notes.md` § gigaam.

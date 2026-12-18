@@ -11,7 +11,7 @@ def _wrap_speech(original):
     @wraps(original)
     def speech(*args, **kwargs):
         extra = {}
-        for key in ("temperature", "top_p", "seed", "language"):
+        for key in ("temperature", "top_p", "seed", "language", "repetition_penalty"):
             if key in kwargs:
                 extra[key] = kwargs.pop(key)
         if not extra:
