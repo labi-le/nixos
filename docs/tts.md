@@ -3,7 +3,7 @@
 `modules/tts/default.nix` runs `${pkgs.phenex}/bin/phenex` as the systemd unit
 `tts` on port `8099`. `pkgs/phenex.nix` builds
 [`labi-le/phenex`](https://github.com/labi-le/phenex) at
-`8ea8e1c8693faf2862de03cee419a30f77810ef6`, a C++/HIP server around the
+`eeba22bfbc255f174d524f925561b2cbdfd08a4f`, a C++/HIP server around the
 vendored `qwentts.cpp` GGML engine, configured for HIP with
 `CMAKE_HIP_ARCHITECTURES=gfx1031` and linked with ROCm store rpaths.
 `modules/litellm/models/tts.nix` exposes it as the litellm model `qwen3-tts`
