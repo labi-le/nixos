@@ -50,7 +50,7 @@ let
     export TELEGRAM_ALLOWED_ROOTS="$HOME/nix,/tmp"
     export TELEGRAM_SERVER_ROOTS_ONLY=1
     exec ${pkgs.uv}/bin/uvx --from \
-      'git+https://github.com/labi-le/telegram-mcp.git@f0e383eb79224979e9373d548eb858a75d419d17' \
+      'git+https://github.com/chigwell/telegram-mcp.git@f868cb3b1075aa84e5b6adc214a8870306147794' \
       python ${telegramLazyScript}
   '';
 
