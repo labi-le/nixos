@@ -4,7 +4,6 @@ context.md
 .omo/
 .omp/config.yml
 .omp/config.yml.lock
-.omp/models-*.yml
 .omp/*-local.yml
 .omp/*.lock
 result
