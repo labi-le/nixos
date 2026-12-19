@@ -32,7 +32,7 @@ let
         "--python"
         "3.14"
         "--from"
-        "chroma-mcp"
+        "chroma-mcp==0.2.6"
         "--with"
         "pydantic<2.14"
         "--with"
