@@ -12,6 +12,12 @@ the review times out. Start with `grep '^diff --git' .pr.diff` to list the touch
 files, then read only the hunks of the files the rules below point at (`grep -n -A30`
 on the file's `diff --git` header, or `read` at the offset that header reports).
 
+Hard budget: use at most 20 tool calls and 25 assistant turns. Do not read any file
+twice, do not compact or summarize the session, and do not keep exploring after you
+have enough evidence. After 20 tool calls, stop reading and write the findings file
+immediately with the defects already established; if none meet the bar, write an
+empty approval. Writing the findings file is the required last step.
+
 Read the repository's own rules from the trusted base tree named in the user message,
 in this order, and apply the ones that touch the changed files:
 

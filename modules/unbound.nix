@@ -244,6 +244,10 @@ in
       fi
       last_success="''${last_success:-0}"
 
+      if [ "$last_success" = 0 ] && [ -r ${blockZone} ]; then
+        last_success="$(${pkgs.coreutils}/bin/stat -c %Y ${blockZone} 2>/dev/null || echo 0)"
+      fi
+
       finish() {
         rc=$?
         trap - EXIT
@@ -292,6 +296,31 @@ in
       RandomizedDelaySec = "45m";
       Persistent = true;
     };
+  };
+
+  systemd.services.unbound-rpz-metrics = {
+    description = "Restore unbound RPZ metrics from the active zone";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "unbound.service" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      User = config.services.unbound.user;
+      Group = config.services.unbound.group;
+    };
+    script = ''
+      set -euo pipefail
+      [ -s "${rpzMetrics}" ] && exit 0
+      [ -r ${blockZone} ] || exit 0
+      last="$(${pkgs.coreutils}/bin/stat -c %Y ${blockZone})"
+      rules="$(${pkgs.gnugrep}/bin/grep -c 'CNAME' ${blockZone} || true)"
+      tmp="${rpzDir}/.unbound-rpz.prom.$$"
+      printf '# HELP unbound_rpz_update_success 1 when the latest RPZ refresh activated a valid zone.\n# TYPE unbound_rpz_update_success gauge\nunbound_rpz_update_success 1\n# HELP unbound_rpz_update_last_success_timestamp_seconds Unix time of the last activated RPZ refresh.\n# TYPE unbound_rpz_update_last_success_timestamp_seconds gauge\nunbound_rpz_update_last_success_timestamp_seconds %s\n# HELP unbound_rpz_update_last_attempt_timestamp_seconds Unix time of the latest RPZ refresh attempt.\n# TYPE unbound_rpz_update_last_attempt_timestamp_seconds gauge\nunbound_rpz_update_last_attempt_timestamp_seconds %s\n# HELP unbound_rpz_update_rules Number of CNAME rules in the latest activated zone.\n# TYPE unbound_rpz_update_rules gauge\nunbound_rpz_update_rules %s\n' "$last" "$last" "$rules" > "$tmp"
+      if [ -w "${rpzMetrics}" ]; then
+        ${pkgs.coreutils}/bin/cat "$tmp" > "${rpzMetrics}"
+      fi
+      rm -f "$tmp"
+    '';
   };
 
   systemd.tmpfiles.rules = [

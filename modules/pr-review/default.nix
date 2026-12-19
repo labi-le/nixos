@@ -43,6 +43,7 @@ let
     PR_REVIEW_REPOS = lib.concatStringsSep " " cfg.repositories;
     PR_REVIEW_PROMPT = "${./prompt.md}";
     PR_REVIEW_TIMEOUT = toString cfg.timeoutSeconds;
+    PR_REVIEW_MAX_TURNS = toString cfg.maxTurns;
     PR_REVIEW_CONCURRENCY = toString cfg.concurrency;
     PR_REVIEW_PORT = toString cfg.port;
   };
@@ -163,6 +164,11 @@ in
       type = lib.types.int;
       default = 3600;
       description = "Wall-clock limit for one agent review.";
+    };
+    maxTurns = lib.mkOption {
+      type = lib.types.int;
+      default = 40;
+      description = "Maximum number of maki agent turns for one review attempt.";
     };
     concurrency = lib.mkOption {
       type = lib.types.int;

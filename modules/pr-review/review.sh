@@ -155,6 +155,11 @@ record_run() {
 
 classify_failure() {
   local rc=$1 file=$2 result
+  if [[ $rc -eq 124 ]]; then
+    ERROR_CLASS="timeout"
+    ERROR_DETAIL="agent timed out after ${PR_REVIEW_TIMEOUT:-3600}s"
+    return
+  fi
   result=$(jq -r 'select(.type == "result" and (.is_error // false)) | .result // empty' "$file" 2>/dev/null | tail -1)
   ERROR_DETAIL=$(printf '%s' "$result" | tr '\n\t' '  ' | cut -c1-240)
   if [[ -z $result ]]; then
@@ -231,6 +236,7 @@ for attempt in $(seq 1 "$attempts"); do
       --setenv MAKI_ALWAYS_THINKING "${MAKI_ALWAYS_THINKING:-}" \
       -- "$timeout_bin" "${PR_REVIEW_TIMEOUT:-3600}" "$maki_bin" -p --exit-on-done --output-format stream-json \
         --model "${PR_REVIEW_MODEL:-llm-labile-cc/deepseek-v4.1-flash}" \
+        --max-turns "${PR_REVIEW_MAX_TURNS:?PR_REVIEW_MAX_TURNS is not set}" \
         --append-system-prompt "$(cat "${PR_REVIEW_PROMPT:?}")" \
         --allowed-tools read,grep,glob,list,write \
         "$prompt"
