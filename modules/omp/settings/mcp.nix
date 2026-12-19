@@ -9,6 +9,7 @@ let
   chromaPort = 8931;
   telegramPort = 8932;
   telegramRemoteUrl = "http://${config.network.serverAddress}:${toString telegramPort}/mcp";
+  telegramLazyScript = ../telegram_lazy.py;
 
   chromaCommand = pkgs.writeShellScript "omp-chroma-mcp" ''
     exec ${pkgs.uv}/bin/uvx --python-preference only-managed --python 3.14 --from 'chroma-mcp==0.2.6' \
@@ -49,8 +50,8 @@ let
     export TELEGRAM_ALLOWED_ROOTS="$HOME/nix,/tmp"
     export TELEGRAM_SERVER_ROOTS_ONLY=1
     exec ${pkgs.uv}/bin/uvx --from \
-      'git+https://github.com/labi-le/telegram-mcp.git@f086f7a8276fa4dcf368fa7eea7d918e5cd5ed72' \
-      telegram-mcp
+      'git+https://github.com/labi-le/telegram-mcp.git@f0e383eb79224979e9373d548eb858a75d419d17' \
+      python ${telegramLazyScript}
   '';
 
   mcpJson = pkgs.writeText "mcp.json" (
