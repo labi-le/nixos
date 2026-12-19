@@ -88,7 +88,7 @@ in
       ++ lib.optional (config.services ? tts) config.age.secrets.tts-env.path;
       environment = {
         PYTHONPATH = "/app";
-        LITELLM_WORKER_STARTUP_HOOKS = "opencode_go_usage:install_usage_route,opencode_session:install_session_forwarder,reasoning_params:install_reasoning_effort_params,stream_gate:install_stream_gate,stream_cost:install_stream_cost,byesu_provider:install_byesu_provider,chatgpt_guard:install_chatgpt_guard,tts_sampling:install_tts_sampling_params";
+        LITELLM_WORKER_STARTUP_HOOKS = "opencode_go_usage:install_usage_route,opencode_session:install_session_forwarder,reasoning_params:install_reasoning_effort_params,stream_gate:install_stream_gate,stream_cost:install_stream_cost,byesu_provider:install_byesu_provider,chatgpt_guard:install_chatgpt_guard,tts_sampling:install_tts_sampling_params,stt_response:install_stt_response";
         OPENCODE_USAGE_LIMIT_PERCENT = "100";
         TZ = ":/etc/localtime-host";
       };
@@ -102,6 +102,7 @@ in
         "${./opencode-session.py}:/app/opencode_session.py:ro"
         "${./reasoning-params.py}:/app/reasoning_params.py:ro"
         "${./tts-sampling.py}:/app/tts_sampling.py:ro"
+        "${./stt-response.py}:/app/stt_response.py:ro"
         "${./stream-gate.py}:/app/stream_gate.py:ro"
         "${./stream-cost.py}:/app/stream_cost.py:ro"
         "${./byesu-provider.py}:/app/byesu_provider.py:ro"

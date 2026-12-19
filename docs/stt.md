@@ -1,49 +1,63 @@
 # stt: GigaAM v4 ASR on 8098
 
 `modules/stt/default.nix` runs the Rust `naberius` binary as the systemd unit
-`stt` on port `8098`; `modules/litellm/models/stt.nix` is the litellm row that
-proxies to it as the model `gigaam-v4` (the short name `stt` survives as a
-hidden `model_group_alias`). It is the replacement for the Python `modules/gigaam` service
-and shares its port and nginx location. The module is inert until a host sets
+`stt` on port `8098`; `modules/litellm/models/stt.nix` proxies to it as model
+`gigaam-v4` (the short name `stt` is a hidden `model_group_alias` in
+`modules/litellm/config.nix`). The module is inert until a host sets
 `services.stt.enable`; importing it only declares the options and the secret.
 
 ## Contract
 
 | Route | Auth | Answer |
 | --- | --- | --- |
-| `POST /v1/audio/transcriptions` | `Authorization: Bearer $NABERIUS_API_KEY` | OpenAI transcription JSON |
-| `WS /v1/audio/stream` | nginx `auth_request` only (see below) | one JSON object per delta |
+| `POST /v1/audio/transcriptions` | `Authorization: Bearer $NABERIUS_API_KEY` | `{"text":"..."}` |
+| `WS /v1/audio/stream` | nginx `auth_request` only (see below) | JSON text frame per binary frame, then one on `flush` |
 
 The unit passes `NABERIUS_MODEL_DIR`, `NABERIUS_BIND_ADDR` (`0.0.0.0:8098`
-unless the option is changed) and `NABERIUS_EXECUTION_PROVIDER`; the agenix
-environment file adds `NABERIUS_API_KEY`.
+unless the option is changed) and `NABERIUS_EXECUTION_PROVIDER`; agenix adds
+`NABERIUS_API_KEY`.
 
-The public batch path is capped at nginx's default 1 MB body
-([`client_max_body_size`](https://nginx.org/en/docs/http/ngx_http_core_module.html#client_max_body_size)),
-because the `llmGateway` vhost sets no larger value — about 32 s of 16 kHz
-s16le mono. A longer file answers `413` before litellm or the service sees it;
-the Python service's own limit was 512 MiB on the direct port. Long audio goes
-through the WebSocket or straight to `127.0.0.1:8098`.
+The public batch path is capped at `services.nginx.clientMaxBodySize = "10G"`
+([`client_max_body_size`](https://nginx.org/en/docs/http/ngx_http_core_module.html#client_max_body_size))
+in `modules/nginx.nix`; the `llmGateway` vhost sets no smaller value. Files up
+to that limit reach litellm and the service. Long audio also goes through the
+WebSocket or straight to `127.0.0.1:8098`.
 
-Batch follows the
-[OpenAI audio API](https://platform.openai.com/docs/api-reference/audio):
-multipart with `file`, `model=naberius`, optional `language` and
-`response_format`. `json` and `verbose_json` carry
-`usage: {"type": "duration", "seconds": …}`; omp's STT schema rejects a null
-usage, so a response without it is not interchangeable with the old service.
+`POST /v1/audio/transcriptions` reads multipart `file`, a RIFF/WAVE file that
+must already be mono, 16-bit, 16 kHz PCM; `decode_wav` rejects other formats
+and does not resample. The route ignores `model`, `language` and
+`response_format` and answers `{"text":"..."}` with no `usage` or other
+metadata, so direct callers get the same JSON for every `response_format`.
 
-Streaming keeps the GigaAM contract: binary frames of s16le, 16 kHz, mono PCM,
-160 ms of audio per packet, plus one `{"type":"flush"}` text frame; the server
-answers `{"text":"<delta>","final":false}` per frame that produced text and the
-last delta with `"final":true`. A connection owns its streaming state; weights
-and the inference lock are shared, and a bounded queue admits sessions instead
-of rejecting the second one with `busy`; a long batch therefore delays the
-next stream packet.
+LiteLLM accepts the
+[OpenAI audio API](https://platform.openai.com/docs/api-reference/audio)
+multipart request and wraps the upstream `{"text":"..."}` in
+`TranscriptionResponse`, whose OpenAI transport asks upstream for `verbose_json`
+when the request omits `response_format`. Unset optional fields serialize as
+`null`: `usage` for `json`, plus `language`, `duration`, `words` and `segments`
+for `verbose_json`. omp's STT schema rejects null optional fields, so the
+worker startup hook in `modules/litellm/stt-response.py` strips null fields
+from `TranscriptionResponse` serialization. Non-JSON bodies and error
+responses are left alone.
 
-The litellm deployment is `model_name = stt`,
+Streaming keeps the GigaAM contract.
+`modules/omp/extensions/stream-dictation.ts` records s16le, 16 kHz, mono PCM
+and sends 5120-byte (160 ms) binary frames plus the remaining bytes on stop,
+then a plain text frame `flush` (not `{"type":"flush"}`), waiting up to 5 s for
+`final: true`. Each valid binary frame is answered with
+`{"delta":"<new>","text":"<accumulated>"}`; `flush` gets
+`{"final":true,"text":"<final>"}` and the socket closes. A connection owns its
+streaming state; weights and one inference mutex are shared, and
+`NABERIUS_QUEUE` is unset, so the default of two permits applies. A batch holds
+one permit and the mutex, so a long batch delays stream packets. With no free
+permit, batch gets `429`
+`{"error":{"message":"inference queue is full","type":"rate_limit_error"}}`
+and a stream socket gets `{"error":"inference queue is full"}`.
+
+The litellm deployment is `model_name = gigaam-v4`,
 `model = openai/naberius`, `api_base = http://host.docker.internal:8098/v1`,
-`model_info.mode = audio_transcription`, priced at zero. That is the documented
-shape for a custom OpenAI-compatible transcription endpoint
+`model_info.mode = audio_transcription`, priced at zero. That is the
+documented shape for a custom OpenAI-compatible transcription endpoint
 (<https://docs.litellm.ai/docs/audio_transcription>).
 
 ## Model directory
@@ -57,9 +71,8 @@ does not download anything at start.
 
 ## Gotchas
 
-**The port is exclusive.** `modules/gigaam` binds the same `8098`, so enabling
-stt while the gigaam import is still in the host leaves one of them in a
-restart loop with `Address already in use`, and litellm talks to whichever won.
+**Port 8098 is exclusive.** A second listener fails with
+`Address already in use` and restarts; litellm talks to whichever process won.
 
 **`127.0.0.1:8098` is the container's own loopback, not the host's.** The
 litellm container reaches the service as `host.docker.internal`; the
@@ -69,11 +82,10 @@ connection timeout, not an error from the service.
 
 **The WebSocket arrives without the bearer key.** `modules/nginx.nix` clears
 `Authorization` on `= /v1/audio/stream` and gates the handshake with
-`auth_request /_gigaam_auth` against litellm's `/v1/models`, so the service
-must treat an upgraded connection from that proxy as authenticated. Only the
-batch route sees `NABERIUS_API_KEY`. Anything that reaches `8098` directly
-skips the nginx gate; the firewall (loopback plus the docker bridges) is what
-bounds that.
+`auth_request /_gigaam_auth` against litellm's `/v1/models`; the service's
+stream route does not check auth itself. Only the batch route sees
+`NABERIUS_API_KEY`. Anything that reaches `8098` directly skips the nginx
+gate; the firewall (loopback plus the docker bridges) is what bounds that.
 
 **ROCm is not the default.** ONNX Runtime's ROCm provider produced NaN encoder
 output on this RX 6700 XT (`gfx1031`) during the spike, so
@@ -113,8 +125,8 @@ in 0.379 s and 71 s in 3.10 s on CPU, and the warm ROCm batch did 0.162 s and
 ## Verify
 
 - `systemctl status stt` → `active (running)`. A restart loop with
-  `Address already in use` means the gigaam import is still present; a unit
-  stuck `activating` means the model directory is incomplete.
+  `Address already in use` means another listener holds `8098`; a unit stuck
+  `activating` means the model directory is incomplete.
 - `services.stt.package` defaults to `pkgs.naberius` from
   `pkgs/naberius.nix`; its source is the locked `naberius` flake input
   (`git+ssh://git@github.com/labi-le/naberius` at
@@ -133,17 +145,19 @@ in 0.379 s and 71 s in 3.10 s on CPU, and the warm ROCm batch did 0.162 s and
   route the binary has not implemented.
 - Through the proxy:
   `curl -s https://llm.labile.cc/v1/audio/transcriptions -H "Authorization:
-  Bearer $KEY" -F file=@x.wav -F model=gigaam-v4` → the same text, and
-  `model=stt` answers identically through the hidden alias. A
-  connection timeout means the `br-+` rule or `host.docker.internal` is
-  missing; `400 Invalid model name` means `models/default.nix` lost the
-  import or `config.nix` lost the `stt` alias entry; `502` means the unit is
-  down.
-- Streaming through the public path: hold `alt+s` (the omp extension opens
-  `wss://llm.labile.cc/v1/audio/stream`) with `journalctl -u stt -f`
-  open. A `401` in the nginx log is litellm rejecting the gateway key; a
-  handshake that returns `101` with no session in the journal never reached
-  the service.
+  Bearer $KEY" -F file=@x.wav -F model=gigaam-v4` → `{"text":"…"}` without
+  `null` fields; `model=stt` answers identically. A `"usage":null` or another
+  null key means `stt_response:install_stt_response` did not run; a missing
+  `/app/stt_response.py` mount fails litellm worker startup instead
+  (`ModuleNotFoundError` in the litellm log, `502` from nginx). A connection
+  timeout means the `br-+` rule or `host.docker.internal` is missing;
+  `400 Invalid model name` means `models/default.nix` lost the import or
+  `config.nix` lost the `stt` alias entry; `502` means the unit is down.
+- Streaming through the public path: hold `alt+s` and speak; text appears in
+  the editor and stays after release. A `401` in the nginx log is litellm
+  rejecting the gateway key. `journalctl -u stt` logs only the startup
+  `naberius listening` line; `inference queue is full` on the stream means
+  both permits are held.
 
 Upstream: <https://github.com/salute-developers/GigaAM>,
 <https://huggingface.co/ai-sage/GigaAM-v4>,
