@@ -238,7 +238,7 @@ Upstream: <https://github.com/salute-developers/GigaAM>,
 `modules/stt/default.nix` replaces `modules/gigaam` on the same `8098`: the
 unit runs the Rust `naberius` binary (`services.stt.package`, built from the
 locked `naberius` flake input pinned to `labi-le/naberius` revision
-`1ee0e0124bdbde17c753f9fad4ad9610dc88ee6f` in `pkgs/naberius.nix`) and litellm reaches it from the docker
+`fbbdc88909ae45d54b315ed5da3e7d93737c3d39` in `pkgs/naberius.nix`) and litellm reaches it from the docker
 bridge as `host.docker.internal` (the `br-+` rule lives in the module).
 `modules/nginx.nix` proxies `= /v1/audio/stream` of `llm.labile.cc` to
 `127.0.0.1:8098`, with `auth_request` against litellm and `Authorization`

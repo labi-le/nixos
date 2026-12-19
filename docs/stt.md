@@ -118,7 +118,7 @@ in 0.379 s and 71 s in 3.10 s on CPU, and the warm ROCm batch did 0.162 s and
 - `services.stt.package` defaults to `pkgs.naberius` from
   `pkgs/naberius.nix`; its source is the locked `naberius` flake input
   (`git+ssh://git@github.com/labi-le/naberius` at
-  `1ee0e0124bdbde17c753f9fad4ad9610dc88ee6f`), not a local checkout.
+  `fbbdc88909ae45d54b315ed5da3e7d93737c3d39`), not a local checkout.
 - `ss -ltnp | grep ':8098'` → `0.0.0.0:8098` owned by `naberius`. A
   `127.0.0.1:8098` listener means litellm will time out on
   `host.docker.internal`.
