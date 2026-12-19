@@ -726,16 +726,16 @@
     "naberius": {
       "flake": false,
       "locked": {
-        "lastModified": 1797076627,
-        "narHash": "sha256-jC6wJL3rJJKnyWF+kIlqq6OQUpFmZTO8nsd/UY41x4I=",
+        "lastModified": 1797706947,
+        "narHash": "sha256-KWjbNKqOnJkx5f6oX7YgEDrhHscC+hfauNSDuQhkBfE=",
         "ref": "refs/heads/main",
-        "rev": "fbbdc88909ae45d54b315ed5da3e7d93737c3d39",
-        "revCount": 7,
+        "rev": "c309e5568b0ead6322e0534a67d9c548812e2a4c",
+        "revCount": 8,
         "type": "git",
         "url": "ssh://git@github.com/labi-le/naberius"
       },
       "original": {
-        "rev": "fbbdc88909ae45d54b315ed5da3e7d93737c3d39",
+        "rev": "c309e5568b0ead6322e0534a67d9c548812e2a4c",
         "type": "git",
         "url": "ssh://git@github.com/labi-le/naberius"
       }

@@ -26,7 +26,7 @@
     sub-preprocessor.url = "git+ssh://git@github.com/labi-le/sub-preprocessor";
     tidal-syncer.url = "git+ssh://git@github.com/labi-le/tidal-syncer";
     naberius = {
-      url = "git+ssh://git@github.com/labi-le/naberius?rev=fbbdc88909ae45d54b315ed5da3e7d93737c3d39";
+      url = "git+ssh://git@github.com/labi-le/naberius?rev=c309e5568b0ead6322e0534a67d9c548812e2a4c";
       flake = false;
     };
     nur = {
