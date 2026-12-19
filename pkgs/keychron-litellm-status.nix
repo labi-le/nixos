@@ -19,6 +19,7 @@ writers.writePython3Bin "keychron-litellm-status" { flakeIgnore = [ "E501" ]; } 
   DEFAULT_METRIC = "litellm"
   METRICS = {
       "litellm": '100 - avg(litellm_opencode_go_used_percent{window="monthly"})',
+      "openrgb": None,
   }
 
 
@@ -74,6 +75,8 @@ writers.writePython3Bin "keychron-litellm-status" { flakeIgnore = [ "E501" ]; } 
 
 
   def query_free_percent(metric):
+      if metric == "openrgb":
+          return 0.0
       value = query_value(METRICS[metric])
       if value is None:
           return None
@@ -90,6 +93,24 @@ writers.writePython3Bin "keychron-litellm-status" { flakeIgnore = [ "E501" ]; } 
       except (OSError, subprocess.TimeoutExpired):
           return False
       return proc.returncode == 0
+
+
+  def read_effect():
+      try:
+          proc = subprocess.run(
+              [KEYCHRON_BACKLIGHT, "effect"],
+              capture_output=True,
+              text=True,
+              timeout=5,
+          )
+      except (OSError, subprocess.TimeoutExpired):
+          return None
+      if proc.returncode != 0:
+          return None
+      try:
+          return int(proc.stdout.strip())
+      except ValueError:
+          return None
 
 
   def cache_path():
@@ -159,13 +180,34 @@ writers.writePython3Bin "keychron-litellm-status" { flakeIgnore = [ "E501" ]; } 
       return 0
 
 
+  def hue_for_current_metric():
+      free = query_free_percent(read_metric())
+      if free is None:
+          return None
+      return round(HUE_RED + (HUE_GREEN - HUE_RED) * free / 100.0)
+
+
+  def apply_metric_now():
+      hue = hue_for_current_metric()
+      if hue is None:
+          return 0
+      if apply_color(hue):
+          write_hue(hue)
+      return 0
+
+
   def refresh():
       if os.path.exists(runtime_path(POWER_OFF_MARKER)):
           return 0
-      free = query_free_percent(read_metric())
-      if free is None:
+      hue = hue_for_current_metric()
+      if hue is None:
           return 0
-      hue = round(HUE_RED + (HUE_GREEN - HUE_RED) * free / 100.0)
+      effect = read_effect()
+      if effect is None:
+          return 0
+      if effect != 1:
+          write_hue(hue)
+          return 0
       if apply_color(hue):
           write_hue(hue)
       return 0
@@ -176,7 +218,7 @@ writers.writePython3Bin "keychron-litellm-status" { flakeIgnore = [ "E501" ]; } 
           print("unknown metric: %s" % name, file=sys.stderr)
           return 2
       write_metric(name)
-      return refresh()
+      return apply_metric_now()
 
 
   def next_metric():
