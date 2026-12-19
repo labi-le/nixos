@@ -15,7 +15,6 @@ in
   imports = [
     ./../modules/base.nix
     ./../modules/nginx.nix
-    ./../modules/external-ip.nix
     ./../modules/litellm
     ./../modules/stt
     ./../modules/tts
@@ -36,7 +35,6 @@ in
     ./../modules/vaultwarden.nix
     ./../modules/qbittorrent.nix
     ./../modules/awg
-    ./../modules/network
     ./../modules/chromadb.nix
     ./../modules/swap.nix
     ./../modules/oom.nix
@@ -50,7 +48,10 @@ in
     ./../modules/maksut-python-sandbox.nix
   ];
 
-  services.btop.enable = true;
+  mySystem.traits = {
+    llmSecrets = true;
+    telegramMcp = true;
+  };
 
   services.stt.enable = true;
   services.tts.enable = true;
@@ -76,13 +77,6 @@ in
     file = ../secrets/ngate-env.age;
     mode = "600";
     owner = "root";
-  };
-
-  age.secrets.litellm-env = {
-    file = ../secrets/litellm-env.age;
-    owner = user.name;
-    group = userCfg.group;
-    mode = "0400";
   };
 
   age.secrets.harmonia-key = {
@@ -112,6 +106,7 @@ in
   systemd.services.ngate-wrapped-vm = {
     startLimitIntervalSec = 0;
     serviceConfig.RestartSec = 5;
+    unitConfig.RequiresMountsFor = [ "/drive/state/ngate-wrapped-vm" ];
   };
 
   services.maksut-python-sandbox = {

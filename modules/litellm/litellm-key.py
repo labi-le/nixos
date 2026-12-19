@@ -11,7 +11,6 @@ from datetime import datetime, timedelta, timezone
 URL = os.environ.get("LITELLM_URL", "https://llm.labile.cc")
 KEY_FILES = (
     os.environ.get("LITELLM_KEY_FILE", ""),
-    "/run/agenix/opencode-litellm-master-key",
     "/run/agenix/litellm-env",
 )
 MODELS = [name for name in os.environ.get("LITELLM_MODELS", "").split(",") if name]

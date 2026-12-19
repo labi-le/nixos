@@ -723,6 +723,23 @@
         "type": "github"
       }
     },
+    "naberius": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797073658,
+        "narHash": "sha256-cEVeiQyVZIM7Xeo3XkZFN/hR5hRwOf+mRUAGN8I+nxQ=",
+        "ref": "refs/heads/main",
+        "rev": "1ee0e0124bdbde17c753f9fad4ad9610dc88ee6f",
+        "revCount": 5,
+        "type": "git",
+        "url": "ssh://git@github.com/labi-le/naberius"
+      },
+      "original": {
+        "rev": "1ee0e0124bdbde17c753f9fad4ad9610dc88ee6f",
+        "type": "git",
+        "url": "ssh://git@github.com/labi-le/naberius"
+      }
+    },
     "ngate-wrapped": {
       "inputs": {
         "nixpkgs": "nixpkgs_10"
@@ -1155,6 +1172,7 @@
         "index-repo": "index-repo",
         "llm-agents": "llm-agents",
         "musnix": "musnix",
+        "naberius": "naberius",
         "ngate-wrapped": "ngate-wrapped",
         "nix-index-database": "nix-index-database",
         "nixpkgs": "nixpkgs_11",

@@ -6,7 +6,7 @@
 }:
 
 {
-  age.secrets = lib.optionalAttrs (config.networking.hostName == "server") {
+  age.secrets = lib.optionalAttrs config.mySystem.traits.telegramMcp {
     telegram-mcp = {
       file = ../../secrets/mcp/telegram-mcp.age;
       owner = user.name;

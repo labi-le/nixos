@@ -18,8 +18,5 @@
     };
   };
 
-  networking.networkmanager = {
-    enable = true;
-    dns = "default";
-  };
+  networking.networkmanager.dns = lib.mkIf config.network.enableNetworkManager "default";
 }

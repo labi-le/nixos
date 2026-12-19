@@ -468,6 +468,15 @@ local function first_command(words)
   return index
 end
 
+local function contains_value(tokens, needle)
+  for _, token in ipairs(tokens) do
+    if token.value == needle then
+      return true
+    end
+  end
+  return false
+end
+
 local function inspect(words)
   local git_at = first_command(words)
   if basename(words[git_at] and words[git_at].value or "") ~= "git" then
@@ -498,11 +507,49 @@ local function inspect(words)
     rest[#rest + 1] = words[at]
   end
   if subcommand == "commit" then
+    if contains_value(rest, "--amend") then
+      return deny("`git commit --amend` rewrites history; create a new commit instead")
+    end
     local prefix = {}
     for at = 1, git_at - 1 do
       prefix[#prefix + 1] = words[at]
     end
     return commit_gate(rest, configs, prefix)
+  elseif subcommand == "add" then
+    if not contains_value(rest, "-N") and not contains_value(rest, "--intent-to-add") then
+      for _, token in ipairs(rest) do
+        local value = token.value
+        if
+          value == "--all"
+          or value == "--update"
+          or value == "."
+          or value == ":/"
+          or value == "*"
+          or value:match("^%-[%a]*[Au][%a]*$")
+        then
+          return deny(
+            "`git add "
+              .. value
+              .. "` stages whatever else sits in the worktree, including work that is not yours; name the paths"
+          )
+        end
+      end
+    end
+  elseif subcommand == "reset" then
+    if contains_value(rest, "--hard") then
+      return deny("`git reset --hard` throws away uncommitted work in the worktree, including work that is not yours")
+    end
+  elseif subcommand == "push" then
+    for _, token in ipairs(rest) do
+      local value = token.value
+      if value == "-f" or value == "--force" or value:sub(1, 8) == "--force=" then
+        return deny(
+          "`git push "
+            .. value
+            .. "` overwrites remote history; `--force-with-lease` refuses instead when the remote moved"
+        )
+      end
+    end
   end
   return nil
 end

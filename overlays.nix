@@ -1,6 +1,7 @@
 { inputs, system }:
 
 final: prev: {
+  naberius = prev.callPackage ./pkgs/naberius.nix { src = inputs.naberius; };
   belphegor = inputs.belphegor.packages.${system}.default;
   deal = inputs.deal.packages.${system}.default;
   ayugram-desktop = inputs.ayugram-desktop.packages.${system}.default;
@@ -85,6 +86,7 @@ final: prev: {
   clip-links = prev.callPackage ./pkgs/clip-links.nix { };
   yam = prev.callPackage ./pkgs/yam.nix { };
   cargo-slot = prev.callPackage ./pkgs/cargo-slot.nix { };
+  mpv-prescalers = prev.callPackage ./pkgs/mpv-prescalers.nix { };
   snapcompact-render = prev.callPackage ./pkgs/snapcompact-render.nix { };
   lightshot-jumpscare = prev.callPackage ./pkgs/lightshot-jumpscare.nix { };
   agenix = inputs.agenix.packages.${system}.default;

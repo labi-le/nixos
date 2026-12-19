@@ -182,10 +182,10 @@ make bootstrap-livecd HOST=server  # decrypt keys, generate hardware-<host>.nix,
 ## Rebuild Memory Cap
 
 `switch`, `boot`, `upgrade` and `dry-run` run inside a user `systemd-run` scope
-with `-p MemoryMax=$MEMORY_MAX -p MemorySwapMax=0` (`MEMORY_MAX` defaults to `8G`;
+with `-p MemoryMax=$MEMORY_MAX -p MemorySwapMax=0` (`MEMORY_MAX` defaults to `10G`;
 raise it per run with `make MEMORY_MAX=16G switch`). A full evaluation of one host
 peaked at 4.0 GB (pc) and 2.7 GB (server) RSS, measured 2026-10-01 on a 32 GiB box
-whose zram swap was full, so 8G is room for the evaluation while a runaway one is
+whose zram swap was full, so 10G is room for the evaluation while a runaway one is
 killed instead of thrashing the machine. The scope covers the rebuild client,
 where evaluation happens; builds run in nix-daemon, outside it, and would need a
 `MemoryMax` on that unit to be capped too. The scope belongs to the user manager,
@@ -249,8 +249,10 @@ works:
 cache-push <installable-or-store-path>...
 ```
 
-Both wrap `nix copy --to ssh://labile@labile.cc`; set `CACHE_PUSH_TARGET` to
-copy elsewhere.
+The post-build hook runs `nix copy --to ssh://${CACHE_PUSH_TARGET:-labile@labile.cc}`
+with `cache-push-key` and `ConnectTimeout=5`; the manual `cache-push` helper
+defaults its target to `pet` and relies on your SSH config. Set
+`CACHE_PUSH_TARGET` to point either one elsewhere.
 The local cache has priority `-1` so it wins over `cache.nixos.org`
 (`10`) and cachix mirrors (`20+`). Rotating the signing key requires updating
 the public key constant in `settings.nix`. Automatic GC runs on the 1st and

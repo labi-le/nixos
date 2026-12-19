@@ -35,7 +35,7 @@ in
   virtualisation.oci-containers.backend = lib.mkDefault "docker";
 
   virtualisation.oci-containers.containers.music-assistant = {
-    image = "ghcr.io/music-assistant/server:${version}";
+    image = "ghcr.io/music-assistant/server:${version}@sha256:661e88bea76a9e79f38feca791f6c7373376ab60766ee01f56b66418ca243b68";
     extraOptions = [ "--network=host" ];
     environment = {
       LOG_LEVEL = "info";
@@ -51,6 +51,7 @@ in
   systemd.services."docker-music-assistant".serviceConfig.ExecStartPre = lib.mkAfter [
     "${pinBackgroundScanWindow}/bin/music-assistant-pin-background-scan-window"
   ];
+  systemd.services."docker-music-assistant".unitConfig.RequiresMountsFor = [ "/drive/sync/music" ];
 
   systemd.tmpfiles.rules = [
     "d /var/lib/music-assistant 0755 root root -"

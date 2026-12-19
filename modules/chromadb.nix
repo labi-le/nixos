@@ -1,5 +1,6 @@
 { config, ... }:
 {
+  imports = [ ./omp/index-repo.nix ];
   # ChromaDB vector database for semantic code search.
   # Used by omp's `chroma` MCP server on client machines.
   # Runs as a DynamicUser systemd service, state under /var/lib/chromadb.
@@ -17,6 +18,7 @@
   systemd.services.chromadb = {
     after = [ "network-online.target" ];
     wants = [ "network-online.target" ];
+    unitConfig.RequiresMountsFor = [ "/var/lib/private/chromadb" ];
   };
 
   fileSystems."/var/lib/private/chromadb" = {

@@ -4,6 +4,8 @@ with lib;
 
 let
   cfg = config.network;
+  lanCidr = builtins.match ".*/([0-9]+)" cfg.lanSubnet;
+  prefixLength = if lanCidr == null then "24" else builtins.head lanCidr;
 in
 {
   options.network = {
@@ -11,12 +13,6 @@ in
       type = types.bool;
       default = true;
       description = "Enable or disable injecting host.";
-    };
-
-    enableProxy = mkOption {
-      type = types.bool;
-      default = false;
-      description = "Enable or disable proxy";
     };
 
     enableFirewall = mkOption {
@@ -93,7 +89,6 @@ in
   };
 
   imports = [
-    ./proxy.nix
     ./hosts.nix
     ./firewall.nix
     ./dns.nix
@@ -108,6 +103,10 @@ in
       {
         assertion = !cfg.staticLan || cfg.lanInterface != null;
         message = "network.lanInterface must be set when network.staticLan is enabled.";
+      }
+      {
+        assertion = lanCidr != null;
+        message = "network.lanSubnet must be an IPv4 CIDR such as 192.168.1.0/24.";
       }
     ];
     networking.networkmanager.enable = cfg.enableNetworkManager;
@@ -124,7 +123,7 @@ in
             };
             ipv4 = {
               method = "manual";
-              address1 = "${cfg.serverAddress}/24,${cfg.lanGateway}";
+              address1 = "${cfg.serverAddress}/${prefixLength},${cfg.lanGateway}";
               dns = "${cfg.lanGateway};";
               dns-search = "lan;";
             };

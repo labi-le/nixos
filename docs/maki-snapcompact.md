@@ -2,7 +2,7 @@
 
 Research against maki 0.7.2 (`github:tontinton/maki`) and omp 19.0.1
 (`github:can1357/oh-my-pi`). Current state of this repo: `modules/maki/init.lua`
-sets `agent.compaction_buffer = "40%"`; omp uses
+sets `agent.compaction_buffer = "30%"`; omp uses
 `compaction.methodOrder = [ "snapcompact" "shake" "remote" "soft" ]` in
 `modules/omp/settings/config.nix:23`.
 
@@ -26,7 +26,7 @@ replaces the message history of a live session.
 
 ## maki 0.7.2 compaction surface
 
-Maki reserves `agent.compaction_buffer` (repo value `"40%"`), summarizes older
+Maki reserves `agent.compaction_buffer` (repo value `"30%"`), summarizes older
 turns with an LLM, and replaces them in the live log with the summary. Dropped
 turns are archived under the session state directory. `/compact` triggers it
 early, `MAKI_DISABLE_AUTOCOMPACT=1` disables the automatic pass, and the

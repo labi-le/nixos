@@ -27,6 +27,11 @@ in
         description = "Git user email";
       };
     };
+    autologin = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "Autologin the main user on tty1; desktop hosts opt in through the greeter.";
+    };
   };
 
   config = lib.mkMerge [
@@ -55,7 +60,7 @@ in
         "d ${config.users.users.${cfg.name}.home}/.config 0700 ${cfg.name} ${config.users.users.${cfg.name}.group} -"
       ];
 
-      services.getty.autologinUser = cfg.name;
+      services.getty.autologinUser = lib.mkIf cfg.autologin cfg.name;
 
       environment.variables = {
         EDITOR = "nvim";

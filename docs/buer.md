@@ -264,12 +264,17 @@ the worker is funnelled through `cargo-slot`, which runs it on `pc`:
   `pc` unreachable, `cargo-slot` exits 255 instead of falling back to the
   server. `CARGO_SLOT_ALLOW_LOCAL=1` is the explicit escape hatch.
 - `tools/omp_worker.py`-style sandboxes reach the same path through
-  `cargo-slot-relay` (`pkgs/cargo-slot-relay.py`): a systemd service running as
-  `labile`, owning `/run/cargo-slot/socket` (mode 0666) and mounted into the
-  worker at `/run/cargo-slot`. The relay accepts only `cargo` subcommands whose
-  working directory resolves under `/drive/state/buer/workspaces` (the
-  container sees it as `/data/workspaces`), so the container never holds an SSH
-  key and cannot run arbitrary commands on `pc`.
+  `cargo-slot-relay` (`pkgs/cargo-slot-relay.py`): a root systemd service owns
+  `/run/cargo-slot/socket` (mode 0666) and mounts it into the worker at
+  `/run/cargo-slot`. The relay checks peer uid (root, labile or the container
+  slot users `omp-1`…`omp-6`, uid 2001–2006), reads only workspaces under
+  `/drive/state/buer/workspaces` (the container sees it as
+  `/data/workspaces`), requires a slot user to own the workspace directory it
+  requests (root and labile may access any workspace), stages them for
+  `labile`, strips the request environment to a fixed `HOME=/home/labile` and
+  `CARGO_SLOT_DIR=/drive/tmp/cargo-slots`, and drops to `labile` through an
+  absolute `setpriv` before running `cargo-slot`. The container never holds an
+  SSH key and cannot run arbitrary commands on `pc`.
 - Server-side caches are gone (`/drive/tmp/cargo-cache`, `/drive/tmp/sccache`,
   `/drive/tmp/*target*`); the only remaining state is the slot lock directory
   and the `pc` cache under `/home/labile/.cache/cargo-pc`.

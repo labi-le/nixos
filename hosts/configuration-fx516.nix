@@ -2,19 +2,11 @@
 
 {
   imports = [
-    ./../modules/base.nix
-    ./../modules/sound.nix
-    ./../modules/greeter.nix
-    ./../modules/wayland.nix
-    ./../modules/nfs.nix
-    ./../modules/thunar.nix
-    ./../modules/kernel-zen.nix
-    ./../modules/thunderbolt.nix
+    ./../modules/desktop-common.nix
     ./../modules/nvidia
-    ./../modules/btop.nix
   ];
 
-  services.btop.enable = true;
+  mySystem.traits.cachePush = true;
 
   hardware = {
     graphics.enable = true;

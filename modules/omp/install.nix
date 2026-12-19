@@ -9,6 +9,21 @@ let
   skillsDir = "${files.agentDir}/skills";
   fastembedRuntimeDir = "${dirOf files.agentDir}/cache/fastembed-runtime";
   declaredSkills = lib.concatMapStrings (name: " ${lib.escapeShellArg name}") files.skillNames;
+  declaredRules = lib.concatMapStrings (name: " ${lib.escapeShellArg name}") [
+    "code-comments.md"
+    "commit-style.md"
+    "project-naming.md"
+  ];
+  declaredExtensions = lib.concatMapStrings (name: " ${lib.escapeShellArg name}") [
+    "comment-gate.ts"
+    "commit-gate.ts"
+    "content-filter-retry.ts"
+    "file-edit-gate.ts"
+    "git-upstream-gate.ts"
+    "repo-register.js"
+    "stream-dictation-native.tsx"
+    "stream-dictation.ts"
+  ];
   streamDictationDir = pkgs.runCommand "stream-dictation-extension" { } ''
     mkdir -p "$out"
     cp ${./extensions/stream-dictation.ts} "$out/stream-dictation.ts"
@@ -47,12 +62,13 @@ in
   activationScript = lib.stringAfter [ "users" ] ''
     install -d -m 0700 -o ${user.name} -g ${files.userCfg.group} ${files.agentDir}
     install -m 600 -o ${user.name} -g ${files.userCfg.group} ${files.configFile} ${files.agentDir}/config.yml
-    rm -f ${files.agentDir}/extensions/delegation-gate.ts ${files.agentDir}/extensions/delegation-policy.ts
     for runtime in ${fastembedRuntimeDir}/*/; do
       [ -f "$runtime/node_modules/fastembed/package.json" ] || continue
       [ -f "$runtime/node_modules/onnxruntime-node/package.json" ] && continue
       rm -rf "$runtime"
     done
     ${pkgs.runtimeShell} ${./skills-prune.sh} ${lib.escapeShellArg skillsDir}${declaredSkills}
+    ${pkgs.runtimeShell} ${./skills-prune.sh} ${lib.escapeShellArg "${files.agentDir}/rules"}${declaredRules}
+    ${pkgs.runtimeShell} ${./skills-prune.sh} ${lib.escapeShellArg "${files.agentDir}/extensions"}${declaredExtensions}
   '';
 }

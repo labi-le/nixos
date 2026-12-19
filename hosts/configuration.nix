@@ -34,7 +34,12 @@
     ./../modules/maki
   ];
 
-  services.btop.enable = true;
+  mySystem.traits = {
+    llmSecrets = true;
+    cachePush = true;
+    keychronStatus = true;
+    workMount = true;
+  };
 
   # The box can hard-hang with no logs at all (a too-deep Curve Optimizer did it
   # for five days in July 2026). The FCH timer reboots it after 60s instead of

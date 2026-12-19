@@ -12,9 +12,11 @@ let
   runner = pkgs.writeShellApplication {
     name = "pr-review-run";
     runtimeInputs = with pkgs; [
+      bubblewrap
       coreutils
       curl
       git
+      gnutar
       jq
       maki
       util-linux
@@ -28,7 +30,7 @@ let
       coreutils
       curl
       jq
-      openssl
+      python3
       util-linux
     ];
     text = builtins.readFile ./sweep.sh;
@@ -119,8 +121,7 @@ let
     runtimeInputs = [ pkgs.jq ];
     text = ''
       umask 077
-      jq --arg secret "$PR_REVIEW_WEBHOOK_SECRET" \
-        '.[0]."trigger-rule".and[1].match.secret = $secret' \
+      jq '.[0]."trigger-rule".and[1].match.secret = $ENV.PR_REVIEW_WEBHOOK_SECRET' \
         ${hookTemplate} > "$RUNTIME_DIRECTORY/hooks.json"
     '';
   };
@@ -173,8 +174,6 @@ in
   config = lib.mkIf cfg.enable {
     age.secrets.pr-review-env = {
       file = ../../secrets/pr-review-env.age;
-      owner = user.name;
-      group = config.users.users.${user.name}.group;
       mode = "0400";
     };
 
@@ -203,6 +202,7 @@ in
         NoNewPrivileges = true;
       };
       wantedBy = [ "multi-user.target" ];
+      unitConfig.RequiresMountsFor = [ cfg.stateDir ];
     };
 
     systemd.services.pr-review-sweep = {
@@ -223,6 +223,7 @@ in
         TimeoutStartSec = "2min";
         NoNewPrivileges = true;
       };
+      unitConfig.RequiresMountsFor = [ cfg.stateDir ];
     };
 
     systemd.timers.pr-review-sweep = {

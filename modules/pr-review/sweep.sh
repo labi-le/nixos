@@ -2,15 +2,15 @@
 set -euo pipefail
 
 token=${PR_REVIEW_GITHUB_TOKEN:?PR_REVIEW_GITHUB_TOKEN is not set}
-secret=${PR_REVIEW_WEBHOOK_SECRET:?PR_REVIEW_WEBHOOK_SECRET is not set}
+: "${PR_REVIEW_WEBHOOK_SECRET:?PR_REVIEW_WEBHOOK_SECRET is not set}"
 port=${PR_REVIEW_PORT:?PR_REVIEW_PORT is not set}
 state=${PR_REVIEW_STATE_DIR:?PR_REVIEW_STATE_DIR is not set}
 runtime=${RUNTIME_DIRECTORY:-/run/pr-review}
 api=https://api.github.com
 
 github() {
-  curl -sS -H "Authorization: Bearer $token" -H "Accept: application/vnd.github+json" \
-    -H "X-GitHub-Api-Version: 2022-11-28" "$@"
+  printf 'header = "Authorization: Bearer %s"\nheader = "Accept: application/vnd.github+json"\nheader = "X-GitHub-Api-Version: 2022-11-28"\n' \
+    "$token" | curl -sS -K - "$@"
 }
 
 log() { printf 'pr-review-sweep: %s\n' "$*"; }
@@ -25,7 +25,7 @@ dispatch() {
     {action: "synchronize", number: $number,
      pull_request: {draft: false, head: {sha: $head}, base: {sha: $base}, user: {login: $author, type: $author_type}},
      repository: {full_name: $repo}}')
-  sig=$(printf '%s' "$payload" | openssl dgst -sha256 -hmac "$secret" -r | cut -d' ' -f1)
+  sig=$(printf '%s' "$payload" | python3 -c 'import hashlib, hmac, os, sys; print(hmac.new(os.environ["PR_REVIEW_WEBHOOK_SECRET"].encode(), sys.stdin.buffer.read(), hashlib.sha256).hexdigest())')
   curl -fsS -o /dev/null -m 10 -X POST "http://127.0.0.1:$port/hooks/pr-review" \
     -H "Content-Type: application/json" \
     -H "X-GitHub-Event: pull_request" \

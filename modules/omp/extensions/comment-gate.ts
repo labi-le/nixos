@@ -48,6 +48,7 @@ const HOME = /\/home\/([A-Za-z0-9._-]+)/;
 const SAFE_HOME = /^(user|foo|bar|example)$/;
 const CREDENTIAL = [
   /gh[pousr]_[A-Za-z0-9]{20,}/,
+  /github_pat_[A-Za-z0-9_]{20,}/,
   /sk-[A-Za-z0-9]{20,}/,
   /AKIA[0-9A-Z]{16}/,
   /xox[baprs]-/,

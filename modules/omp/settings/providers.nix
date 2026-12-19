@@ -5,7 +5,7 @@
 }:
 
 let
-  litellmSecret = config.age.secrets.opencode-litellm-master-key or null;
+  litellmSecret = config.age.secrets.litellm-env or null;
   litellmKey =
     envName:
     if litellmSecret != null then

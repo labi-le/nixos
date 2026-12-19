@@ -28,6 +28,8 @@ let
   '';
 in
 {
+  imports = [ ./external-ip.nix ];
+
   options.services.maksut-python-sandbox.image = lib.mkOption {
     type = lib.types.str;
     description = "Digest-pinned sandbox image reference (sha256:<id> or name@sha256:<digest>).";

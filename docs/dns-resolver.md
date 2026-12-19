@@ -10,7 +10,7 @@ replacing it.
 | Address | Purpose |
 |---|---|
 | `127.0.0.1@5335` | administration and verification from the host |
-| `10.8.0.1:53` | AmneziaWG clients, the only plain-DNS consumers left; `modules/awg/default.nix` already accepts `udp/53` on `wg0` |
+| `10.8.0.1:53` | Plain DNS is served by dnsmasq, not unbound; AmneziaWG clients are its only consumers and `modules/awg/default.nix` accepts `udp/53` on `wg0` |
 | `192.168.1.2@853` | DoT, reached by the LAN and, through a router forward, by the internet |
 | `10.8.0.1@853` | DoT for VPN clients |
 | `192.168.1.2@8443` | DoH on `https://dns.labile.cc:8443/dns-query`, reached the same two ways |

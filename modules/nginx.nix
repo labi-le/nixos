@@ -55,7 +55,10 @@ let
 in
 
 {
-  imports = [ ./zerossl.nix ];
+  imports = [
+    ./external-ip.nix
+    ./zerossl.nix
+  ];
 
   networking.firewall.allowedTCPPorts = [
     80
@@ -526,8 +529,14 @@ in
 
   systemd.services.updateNginxIP = {
     description = "Update Nginx IP whitelist from the published external IP";
-    after = [ "external-ip.service" ];
-    wants = [ "external-ip.service" ];
+    after = [
+      "external-ip.service"
+      "nginx.service"
+    ];
+    wants = [
+      "external-ip.service"
+      "nginx.service"
+    ];
     wantedBy = [ "multi-user.target" ];
     script = ''
       set -euo pipefail
@@ -550,7 +559,7 @@ in
         exit 0
       fi
       printf '%s\n' "$WANTED" > ${ipWhiteList}
-      ${pkgs.systemd}/bin/systemctl reload nginx
+      ${pkgs.systemd}/bin/systemctl try-reload-or-restart --no-block nginx
     '';
     serviceConfig = {
       Type = "oneshot";

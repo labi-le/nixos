@@ -5,14 +5,8 @@
   ...
 }:
 
-let
-  enabledHosts = [
-    "pc"
-    "notebook"
-  ];
-in
 {
-  config = lib.mkIf (builtins.elem config.networking.hostName enabledHosts) {
+  config = lib.mkIf config.mySystem.traits.workMount {
     age.secrets."work/jira-mcp" = {
       file = ../secrets/work/jira-mcp.age;
       owner = user.name;

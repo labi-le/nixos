@@ -5,16 +5,9 @@
   ...
 }:
 
-let
-  enabledHosts = [
-    "pc"
-    "server"
-    "notebook"
-  ];
-in
 {
-  config = lib.mkIf (builtins.elem config.networking.hostName enabledHosts) {
-    age.secrets.opencode-litellm-master-key = {
+  config = lib.mkIf config.mySystem.traits.llmSecrets {
+    age.secrets.litellm-env = {
       file = ../secrets/litellm-env.age;
       owner = user.name;
       group = config.users.users.${user.name}.group;

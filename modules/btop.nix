@@ -302,7 +302,7 @@ in
   options.services.btop = {
     enable = mkOption {
       type = types.bool;
-      default = false;
+      default = true;
       description = "Deploy the btop user config (full default + show swap) for the primary user.";
     };
 

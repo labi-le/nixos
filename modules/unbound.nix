@@ -25,6 +25,7 @@ let
   blockUrl = "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/rpz/pro.plus.txt";
   blockMinRules = 300000;
   adsTag = "ads";
+  rpzMetrics = "/var/lib/prometheus-node-textfile-collector/unbound-rpz.prom";
 
   localAllow = [
     "conn-service-eu-04.allawnos.com"
@@ -235,7 +236,32 @@ in
       set -euo pipefail
 
       new="${rpzDir}/.ads.zone.new"
-      trap 'rm -f "$new"' EXIT
+      status=0
+      rules=0
+      last_success=0
+      if [ -r "${rpzMetrics}" ]; then
+        last_success="$(${pkgs.gnugrep}/bin/grep -m1 '^unbound_rpz_update_last_success_timestamp_seconds ' "${rpzMetrics}" 2>/dev/null | ${pkgs.coreutils}/bin/cut -d' ' -f2 || true)"
+      fi
+      last_success="''${last_success:-0}"
+
+      finish() {
+        rc=$?
+        trap - EXIT
+        rm -f "$new"
+        if [ "$rc" -ne 0 ]; then
+          status=0
+        fi
+        tmp="${rpzDir}/.unbound-rpz.prom.$$"
+        now="$(${pkgs.coreutils}/bin/date +%s)"
+        printf '# HELP unbound_rpz_update_success 1 when the latest RPZ refresh activated a valid zone.\n# TYPE unbound_rpz_update_success gauge\nunbound_rpz_update_success %s\n# HELP unbound_rpz_update_last_success_timestamp_seconds Unix time of the last activated RPZ refresh.\n# TYPE unbound_rpz_update_last_success_timestamp_seconds gauge\nunbound_rpz_update_last_success_timestamp_seconds %s\n# HELP unbound_rpz_update_last_attempt_timestamp_seconds Unix time of the latest RPZ refresh attempt.\n# TYPE unbound_rpz_update_last_attempt_timestamp_seconds gauge\nunbound_rpz_update_last_attempt_timestamp_seconds %s\n# HELP unbound_rpz_update_rules Number of CNAME rules in the latest activated zone.\n# TYPE unbound_rpz_update_rules gauge\nunbound_rpz_update_rules %s\n' \
+          "$status" "$last_success" "$now" "$rules" > "$tmp"
+        if [ -w "${rpzMetrics}" ]; then
+          ${pkgs.coreutils}/bin/cat "$tmp" > "${rpzMetrics}" || true
+        fi
+        rm -f "$tmp"
+        exit "$rc"
+      }
+      trap finish EXIT
 
       curl -fsSL --max-time 300 --retry 2 -o "$new" ${blockUrl}
 
@@ -252,8 +278,9 @@ in
 
       chmod 0640 "$new"
       mv -f "$new" ${blockZone}
-      trap - EXIT
       unbound-control -s ${config.services.unbound.localControlSocketPath} auth_zone_reload rpz.ads.
+      status=1
+      last_success="$(${pkgs.coreutils}/bin/date +%s)"
       echo "activated $rules rules"
     '';
   };
@@ -266,6 +293,11 @@ in
       Persistent = true;
     };
   };
+
+  systemd.tmpfiles.rules = [
+    "d /var/lib/prometheus-node-textfile-collector 0755 root root -"
+    "f ${rpzMetrics} 0644 ${config.services.unbound.user} ${config.services.unbound.group} -"
+  ];
 
   users.groups.${tlsGroup}.members = [
     config.services.nginx.user

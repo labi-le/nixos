@@ -12,6 +12,6 @@ Below = only what those don't cover.
 
 ## Subtree gotchas
 
-- These have a `default.nix` that imports siblings: `network/`, `nixvim/`, `syncthing/`, `nvidia/`, `awg/`, `shell/`.
+- These have a `default.nix` that imports siblings: `network/`, `nixvim/`, `syncthing/`, `nvidia/`, `awg/`.
 - `ide/` is a SELF-CONTAINED FLAKE (`path:./modules/ide` input in `../flake.nix`, ships `plugin.jar`).
   Edit `ide/module.nix`; it is consumed as a flake module, not a plain import.

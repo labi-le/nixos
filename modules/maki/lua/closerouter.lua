@@ -1,6 +1,6 @@
 local secret = require("secret")
 
-local SECRET_PATH = "/run/agenix/opencode-litellm-master-key"
+local SECRET_PATH = "/run/agenix/litellm-env"
 local SECRET_NAME = "LITELLM_CLOSEROUTER"
 
 local MODELS = {

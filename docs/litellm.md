@@ -845,7 +845,7 @@ key_model_access_denied` for those ids without a hook.
 
 `litellm-key` (`modules/litellm/litellm-key.nix`, installed by the litellm
 module, so it exists only on `server`) talks to the proxy with the master key
-from `/run/agenix/opencode-litellm-master-key`; override with `LITELLM_URL`,
+from `/run/agenix/litellm-env`; override with `LITELLM_URL`,
 `LITELLM_KEY_FILE` and `LITELLM_MODELS`:
 
 ```
@@ -993,7 +993,7 @@ prints anything below `0.0001` in scientific notation, so a live row reads
 `1.32e-05` rather than `0.0000`.
 
 Traffic authenticated with the master key (the admin key from
-`opencode-litellm-master-key`, also used for `closerouter`) is logged under the
+`litellm-env`, also used for `closerouter`) is logged under the
 alias `master`; omp, maki and jcode authenticate to `llm-labile` with scoped
 keys from `llm-labile-env`, which log under their own alias. A key hash that
 matches no key in the DB shows as `other`; neither is a virtual key.
@@ -1286,8 +1286,11 @@ returns nothing.
 writes. The UI at `https://llm.labile.cc/ui` (nginx `ip_whitelist.conf`, then
 login with the master key) shows the request and response under Logs; only
 requests made after the container restarted with this config are stored. Full
-prompts and responses land in `LiteLLM_SpendLogs` in the Postgres volume, so
-the table grows with every call and `/var/lib/litellm-db` is the only copy.
+prompts and responses land in `LiteLLM_SpendLogs` in the Postgres volume.
+The daily `litellm-db-retention` timer deletes rows older than 30 days.
+The daily `litellm-db-backup` timer writes a compressed `pg_dump` to
+`/hdd4tb/backups/litellm` and keeps seven days; that is a separate local disk,
+not an off-host copy.
 
 `store_model_in_db` also lets the UI write model rows into the database. Those
 rows are not in the repo: they survive switches and are invisible in

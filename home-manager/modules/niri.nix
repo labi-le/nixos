@@ -12,7 +12,7 @@ let
   openrgbProfile = "${pkgs.openrgb-profile}/bin/openrgb-profile";
   keychronBacklight = "${pkgs.keychron-backlight}/bin/keychron-backlight";
   keychronStatus = "${pkgs.keychron-litellm-status}/bin/keychron-litellm-status";
-  keychronStatusEnable = osConfig.programs.niri.enable && osConfig.networking.hostName == "pc";
+  keychronStatusEnable = osConfig.programs.niri.enable && osConfig.mySystem.traits.keychronStatus;
 
   niriPower = pkgs.writeShellScript "niri-power" ''
     state="''${1:-toggle}"

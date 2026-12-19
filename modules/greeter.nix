@@ -25,8 +25,10 @@ let
     };
 in
 
-{
-  services.displayManager = {
+ {
+   mySystem.user.autologin = true;
+
+   services.displayManager = {
     sessionPackages = [ swaySession ];
 
     ly = {

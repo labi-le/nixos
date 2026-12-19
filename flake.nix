@@ -25,6 +25,10 @@
     index-repo.url = "git+ssh://git@github.com/labi-le/index-repo";
     sub-preprocessor.url = "git+ssh://git@github.com/labi-le/sub-preprocessor";
     tidal-syncer.url = "git+ssh://git@github.com/labi-le/tidal-syncer";
+    naberius = {
+      url = "git+ssh://git@github.com/labi-le/naberius?rev=1ee0e0124bdbde17c753f9fad4ad9610dc88ee6f";
+      flake = false;
+    };
     nur = {
       url = "github:nix-community/NUR";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -47,13 +51,19 @@
     let
       system = "x86_64-linux";
 
+      overlays = [
+        (import ./overlays.nix { inherit inputs system; })
+        inputs.tidal-syncer.overlays.default
+      ];
+
       pkgs = import inputs.nixpkgs {
-        inherit system;
+        inherit system overlays;
         config.allowUnfree = true;
       };
 
       commonModules = [
         ./settings.nix
+        ./modules/host-traits.nix
         ./modules/sccache.nix
         inputs.stylix.nixosModules.stylix
         inputs.nixvim.nixosModules.nixvim
@@ -70,10 +80,7 @@
       ];
 
       baseConfig = {
-        nixpkgs.overlays = [
-          (import ./overlays.nix { inherit inputs system; })
-          inputs.tidal-syncer.overlays.default
-        ];
+        nixpkgs.overlays = overlays;
         nixpkgs.config.allowUnfree = true;
       };
 
@@ -81,10 +88,6 @@
         home-manager = {
           useUserPackages = true;
           useGlobalPkgs = true;
-          sharedModules = [
-            inputs.index-repo.homeManagerModules.default
-            inputs.omp.homeManagerModules.default
-          ];
           backupFileExtension = "hm-backup";
         };
       };

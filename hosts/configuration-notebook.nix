@@ -2,14 +2,7 @@
 
 {
   imports = [
-    ./../modules/base.nix
-    ./../modules/sound.nix
-    ./../modules/greeter.nix
-    ./../modules/wayland.nix
-    ./../modules/nfs.nix
-    ./../modules/thunar.nix
-    ./../modules/kernel-zen.nix
-    ./../modules/thunderbolt.nix
+    ./../modules/desktop-common.nix
     ./../modules/battery.nix
     ./../modules/hibernation.nix
     ./../modules/adb.nix
@@ -17,11 +10,14 @@
     ./../modules/syncthing/notebook.nix
     ./../modules/steam.nix
     ./../modules/work-mount.nix
-    ./../modules/btop.nix
     ./../modules/maki
   ];
 
-  services.btop.enable = true;
+  mySystem.traits = {
+    llmSecrets = true;
+    cachePush = true;
+    workMount = true;
+  };
 
   services.belphegor = {
     enable = true;

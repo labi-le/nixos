@@ -2,41 +2,7 @@
 
 let
 
-  # mpvShadersUnstable = pkgs.stdenv.mkDerivation rec {
-  #   pname = "mpv-shim-default-shaders";
-  #   version = "unstable-2025-03-17";
-  #
-  #   src = pkgs.fetchFromGitHub {
-  #     owner = "iwalton3";
-  #     repo = "default-shader-pack";
-  #     rev = "0fdea2adb33ae7112fac190eb826615622b08333";
-  #     sha256 = "16a9c3pqqa45fdvri694xikqka7n0hzs5ykyawlvgywj91i9z9nw";
-  #   };
-  #
-  #   installPhase = ''
-  #     mkdir -p $out/share/${pname}
-  #     cp -r shaders *.json $out/share/${pname}
-  #   '';
-  # };
-
-  mpvShaders = pkgs.stdenv.mkDerivation rec {
-    pname = "mpv-prescalers";
-    version = "2024-01-11";
-
-    src = pkgs.fetchFromGitHub {
-      owner = "bjin";
-      repo = "mpv-prescalers";
-      rev = "b3f0a59d68f33b7162051ea5970a5169558f0ea2";
-      sha256 = "1vi233fjjglzgajbsqqc6v6l28p4nyjaimcw3gwmmw6sfx9qbw19";
-    };
-
-    installPhase = ''
-      mkdir -p $out/share/${pname}
-      cp -r ./* $out/share/${pname}/
-    '';
-  };
-
-  ravuShadersDir = "${mpvShaders}/share/mpv-prescalers/compute/";
+  ravuShadersDir = "${pkgs.mpv-prescalers}/share/mpv-prescalers/compute/";
 
   # shadersDir = "${mpvShadersUnstable}/share/mpv-shim-default-shaders/shaders/";
 

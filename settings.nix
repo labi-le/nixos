@@ -6,12 +6,7 @@
 }:
 
 let
-  tokenHosts = [
-    "pc"
-    "server"
-    "notebook"
-  ];
-  hasToken = builtins.elem config.networking.hostName tokenHosts;
+  hasToken = config.mySystem.traits.llmSecrets;
 in
 {
   age.secrets.nix-access-tokens = lib.mkIf hasToken {

@@ -48,15 +48,12 @@ shape for a custom OpenAI-compatible transcription endpoint
 
 ## Model directory
 
-`/var/lib/stt` is a `DynamicUser` StateDirectory, passed as
-`NABERIUS_MODEL_DIR`. It must already contain the ONNX export and its
-tokenizers when the unit starts: the `v4_rnnt_dynamic_*` graphs and
-`*_tokenizer.model` files produced by `tools/export_onnx.py` in the naberius
-repository. The service does not download anything — unlike the Python
-service, which fetches a 464 MB checkpoint on first start. An empty or partial
-directory fails the load on every start (`Restart=always` turns that into a
-restart loop); `TimeoutStartSec=0` only removes systemd's cap on how long a
-correct directory may take to load.
+`NABERIUS_MODEL_DIR` points at the pinned `pkgs/stt-model.nix` fixed-output
+derivation, which restores the ONNX export from the binary cache and has
+output hash `sha256-ZLuTteCJ+Do+37U93QXeM1CtONqy3IrQyB0QAFFKHOE=`. The
+directory holds the `v4_rnnt_dynamic_*` graphs and `*_tokenizer.model` files
+produced by `tools/export_onnx.py` in the naberius repository. The service
+does not download anything at start.
 
 ## Gotchas
 
@@ -117,8 +114,11 @@ in 0.379 s and 71 s in 3.10 s on CPU, and the warm ROCm batch did 0.162 s and
 
 - `systemctl status stt` → `active (running)`. A restart loop with
   `Address already in use` means the gigaam import is still present; a unit
-  stuck `activating` means the model directory is incomplete;
-  `services.stt.package` unset fails evaluation, not the unit.
+  stuck `activating` means the model directory is incomplete.
+- `services.stt.package` defaults to `pkgs.naberius` from
+  `pkgs/naberius.nix`; its source is the locked `naberius` flake input
+  (`git+ssh://git@github.com/labi-le/naberius` at
+  `1ee0e0124bdbde17c753f9fad4ad9610dc88ee6f`), not a local checkout.
 - `ss -ltnp | grep ':8098'` → `0.0.0.0:8098` owned by `naberius`. A
   `127.0.0.1:8098` listener means litellm will time out on
   `host.docker.internal`.

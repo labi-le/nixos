@@ -42,11 +42,6 @@ in
     mode = "0400";
   };
 
-  age.secrets.byesu-env = {
-    file = ../../secrets/byesu-env.age;
-    mode = "0400";
-  };
-
   age.secrets.litellm-db-env = {
     file = ../../secrets/litellm-db-env.age;
     mode = "0400";
@@ -66,7 +61,7 @@ in
   virtualisation.oci-containers.backend = "docker";
   virtualisation.oci-containers.containers = {
     litellm-db = {
-      image = "postgres:17";
+      image = "postgres:17@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a";
       environment = {
         POSTGRES_USER = "litellm";
         POSTGRES_DB = "litellm";
@@ -132,6 +127,15 @@ in
 
   systemd.services."docker-network-litellm" = {
     path = [ pkgs.docker ];
+    after = [
+      "docker.service"
+      "network-online.target"
+    ];
+    wants = [
+      "docker.service"
+      "network-online.target"
+    ];
+    requires = [ "docker.service" ];
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
@@ -229,6 +233,65 @@ in
     timerConfig = {
       OnCalendar = "*:0/5";
       RandomizedDelaySec = "30s";
+    };
+  };
+
+  systemd.services.litellm-db-retention = {
+    description = "Delete LiteLLM spend log rows older than 30 days";
+    after = [ "docker-litellm-db.service" ];
+    requires = [ "docker-litellm-db.service" ];
+    path = [ pkgs.docker ];
+    serviceConfig = {
+      Type = "oneshot";
+    };
+    script = ''
+      set -euo pipefail
+      docker exec litellm-db psql -U litellm -d litellm -v ON_ERROR_STOP=1 \
+        -c "DELETE FROM \"LiteLLM_SpendLogs\" WHERE \"startTime\" < now() - interval '30 days';"
+    '';
+  };
+
+  systemd.timers.litellm-db-retention = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnCalendar = "daily";
+      RandomizedDelaySec = "30min";
+      Persistent = true;
+    };
+  };
+
+  systemd.services.litellm-db-backup = {
+    description = "Dump the litellm Postgres database to /hdd4tb and keep seven days";
+    after = [ "docker-litellm-db.service" ];
+    requires = [ "docker-litellm-db.service" ];
+    path = [
+      pkgs.coreutils
+      pkgs.docker
+    ];
+    serviceConfig = {
+      Type = "oneshot";
+      UMask = "0077";
+    };
+    unitConfig.RequiresMountsFor = [ "/hdd4tb" ];
+    script = ''
+      set -euo pipefail
+      dir=/hdd4tb/backups/litellm
+      mkdir -p "$dir"
+      out="$dir/litellm-$(date +%Y%m%d).dump"
+      tmp="$out.tmp"
+      rm -f "$tmp"
+      docker exec litellm-db pg_dump -U litellm -d litellm -Fc > "$tmp"
+      mv -f "$tmp" "$out"
+      find "$dir" -maxdepth 1 -type f -name 'litellm-*.dump' -mtime +7 -delete
+    '';
+  };
+
+  systemd.timers.litellm-db-backup = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnCalendar = "daily";
+      RandomizedDelaySec = "30min";
+      Persistent = true;
     };
   };
 

@@ -4,10 +4,6 @@
   virtualisation.docker = {
     enable = true;
     daemon.settings = {
-      registry-mirrors = [
-        "https://mirror.gcr.io"
-        "https://huecker.io"
-      ];
       default-ulimits = {
         nofile = {
           Name = "nofile";
@@ -22,4 +18,26 @@
     ctop
     docker-compose
   ];
+
+  systemd.services.docker-cache-prune = {
+    description = "Prune outdated unused Docker images and build cache";
+    path = [ pkgs.docker ];
+    serviceConfig = {
+      Type = "oneshot";
+    };
+    script = ''
+      set -euo pipefail
+      docker image prune -af --filter "until=168h"
+      docker builder prune -af --filter "until=168h"
+    '';
+  };
+
+  systemd.timers.docker-cache-prune = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnCalendar = "weekly";
+      Persistent = true;
+      RandomizedDelaySec = "1h";
+    };
+  };
 }

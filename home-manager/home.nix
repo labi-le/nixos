@@ -1,5 +1,6 @@
 {
   pkgs,
+  lib,
   config,
   user,
   ...
@@ -27,11 +28,15 @@ in
   # release notes.
   home.stateVersion = "26.05"; # Please read the comment before changing.
 
-  # Home Manager is pretty good at managing dotfiles. The primary way to manage
-  # plain files is through 'home.file'.
-  home.file."Downloads" = {
-    source = config.lib.file.mkOutOfStoreSymlink "/tmp";
-  };
+  home.activation.unifyDownloads = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    if [ -L "$HOME/Downloads" ]; then
+      target="$(${pkgs.coreutils}/bin/readlink "$HOME/Downloads")"
+      if [ "$target" = "/tmp" ] || [ "$target" = "/tmp/downloads" ]; then
+        ${pkgs.coreutils}/bin/rm -- "$HOME/Downloads"
+      fi
+    fi
+    ${pkgs.coreutils}/bin/install -d -m 0755 "$HOME/Downloads"
+  '';
 
   programs.home-manager.enable = true;
   home.enableNixpkgsReleaseCheck = false;

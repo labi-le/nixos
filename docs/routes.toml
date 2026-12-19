@@ -122,7 +122,8 @@ hosts = ["pc", "fx516", "notebook", "server"]
 [[route]]
 group = "System Modules"
 task = "Network entry point"
-note = "Imports DNS, firewall, hosts, proxy sub-modules; owns shared `network.{lanInterface,wakeOnLan,staticLan,lanSubnet,lanGateway,serverAddress,vpnInterface,vpnAddress,vpnSubnet}` options."
+aliases = ["Network (server)"]
+note = "Imports DNS, firewall and hosts sub-modules; owns shared `network.{lanInterface,wakeOnLan,staticLan,lanSubnet,lanGateway,serverAddress,vpnInterface,vpnAddress,vpnSubnet}` options."
 paths = ["modules/network/default.nix"]
 hosts = ["pc", "fx516", "notebook", "server"]
 
@@ -149,10 +150,17 @@ hosts = ["pc", "fx516", "notebook", "server"]
 
 [[route]]
 group = "System Modules"
-task = "Network proxy"
-note = "Imported by `modules/network/default.nix`"
-paths = ["modules/network/proxy.nix"]
+task = "Host traits"
+note = "Explicit per-host opt-ins: LLM/provider secrets, cache push, Telegram MCP, Keychron status and work mounts."
+paths = ["modules/host-traits.nix"]
 hosts = ["pc", "fx516", "notebook", "server"]
+
+[[route]]
+group = "Desktop-Only Modules"
+task = "Shared desktop host profile"
+note = "Imports base, sound, greeter, wayland, nfs, thunar, kernel-zen, thunderbolt and btop for notebook and fx516."
+paths = ["modules/desktop-common.nix"]
+hosts = ["fx516", "notebook"]
 
 [[route]]
 group = "System Modules"
@@ -278,7 +286,7 @@ hosts = ["pc", "fx516", "notebook", "server"]
 group = "System Modules"
 task = "Oh My Pi input, module and package overlay"
 doc = "docs/routes-notes.md#flake"
-paths = ["flake.nix", "flake.lock", "overlays.nix"]
+paths = ["flake.lock"]
 hosts = ["pc", "fx516", "notebook", "server"]
 
 [[route]]
@@ -383,6 +391,7 @@ hosts = ["pc", "notebook"]
 [[route]]
 group = "PC-Specific Modules"
 task = "PC host config entry point"
+aliases = ["Monitor values", "Hardware watchdog sp5100_tco", "belphegor gnupg dconf"]
 paths = ["hosts/configuration.nix"]
 hosts = ["pc"]
 
@@ -526,13 +535,6 @@ hosts = ["pc", "notebook", "server"]
 
 [[route]]
 group = "PC-Specific Modules"
-task = "Monitor values"
-note = "(pc)"
-paths = ["hosts/configuration.nix"]
-hosts = ["pc"]
-
-[[route]]
-group = "PC-Specific Modules"
 task = "Hardware (pc)"
 paths = ["hosts/hardware-pc.nix"]
 hosts = ["pc"]
@@ -541,7 +543,7 @@ hosts = ["pc"]
 group = "PC-Specific Modules"
 task = "Netac 2TB NVMe TRIM workaround (/mnt/ssd2tb)"
 doc = "docs/nvme-netac-2tb.md"
-paths = ["hosts/configuration.nix", "docs/nvme-netac-2tb.md"]
+paths = ["docs/nvme-netac-2tb.md"]
 hosts = ["pc"]
 
 [[route]]
@@ -566,21 +568,9 @@ paths = ["pkgs/keychron-backlight.nix", "pkgs/keychron-litellm-status.nix"]
 hosts = ["pc"]
 
 [[route]]
-group = "PC-Specific Modules"
-task = "Hardware watchdog"
-note = "(sp5100_tco); armed by `systemd.settings.Manager.RuntimeWatchdogSec`; self-reboot 60s after a hang"
-paths = ["hosts/configuration.nix"]
-hosts = ["pc"]
-
-[[route]]
-group = "PC-Specific Modules"
-task = "belphegor, gnupg, dconf"
-paths = ["hosts/configuration.nix"]
-hosts = ["pc"]
-
-[[route]]
 group = "FX516-Specific Modules"
 task = "FX516 host config entry point"
+aliases = ["Monitor values"]
 paths = ["hosts/configuration-fx516.nix"]
 hosts = ["fx516"]
 
@@ -610,13 +600,6 @@ hosts = ["fx516", "notebook"]
 
 [[route]]
 group = "FX516-Specific Modules"
-task = "Monitor values"
-note = "(fx516)"
-paths = ["hosts/configuration-fx516.nix"]
-hosts = ["fx516"]
-
-[[route]]
-group = "FX516-Specific Modules"
 task = "Hardware (fx516)"
 paths = ["hosts/hardware-fx516.nix"]
 hosts = ["fx516"]
@@ -624,6 +607,7 @@ hosts = ["fx516"]
 [[route]]
 group = "Notebook-Specific Modules"
 task = "Notebook host config entry point"
+aliases = ["Monitor values", "IDE host options"]
 paths = ["hosts/configuration-notebook.nix"]
 hosts = ["notebook"]
 
@@ -641,28 +625,8 @@ hosts = ["notebook"]
 
 [[route]]
 group = "Notebook-Specific Modules"
-task = "ADB"
-paths = ["modules/adb.nix"]
-hosts = ["pc", "notebook"]
-
-[[route]]
-group = "Notebook-Specific Modules"
 task = "Syncthing (notebook)"
 paths = ["modules/syncthing/notebook.nix"]
-hosts = ["notebook"]
-
-[[route]]
-group = "Notebook-Specific Modules"
-task = "IDE host options"
-note = "(notebook)"
-paths = ["hosts/configuration-notebook.nix"]
-hosts = ["notebook"]
-
-[[route]]
-group = "Notebook-Specific Modules"
-task = "Monitor values"
-note = "(notebook)"
-paths = ["hosts/configuration-notebook.nix"]
 hosts = ["notebook"]
 
 [[route]]
@@ -687,7 +651,7 @@ hosts = ["pc", "fx516", "notebook", "server"]
 group = "Server-Specific Modules"
 task = "Nginx; aborted HTTP/2 downloads, KTLS; fail2ban nginx jails"
 doc = "docs/routes-notes.md#nginx"
-paths = ["modules/nginx.nix", "modules/grafana.nix", "modules/monitoring/dashboards/nginx.json", "docs/nginx.md"]
+paths = ["modules/nginx.nix", "modules/monitoring/dashboards/nginx.json", "docs/nginx.md"]
 hosts = ["server"]
 
 [[route]]
@@ -701,7 +665,7 @@ hosts = ["server"]
 group = "Server-Specific Modules"
 task = "Binary cache"
 note = "(harmonia)"
-paths = ["modules/harmonia.nix", "docs/nginx.md"]
+paths = ["modules/harmonia.nix"]
 hosts = ["server"]
 
 [[route]]
@@ -720,16 +684,9 @@ hosts = ["server"]
 
 [[route]]
 group = "Server-Specific Modules"
-task = "GigaAM ASR (OpenAI-compatible transcription API)"
-doc = "docs/routes-notes.md#gigaam"
-paths = ["modules/gigaam/default.nix", "modules/gigaam/package.nix", "modules/gigaam/server.py"]
-hosts = ["server"]
-
-[[route]]
-group = "Server-Specific Modules"
 task = "stt ASR (Rust GigaAM v4; OpenAI-compatible transcription and WebSocket streaming)"
 doc = "docs/routes-notes.md#stt"
-paths = ["modules/stt/default.nix", "modules/litellm/models/stt.nix", "docs/stt.md"]
+paths = ["modules/stt/default.nix", "pkgs/naberius.nix", "pkgs/stt-model.nix", "modules/litellm/models/stt.nix", "docs/stt.md"]
 hosts = ["server"]
 
 [[route]]
@@ -763,29 +720,16 @@ hosts = ["server"]
 [[route]]
 group = "Server-Specific Modules"
 task = "Grafana"
+aliases = ["Prometheus Loki Alloy", "Prometheus TSDB storage", "node_exporter process exporter"]
 doc = "docs/routes-notes.md#grafana"
 paths = ["modules/grafana.nix", "docs/monitoring.md"]
 hosts = ["server"]
 
 [[route]]
 group = "Server-Specific Modules"
-task = "Prometheus, Loki, Alloy"
-doc = "docs/routes-notes.md#grafana-2"
-paths = ["modules/grafana.nix"]
-hosts = ["server"]
-
-[[route]]
-group = "Server-Specific Modules"
-task = "Prometheus TSDB storage"
-doc = "docs/routes-notes.md#grafana-3"
-paths = ["modules/grafana.nix", "modules/drive.nix", "docs/monitoring.md"]
-hosts = ["server"]
-
-[[route]]
-group = "Server-Specific Modules"
 task = "SMARTctl exporter by-id device autodiscovery"
 doc = "docs/routes-notes.md#grafana-4"
-paths = ["modules/grafana.nix", "docs/smartctl-exporter.md"]
+paths = ["docs/smartctl-exporter.md"]
 hosts = ["server"]
 
 [[route]]
@@ -797,30 +741,23 @@ hosts = ["server"]
 
 [[route]]
 group = "Server-Specific Modules"
-task = "node_exporter systemd restart counts, textfile collector directory, process exporter"
-doc = "docs/routes-notes.md#grafana-5"
-paths = ["modules/grafana.nix", "docs/monitoring.md"]
-hosts = ["server"]
-
-[[route]]
-group = "Server-Specific Modules"
 task = "Docker container-state textfile exporter"
 doc = "docs/routes-notes.md#container-state"
-paths = ["modules/monitoring/container-state.nix", "docs/monitoring.md"]
+paths = ["modules/monitoring/container-state.nix"]
 hosts = ["server"]
 
 [[route]]
 group = "Server-Specific Modules"
 task = "OpenWrt and murmur SSH metrics collector, minute timer and Grafana dashboard"
 note = "Server-side collection into a separate node_exporter textfile directory; no router TSDB or agent. Uses the labile user's existing verified SSH identity."
-paths = ["modules/monitoring/openwrt-murmur.nix", "modules/monitoring/openwrt-murmur-collector.py", "modules/monitoring/dashboards/openwrt-murmur.json", "docs/monitoring.md"]
+paths = ["modules/monitoring/openwrt-murmur.nix", "modules/monitoring/openwrt-murmur-collector.py", "modules/monitoring/dashboards/openwrt-murmur.json"]
 hosts = ["server"]
 
 [[route]]
 group = "Server-Specific Modules"
 task = "Grafana alert: failures"
-note = "systemd unit failed/restart loop, Docker container down/unhealthy/restart loop/state-exporter stale, OOM kill, generic scrape-target down (Prometheus metric alerts)"
-paths = ["modules/monitoring/failures.nix", "docs/monitoring.md"]
+note = "systemd unit failed/restart loop, Docker container down/unhealthy/restart loop/state-exporter stale, OOM kill, generic scrape-target down, nginx/fail2ban exporter down, OpenWrt collector failure and RPZ refresh staleness (Prometheus metric alerts)"
+paths = ["modules/monitoring/failures.nix"]
 hosts = ["server"]
 
 [[route]]
@@ -841,7 +778,7 @@ hosts = ["server"]
 group = "Server-Specific Modules"
 task = "Grafana alert: storage"
 note = "ZFS pool health/fill, root/`/backup` fill, SMART failure, NVMe media errors, `zfs_exporter` liveness (Prometheus metric alerts)"
-paths = ["modules/monitoring/storage.nix", "docs/zfs-pool.md"]
+paths = ["modules/monitoring/storage.nix"]
 hosts = ["server"]
 
 [[route]]
@@ -890,7 +827,7 @@ hosts = ["server"]
 group = "Server-Specific Modules"
 task = "fail2ban: sshd blindness, filter traps, port scoping, nftables ban backend"
 doc = "docs/routes-notes.md#firewall-2"
-paths = ["modules/network/firewall.nix", "modules/frp.nix", "modules/grafana.nix", "modules/monitoring/dashboards/fail2ban.json", "docs/fail2ban.md"]
+paths = ["modules/monitoring/dashboards/fail2ban.json", "docs/fail2ban.md"]
 hosts = ["pc", "fx516", "notebook", "server"]
 
 [[route]]
@@ -949,7 +886,7 @@ hosts = ["server"]
 group = "Server-Specific Modules"
 task = "Buer Go/Nix toolchain and isolation"
 note = "`murmur` and `sub-preprocessor` share the existing bot. A container-local Nix daemon owns a private store; worker slots mount it read-only."
-paths = ["modules/buer/default.nix", "modules/buer/docker-compose.yml", "modules/buer/agent-AGENTS.md", "docs/buer.md"]
+paths = ["modules/buer/agent-AGENTS.md", "modules/buer/robomp-idle-compaction.patch"]
 hosts = ["server"]
 
 [[route]]
@@ -960,36 +897,9 @@ hosts = ["server"]
 
 [[route]]
 group = "Server-Specific Modules"
-task = "Network (server)"
-note = "Per-host `network.lanInterface` (`enp42s0`), `network.wakeOnLan`, and `network.staticLan` set in `hosts/configuration-server.nix`."
-paths = ["modules/network/default.nix"]
-hosts = ["pc", "fx516", "notebook", "server"]
-
-[[route]]
-group = "Server-Specific Modules"
 task = "Recursive validating DNS resolver"
+aliases = ["Encrypted DNS", "DNS query logging outbound rate limit", "Ad and tracker filtering blocklist refresh"]
 note = "(unbound, RFC 8806 local root zone); Listens `127.0.0.1@5335` (dnsmasq keeps `127.0.0.1:53` and `10.8.0.1:53`) and DoT on `853`; plain 53 on `10.8.0.1` was moved to dnsmasq so AWG clients hit the router's fake-ip routing. Root zone comes by AXFR addressed by IP. Depends on a router-side exemption: a `dstnat_lan` redirect hijacks outbound port-53 packets."
-paths = ["modules/unbound.nix"]
-hosts = ["server"]
-
-[[route]]
-group = "Server-Specific Modules"
-task = "Encrypted DNS:"
-doc = "docs/routes-notes.md#unbound"
-paths = ["modules/unbound.nix"]
-hosts = ["server"]
-
-[[route]]
-group = "Server-Specific Modules"
-task = "DNS query logging and outbound rate limit"
-doc = "docs/routes-notes.md#unbound-2"
-paths = ["modules/unbound.nix"]
-hosts = ["server"]
-
-[[route]]
-group = "Server-Specific Modules"
-task = "Ad and tracker filtering, blocklist refresh"
-doc = "docs/routes-notes.md#unbound-3"
 paths = ["modules/unbound.nix"]
 hosts = ["server"]
 
@@ -1011,7 +921,7 @@ hosts = ["server"]
 group = "Server-Specific Modules"
 task = "Static lightshot-jumpscare prank site on `s.labile.cc`"
 doc = "docs/routes-notes.md#lightshot-jumpscare"
-paths = ["modules/nginx.nix", "pkgs/lightshot-jumpscare.nix"]
+paths = ["pkgs/lightshot-jumpscare.nix"]
 hosts = ["server"]
 
 [[route]]
@@ -1116,7 +1026,7 @@ hosts = ["pc", "fx516", "notebook", "server"]
 [[route]]
 group = "Home Manager Modules"
 task = "mpv media player"
-paths = ["home-manager/modules/mpv.nix"]
+paths = ["home-manager/modules/mpv.nix", "pkgs/mpv-prescalers.nix"]
 hosts = ["pc", "fx516", "notebook", "server"]
 
 [[route]]
@@ -1208,13 +1118,6 @@ hosts = ["pc", "fx516", "notebook", "server"]
 
 [[route]]
 group = "Code indexer wiring"
-task = "Package overlay"
-note = "`index-repo = inputs.index-repo.packages.${system}.default` (→ `pkgs.index-repo`)"
-paths = ["overlays.nix"]
-hosts = ["pc", "fx516", "notebook", "server"]
-
-[[route]]
-group = "Code indexer wiring"
 task = "Oh-my-pi register hook"
 note = "Deployed by `modules/omp/install.nix` as an `L+` symlink (via `systemd.tmpfiles.rules`) to a `pkgs.replaceVars` copy of upstream `hooks/omp/repo-register.js`, read from the `index-repo` flake input rather than vendored here (the file was an inline copy until 2026-10-10), with `@index_repo_bin@` replaced by `${pkgs.index-repo}/bin/index-repo`"
 paths = ["~/.omp/agent/extensions/repo-register.js"]
@@ -1226,13 +1129,6 @@ task = "Jcode register hook"
 note = "Points at a store copy of `modules/jcode/repo-register.sh` with `@indexRepo@` replaced by `${pkgs.index-repo}`; jcode passes the session cwd as `JCODE_HOOK_CWD` and the script registers that path with its own pid (`REPO_REGISTER_PID`, else `$PPID`). The script also has a `stop` mode, but only `start` is wired into `session_start`/`turn_start`; the indexer's dead-pid scan reaps entries"
 paths = ["~/.jcode/config.toml"]
 hosts = ["pc", "fx516", "notebook", "server"]
-
-[[route]]
-group = "Optional / Currently Unimported Modules"
-task = "Virtual machines / libvirt"
-note = "Commented in `hosts/configuration.nix`"
-paths = ["modules/vm.nix"]
-hosts = ["pc"]
 
 [[route]]
 group = "Other Files"
@@ -1303,9 +1199,9 @@ hosts = ["pc", "fx516", "notebook", "server"]
 
 [[route]]
 group = "System Modules"
-task = "Declarative OMP skill cleanup (all OMP hosts)"
-note = "Activation prunes undeclared entries in the main OMP skills directory. See `docs/nix-project-rules.md`."
-paths = ["modules/omp/install.nix", "modules/omp/settings/skills.nix", "modules/omp/skills-prune.sh"]
+task = "Shared agent skill pins and declarative OMP cleanup"
+note = "One pin source for omp, jcode, maki and buer; activation prunes undeclared entries in managed OMP skills, rules and extensions. See `docs/nix-project-rules.md`."
+paths = ["modules/skills-pins.nix", "modules/omp/install.nix", "modules/omp/settings/skills.nix", "modules/omp/skills-prune.sh", "modules/jcode/skills.nix", "modules/maki/skills.nix"]
 hosts = ["pc", "fx516", "notebook", "server"]
 
 [[route]]
@@ -1332,8 +1228,9 @@ hosts = ["pc", "fx516", "notebook", "server"]
 [[route]]
 group = "Code indexer wiring"
 task = "Indexer system service and ChromaDB endpoint"
+aliases = ["Package overlay index-repo"]
 doc = "docs/routes-notes.md#index-repo"
-paths = ["modules/omp/index-repo.nix", "modules/chromadb.nix"]
+paths = ["modules/omp/index-repo.nix"]
 hosts = ["pc", "fx516", "notebook", "server"]
 
 [[route]]

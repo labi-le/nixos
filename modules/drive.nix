@@ -44,7 +44,8 @@ in
       settings = {
         nfsd = {
           udp = false;
-          vers3 = true;
+          vers2 = false;
+          vers3 = false;
           vers4 = true;
         };
         mountd.port = 20048;
@@ -53,10 +54,29 @@ in
 
     systemd.services.nfs-server.unitConfig = {
       RequiresMountsFor = [
+        "/drive"
+        "/drive/code"
+        "/drive/sync"
+        "/drive/state"
+        "/drive/tmp"
         "/hdd4tb/torrents"
       ];
-      AssertPathIsMountPoint = "/hdd4tb";
-      PartOf = [ "hdd4tb.mount" ];
+      AssertPathIsMountPoint = [
+        "/drive"
+        "/drive/code"
+        "/drive/sync"
+        "/drive/state"
+        "/drive/tmp"
+        "/hdd4tb"
+      ];
+      PartOf = [
+        "drive.mount"
+        "drive-code.mount"
+        "drive-sync.mount"
+        "drive-state.mount"
+        "drive-tmp.mount"
+        "hdd4tb.mount"
+      ];
     };
 
     systemd.services.drive-torrents-empty-cleanup = {
@@ -95,7 +115,7 @@ in
       };
     };
 
-    networking.firewall = {
+    networking.firewall.interfaces.${config.network.lanInterface} = {
       allowedTCPPorts = [
         2049
         111

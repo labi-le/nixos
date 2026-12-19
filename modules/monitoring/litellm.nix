@@ -138,7 +138,7 @@ in
           (rule {
             uid = "litellm-price-sync-stale";
             title = "The litellm price sync has not succeeded for three days";
-            expr = "time() - litellm_price_sync_last_success_timestamp_seconds > 259200";
+            expr = "(time() - litellm_price_sync_last_success_timestamp_seconds > 259200) or absent(litellm_price_sync_last_success_timestamp_seconds)";
             for = "1h";
             severity = "critical";
             summary = "Nothing has refreshed the Zen prices for three days; the timer or the service is down.";
@@ -147,7 +147,7 @@ in
           (rule {
             uid = "litellm-codex-token-invalid";
             title = "The ChatGPT token behind the litellm Codex groups is dead";
-            expr = "litellm_codex_token_valid == 0";
+            expr = "litellm_codex_token_valid == 0 or absent(litellm_codex_token_valid)";
             for = "5m";
             severity = "critical";
             summary = "Every Codex group answers 401 and a refresh did not help; the account needs a device login.";

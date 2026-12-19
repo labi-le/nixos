@@ -2,6 +2,7 @@
   pkgs,
   lib,
   config,
+  user,
   ...
 }:
 let
@@ -55,7 +56,7 @@ in
       extraCompatPackages = [ pkgs.steamtinkerlaunch ];
     };
 
-    home-manager.users.${config.mySystem.user.name} = {
+    home-manager.users.${user.name} = {
       xdg.desktopEntries.steam = {
         name = "Steam";
         genericName = "Game Store";

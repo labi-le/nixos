@@ -12,7 +12,7 @@ in
   virtualisation.oci-containers.backend = lib.mkDefault "docker";
 
   virtualisation.oci-containers.containers.ifconfig = {
-    image = "georgyo/ifconfig.io";
+    image = "georgyo/ifconfig.io@sha256:98193626c6d66cff7552d22dcf80d3dc0efe81c4fd810b31218acdfa57cdf7c9";
     ports = [ "127.0.0.1:${toString localPort}:${toString containerPort}" ];
     environment = {
       HOSTNAME = host;

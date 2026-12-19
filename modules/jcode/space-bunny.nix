@@ -62,7 +62,6 @@ in
       type = "openai-compatible";
       base_url = "https://opencode.ai/zen/v1";
       api_key_env = "OPENCODE_GO_API_KEY";
-      env_file = "opencode-go.env";
       default_model = "space-bunny-free";
       supports_reasoning_effort = true;
       models = models;

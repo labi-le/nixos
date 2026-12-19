@@ -27,7 +27,7 @@ let
   '';
 in
 {
-  config = lib.mkIf (config.networking.hostName != "server") {
+  config = lib.mkIf config.mySystem.traits.cachePush {
     age.secrets.cache-push-key = {
       file = ../secrets/cache-push-key.age;
       mode = "0400";

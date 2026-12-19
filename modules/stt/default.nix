@@ -8,7 +8,7 @@
 let
   cfg = config.services.stt;
   port = 8098;
-  modelDir = "${builtins.storePath "/nix/store/gfcaxsphw76a1h7v9xpldi360lp9v1l7-onnx"}";
+  modelDir = "${pkgs.callPackage ../../pkgs/stt-model.nix { }}";
   onnxruntime = pkgs.callPackage ../../pkgs/onnxruntime-1.23.2.nix { };
 in
 {
@@ -17,13 +17,8 @@ in
 
     package = lib.mkOption {
       type = lib.types.package;
-      default = pkgs.callPackage ../../pkgs/naberius.nix {
-        src = builtins.path {
-          path = /home/labile/naberius;
-          filter = path: type: let base = baseNameOf path; in !(base == "target" || base == ".git");
-        };
-      };
-      defaultText = lib.literalExpression "pkgs.callPackage ../../pkgs/naberius.nix { src = <local checkout>; }";
+      default = pkgs.naberius;
+      defaultText = lib.literalExpression "pkgs.naberius";
       description = "The naberius binary to run.";
     };
 

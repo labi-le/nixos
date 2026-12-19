@@ -109,7 +109,10 @@ in
     wants = [ "awg-nat.service" ];
   };
 
-  imports = [ ./compose.nix ];
+  imports = [
+    ../external-ip.nix
+    ./compose.nix
+  ];
 
   services.dnsmasq.settings = {
     interface = lib.mkForce [
