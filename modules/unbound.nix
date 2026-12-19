@@ -319,7 +319,7 @@ in
       if [ -w "${rpzMetrics}" ]; then
         ${pkgs.coreutils}/bin/cat "$tmp" > "${rpzMetrics}"
       fi
-      rm -f "$tmp"
+      ${pkgs.coreutils}/bin/rm -f "$tmp"
     '';
   };
 
