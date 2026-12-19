@@ -7,10 +7,9 @@ description: Use when about to edit any .nix file in this project — resolves t
 
 ## One-Action Dispatch
 
-`docs/routes.toml` is the registry: `[[route]]` entries with `group`, `task`,
-aliases, exact `paths`, explicit `hosts`, an optional one-line `note`, an optional
-`doc` link and optional `steps` for multi-file recipes. `docs/routes.md` is a
-generated index, never edited by hand.
+`docs/routes.toml` is the only routing registry: `[[route]]` entries with `group`,
+`task`, aliases, exact `paths`, explicit `hosts`, an optional one-line `note`, an
+optional `doc` link and optional `steps` for multi-file recipes.
 
 1. **Call `mcp__nix-control_route`** with the task in plain language, optionally
    with `host`. It returns ranked routes with `group`, `task`, `paths`, `hosts`,
@@ -21,15 +20,18 @@ generated index, never edited by hand.
    editing. `confident: false` means check with `route_file` or a targeted search.
 3. **Use `route_file`** for a path you already have: it lists every route that
    owns the file, or says the file is unrouted.
-4. **Fall back to `Read docs/routes.md`** only when the MCP server is unavailable.
-   It carries the same tasks, paths and hosts in a readable table.
+4. **Fall back to reading `docs/routes.toml`** only when the MCP server is
+   unavailable.
 5. Only when a task is not routed: search with `glob`/`grep`, then add a
    `[[route]]` entry.
+6. **`route` and `route_file` return `registry_warning`** when the registry is out
+   of date. Treat it as an instruction: update `docs/routes.toml`, then run
+   `routes_audit`.
 
 ## Updating The Registry
 
 - **New, moved or deleted module** → add or fix its `[[route]]` entry, then run
-  `python3 .omp/nix-control-mcp/routes.py --index` to regenerate `docs/routes.md`.
+  `routes_audit` and fix every reported issue before finishing.
 - **Longer explanation** → keep it out of the registry: put it under a new heading
   in `docs/routes-notes.md` and reference `docs/routes-notes.md#<anchor>` from the
   route's `doc` field.
@@ -38,9 +40,8 @@ generated index, never edited by hand.
 - **Host scope** → list it explicitly. The audit derives each host's real import
   closure from `hosts/configuration*.nix` and reports `host_scope_drift` when the
   declared hosts differ.
-- **After editing** → `routes_audit` reports dead paths, duplicate owners, groups,
-  missing note anchors, unrouted `.nix` files, host scope drift and whether the
-  index is stale.
+- **After editing** → `routes_audit` reports `needs_update`, dead paths, duplicate
+  owners, groups, missing note anchors, unrouted `.nix` files and host scope drift.
 
 ## Groups
 

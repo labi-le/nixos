@@ -4,7 +4,6 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 REGISTRY = REPO / "docs" / "routes.toml"
-ROUTES = REPO / "docs" / "routes.md"
 ROUTES_NOTES = REPO / "docs" / "routes-notes.md"
 OMP_RULES = REPO / "modules" / "omp"
 LOCK = REPO / "flake.lock"
@@ -23,7 +22,9 @@ SERVER_INFO = {"name": "nix-control", "title": "NixOS config operations", "versi
 INSTRUCTIONS = (
     "Maintenance tools for the NixOS flake at "
     f"{REPO}. Rebuild, verify, roll back and route module edits. "
-    "Use the `nixos` MCP server for package/option documentation instead."
+    "Use the `nixos` MCP server for package/option documentation instead. "
+    "route and route_file return registry_warning when docs/routes.toml needs updating; "
+    "call routes_audit and update docs/routes.toml before finishing."
 )
 STATE = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "nix-control-mcp"
 JOBS = STATE / "jobs"

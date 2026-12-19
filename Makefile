@@ -37,9 +37,6 @@ gate-matrix:
 routes-check:
 	@python3 .omp/nix-control-mcp/routes_test.py
 
-routes-index:
-	@python3 .omp/nix-control-mcp/routes.py --index
-
 upgrade:
 	nix flake update && $(SCOPE) sudo nixos-rebuild switch --flake ./#$(HOSTNAME) --impure $(BUILD_FLAGS)
 
@@ -52,7 +49,7 @@ cleanup: boot
 optimise:
 	nix-store --optimise
 
-.PHONY: dump gate-matrix routes-check routes-index bootstrap-livecd
+.PHONY: dump gate-matrix routes-check bootstrap-livecd
 dump:
 	@{ \
 		echo "=== START PROJECT CODE DUMP ==="; \

@@ -36,6 +36,33 @@ class Registry(unittest.TestCase):
     def test_host_scope_matches_imports(self):
         self.assertEqual(routes.host_drift(routes.parse_registry()["rows"]), [])
 
+    def test_host_closures_follow_unquoted_imports(self):
+        closures = routes.host_closures()
+        self.assertIn("modules/pr-review/default.nix", closures["server"])
+        self.assertNotIn("modules/pr-review/default.nix", closures["pc"])
+
+    def test_host_scope_drift_detects_wrong_hosts(self):
+        rows = [
+            {
+                "task": "wrong scope",
+                "steps": [],
+                "hosts": ["pc"],
+                "paths": [{"path": "modules/pr-review/default.nix"}],
+            }
+        ]
+        drift = routes.host_drift(rows)
+        self.assertEqual(len(drift), 1)
+        self.assertEqual(drift[0]["imported_by"], ["server"])
+
+    def test_placeholder_routes_do_not_cover_new_modules(self):
+        routed = {"modules/<name>.nix", "modules/omp/default.nix"}
+        self.assertEqual(routes.coverage_patterns(routed), [])
+
+    def test_root_flake_does_not_cover_subdirectories(self):
+        routed = {"flake.nix"}
+        self.assertFalse(routes.covered_by_directory("modules/new.nix", routed))
+        self.assertTrue(routes.covered_by_directory("modules/omp/new.nix", routed | {"modules/omp/default.nix"}))
+
 
 class Tokenizing(unittest.TestCase):
     def test_cyrillic_query_maps_to_english_term(self):
@@ -88,11 +115,24 @@ class RoutingQueries(unittest.TestCase):
     def test_route_and_audit_payloads_stay_valid_json(self):
         text, _ = routes.tool_route({"query": "model", "limit": 25}, "test", "test")
         self.assertLessEqual(len(text), MAX_TEXT)
-        json.loads(text)
+        data = json.loads(text)
+        self.assertNotIn("registry_warning", data)
         text, _ = routes.tool_routes_audit({"group": "System Modules"}, "test", "test")
         self.assertLessEqual(len(text), MAX_TEXT)
         data = json.loads(text)
-        self.assertFalse(data["index_stale"])
+        self.assertFalse(data["needs_update"])
+        for key in ("dead_paths", "duplicate_paths", "missing_docs", "unrouted_nix_files", "host_scope_drift"):
+            self.assertEqual(data[key], [], key)
+
+
+class RegistryWarnings(unittest.TestCase):
+    def test_warning_lists_issues(self):
+        warning = routes.registry_warning({"dead_paths": [{"task": "x"}], "unrouted_nix_files": []})
+        self.assertTrue(warning["needs_update"])
+        self.assertEqual(warning["issues"], {"dead_paths": 1})
+
+    def test_warning_absent_when_clean(self):
+        self.assertIsNone(routes.registry_warning({"dead_paths": [], "unrouted_nix_files": []}))
 
 
 if __name__ == "__main__":

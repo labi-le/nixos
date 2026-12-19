@@ -1,6 +1,5 @@
 # Navigation registry for the nix-control route tool.
 # Long knowledge lives in docs/routes-notes.md and is linked from doc.
-# Regenerate the human index with: python3 .omp/nix-control-mcp/routes.py --index
 
 [[route]]
 group = "System Modules"
@@ -335,7 +334,7 @@ hosts = ["pc", "fx516", "notebook", "server"]
 group = "Desktop-Only Modules"
 task = "Desktop packages"
 paths = ["modules/packages-desktop.nix"]
-hosts = ["pc", "fx516", "notebook"]
+hosts = ["pc", "fx516", "notebook", "server"]
 
 [[route]]
 group = "Desktop-Only Modules"
@@ -378,7 +377,7 @@ hosts = ["pc", "fx516", "notebook"]
 [[route]]
 group = "Desktop-Only Modules"
 task = "JetBrains IDE wrapper module"
-paths = ["modules/ide/module.nix"]
+paths = ["modules/ide/module.nix", "modules/ide/flake.nix"]
 hosts = ["pc", "notebook"]
 
 [[route]]
@@ -686,14 +685,14 @@ hosts = ["server"]
 group = "Server-Specific Modules"
 task = "stt ASR (Rust GigaAM v4; OpenAI-compatible transcription and WebSocket streaming)"
 doc = "docs/routes-notes.md#stt"
-paths = ["modules/stt/default.nix", "pkgs/naberius.nix", "pkgs/stt-model.nix", "modules/litellm/models/stt.nix", "docs/stt.md"]
+paths = ["modules/stt/default.nix", "pkgs/naberius.nix", "pkgs/stt-model.nix", "docs/stt.md"]
 hosts = ["server"]
 
 [[route]]
 group = "Server-Specific Modules"
 task = "tts speech synthesis (phenex C++/HIP Qwen3-TTS 1.7B CustomVoice; OpenAI-compatible audio speech)"
 doc = "docs/routes-notes.md#tts"
-paths = ["modules/tts/default.nix", "pkgs/phenex.nix", "modules/litellm/models/tts.nix", "docs/tts.md"]
+paths = ["modules/tts/default.nix", "pkgs/phenex.nix", "docs/tts.md"]
 hosts = ["server"]
 
 [[route]]
@@ -938,9 +937,16 @@ paths = ["hosts/hardware-server.nix"]
 hosts = ["server"]
 
 [[route]]
+group = "Server-Specific Modules"
+task = "Pull-request reviewer webhook, sweep and sandboxed agent runner"
+note = "Webhook service, review runner, retry sweep and prompt; metrics exporter lives in modules/monitoring/pr-review.nix."
+paths = ["modules/pr-review/default.nix", "modules/pr-review/review.sh", "modules/pr-review/sweep.sh", "modules/pr-review/prompt.md"]
+hosts = ["server"]
+
+[[route]]
 group = "Home Manager Modules"
 task = "HM entry point"
-paths = ["home-manager/modules/default.nix"]
+paths = ["home-manager/modules/default.nix", "home-manager/home.nix"]
 hosts = ["pc", "fx516", "notebook", "server"]
 
 [[route]]
@@ -1058,7 +1064,7 @@ group = "Home Manager Modules"
 task = "OpenRGB GUI autostart"
 doc = "docs/routes-notes.md#openrgb-profile"
 paths = ["home-manager/modules/openrgb.nix"]
-hosts = ["pc"]
+hosts = ["pc", "fx516", "notebook", "server"]
 
 [[route]]
 group = "Cross-Cutting Tasks"
@@ -1074,6 +1080,69 @@ task = "Add local package"
 note = "`pkgs/<name>.nix` (create); `overlays.nix` (add); `modules/packages.nix` or `packages-desktop.nix` or `packages-server.nix`"
 steps = ["`pkgs/<name>.nix` (create)", "`overlays.nix` (add)", "`modules/packages.nix` or `packages-desktop.nix` or `packages-server.nix`"]
 paths = ["pkgs/<name>.nix", "overlays.nix", "modules/packages.nix", "packages-desktop.nix", "packages-server.nix"]
+hosts = ["pc", "fx516", "notebook", "server"]
+
+[[route]]
+group = "Cross-Cutting Tasks"
+task = "cargo-slot shared build slots"
+note = "Slots in /drive/tmp/cargo-slots; installed from modules/packages.nix."
+paths = ["pkgs/cargo-slot.nix"]
+hosts = ["pc", "fx516", "notebook", "server"]
+
+[[route]]
+group = "Cross-Cutting Tasks"
+task = "cargo-slot relay on the server"
+note = "Root service owns /run/cargo-slot/socket and forwards container builds to pc."
+paths = ["pkgs/cargo-slot-relay.nix"]
+hosts = ["server"]
+
+[[route]]
+group = "Cross-Cutting Tasks"
+task = "LiteLLM audio model rows"
+note = "Catalog imported by jcode providers on every host; service rows are in the stt and tts routes."
+paths = ["modules/litellm/models/stt.nix", "modules/litellm/models/tts.nix"]
+hosts = ["pc", "fx516", "notebook", "server"]
+
+[[route]]
+group = "Cross-Cutting Tasks"
+task = "Clipboard link helpers and public IP probe"
+paths = ["pkgs/clip-links.nix", "pkgs/getmyip.nix"]
+hosts = ["server"]
+
+[[route]]
+group = "Cross-Cutting Tasks"
+task = "Project context generator"
+paths = ["pkgs/generate-context.nix"]
+hosts = ["pc", "fx516", "notebook", "server"]
+
+[[route]]
+group = "Cross-Cutting Tasks"
+task = "EA App overlay disable"
+paths = ["pkgs/ea-disable-overlay.nix"]
+hosts = ["pc", "fx516", "notebook", "server"]
+
+[[route]]
+group = "Cross-Cutting Tasks"
+task = "OMP release overlay"
+paths = ["pkgs/omp-release.nix"]
+hosts = ["pc", "fx516", "notebook", "server"]
+
+[[route]]
+group = "Cross-Cutting Tasks"
+task = "ONNX Runtime 1.23.2 package for STT"
+paths = ["pkgs/onnxruntime-1.23.2.nix"]
+hosts = ["server"]
+
+[[route]]
+group = "Cross-Cutting Tasks"
+task = "tmux session switcher package"
+paths = ["pkgs/tmux-session-switcher.nix"]
+hosts = ["pc", "fx516", "notebook", "server"]
+
+[[route]]
+group = "Cross-Cutting Tasks"
+task = "yam CLI package"
+paths = ["pkgs/yam.nix"]
 hosts = ["pc", "fx516", "notebook", "server"]
 
 [[route]]
@@ -1235,16 +1304,27 @@ hosts = ["pc", "fx516", "notebook", "server"]
 
 [[route]]
 group = "Other Files"
-task = "Routing registry read by the nix-control route tool"
-note = "One [[route]] per task: group, task, optional aliases, note, steps, exact paths, explicit hosts and an optional doc link into docs/routes-notes.md. Edit this file, then regenerate the index."
-paths = ["docs/routes.toml"]
+task = "Agenix secret ownership rules"
+paths = ["agenix-rules.nix"]
 hosts = ["pc", "fx516", "notebook", "server"]
 
 [[route]]
 group = "Other Files"
-task = "Generated route index for humans and for a failed MCP server"
-note = "Never edited by hand; produced from docs/routes.toml by `python3 .omp/nix-control-mcp/routes.py --index`, which routes_audit also checks for staleness."
-paths = ["docs/routes.md"]
+task = "Disko disk partitioning layout"
+paths = ["disko.nix"]
+hosts = ["pc", "fx516", "notebook", "server"]
+
+[[route]]
+group = "Other Files"
+task = "Legacy nix-shell development environment"
+paths = ["shell.nix"]
+hosts = ["pc", "fx516", "notebook", "server"]
+
+[[route]]
+group = "Other Files"
+task = "Routing registry read by the nix-control route tool"
+note = "One [[route]] per task: group, task, optional aliases, note, steps, exact paths, explicit hosts and an optional doc link into docs/routes-notes.md. Edit this file, then run routes_audit."
+paths = ["docs/routes.toml"]
 hosts = ["pc", "fx516", "notebook", "server"]
 
 [[route]]
@@ -1257,6 +1337,6 @@ hosts = ["pc", "fx516", "notebook", "server"]
 [[route]]
 group = "Other Files"
 task = "Routing registry regression checks"
-note = "Plain unittest: registry shape, anchors, Cyrillic tokenizing, terminal/swap queries, bounded valid JSON and index freshness."
+note = "Plain unittest: registry shape, anchors, Cyrillic tokenizing, terminal/swap queries, bounded valid JSON, registry_warning and audit cleanliness."
 paths = [".omp/nix-control-mcp/routes_test.py"]
 hosts = ["pc", "fx516", "notebook", "server"]

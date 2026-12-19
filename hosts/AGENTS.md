@@ -1,6 +1,6 @@
 # hosts/ — Per-machine configuration
 
-Routing → `../docs/routes.toml` (index: `docs/routes.md`). Recipes (monitors, packages, hosts list) → `../docs/nix-reference.md`.
+Routing → `../docs/routes.toml`. Recipes (monitors, packages, hosts list) → `../docs/nix-reference.md`.
 
 ## Doc-absent facts
 

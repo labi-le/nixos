@@ -224,8 +224,8 @@ TOOLS = [
         "description": (
             "Resolve a natural-language config task to the exact file(s) to edit, from "
             "docs/routes.toml. Use this INSTEAD of glob/grep when locating a NixOS or Home Manager "
-            "module. Returns ranked routes with host scope, matched evidence, a one-line note "
-            "and path existence."
+            "module. Returns ranked routes with host scope, matched evidence, a one-line note, "
+            "path existence and registry_warning when routes.toml needs updating."
         ),
         "inputSchema": {
             "type": "object",
@@ -242,7 +242,7 @@ TOOLS = [
     {
         "name": "route_file",
         "title": "Reverse route lookup",
-        "description": "What a file owns according to docs/routes.toml: matching routes, groups, host scope and notes. Use before editing a file, or to check whether a new module still needs an entry.",
+        "description": "What a file owns according to docs/routes.toml: matching routes, groups, host scope and notes. Use before editing a file, or to check whether a new module still needs an entry; reports registry_warning when routes.toml is out of date.",
         "inputSchema": {
             "type": "object",
             "properties": {"path": {"type": "string", "description": "repo-relative path, e.g. modules/grafana.nix"}},
@@ -254,7 +254,7 @@ TOOLS = [
     {
         "name": "routes_audit",
         "title": "Routing registry audit",
-        "description": "Group counts of docs/routes.toml, plus routes of one group, dead paths, duplicate path owners, missing notes anchors and .nix files that have no route.",
+        "description": "Group counts of docs/routes.toml, plus routes of one group, needs_update, dead paths, duplicate path owners, missing notes anchors, host scope drift and .nix files that have no route. Call after adding, moving or deleting modules and update routes.toml when needs_update is true.",
         "inputSchema": {
             "type": "object",
             "properties": {

@@ -10,7 +10,6 @@ from config import (
     PATH_SHAPE_RE,
     REGISTRY,
     REPO,
-    ROUTES,
     ROUTES_NOTES,
     STOP_WORDS,
 )
@@ -345,6 +344,9 @@ def tool_route(args, request_id, token):
             "no confident route: verify with route_file or a targeted search before editing, "
             "then add a [[route]] entry to docs/routes.toml"
         )
+    warning = registry_warning(audit_rows(cache))
+    if warning:
+        header["registry_warning"] = warning
     return envelope(fit_response(header, "matches")), False
 
 
@@ -382,6 +384,9 @@ def tool_route_file(args, request_id, token):
         header["action"] = "add a [[route]] entry to docs/routes.toml"
         if loose:
             header["same_basename_elsewhere"] = loose[:10]
+    warning = registry_warning(audit_rows(cache))
+    if warning:
+        header["registry_warning"] = warning
     return envelope(fit_response(header, "entries")), False
 
 
@@ -419,17 +424,18 @@ def doc_targets():
 
 
 def covered_by_directory(path, routed):
-    parent = Path(path).parent
-    roots = [str(parent)] + [str(ancestor) for ancestor in parent.parents]
-    return any(str(Path(owner).parent) == root and Path(owner).name in ("default.nix", "flake.nix") for root in roots for owner in routed)
+    target = Path(path)
+    for owner in routed:
+        entry = Path(owner)
+        if entry.name not in ("default.nix", "flake.nix") or str(entry.parent) == ".":
+            continue
+        if entry.parent in target.parents:
+            return True
+    return False
 
 
 def coverage_patterns(routed):
-    patterns = []
-    for path in routed:
-        if "*" in path or "<" in path:
-            patterns.append(path.replace("<", "*").replace(">", ""))
-    return patterns
+    return [path for path in routed if "*" in path and "<" not in path]
 
 
 def host_closures():
@@ -447,7 +453,7 @@ def host_closures():
                 text = current.read_text()
             except (OSError, UnicodeDecodeError):
                 continue
-            for token in re.findall(r"[\"'](\.{1,2}/[\w./-]+)[\"']", text):
+            for token in re.findall(r"""(?:^|[\s\[\(\{='"])(\.{1,2}/[\w./-]+)""", text, re.MULTILINE):
                 target = (current.parent / token).resolve()
                 if target.is_dir():
                     for name in ("default.nix", "flake.nix"):
@@ -488,6 +494,61 @@ def host_drift(rows):
     return drifted
 
 
+def audit_rows(cache):
+    dead = []
+    owners = {}
+    docs = []
+    routed = set()
+    known = doc_targets()
+    for row in cache["rows"]:
+        for entry in row["paths"]:
+            routed.add(entry["path"])
+            if not row["steps"]:
+                owners.setdefault(entry["path"], []).append(row["task"])
+            if entry["exists"] is False and not entry.get("bare_name"):
+                dead.append(
+                    {
+                        "task": row["task"],
+                        "group": row["group"],
+                        "path": entry["path"],
+                    }
+                )
+        if row["doc"] and row["doc"].startswith("docs/routes-notes.md#"):
+            if row["doc"] not in known:
+                docs.append({"task": row["task"], "doc": row["doc"]})
+    duplicates = [
+        {"path": path, "tasks": tasks}
+        for path, tasks in sorted(owners.items())
+        if len(tasks) > 1
+    ]
+    globs = coverage_patterns(routed)
+    unrouted = sorted(
+        path
+        for path in repo_nix_files()
+        if path not in routed
+        and not any(fnmatch.fnmatch(path, pattern) for pattern in globs)
+        and not covered_by_directory(path, routed)
+    )
+    return {
+        "dead_paths": dead,
+        "duplicate_paths": duplicates,
+        "missing_docs": docs,
+        "unrouted_nix_files": unrouted,
+        "host_scope_drift": host_drift(cache["rows"]),
+    }
+
+
+def registry_warning(issues):
+    counts = {name: len(values) for name, values in issues.items() if values}
+    if not counts:
+        return None
+    return {
+        "needs_update": True,
+        "issues": counts,
+        "action": "docs/routes.toml is out of date with the project; update it and run routes_audit",
+    }
+
+
 def tool_routes_audit(args, request_id, token):
     cache = parse_registry()
     group = args.get("group") or args.get("section")
@@ -508,94 +569,13 @@ def tool_routes_audit(args, request_id, token):
         header["group"] = group
         header["rows"] = [present(row) for row in picked]
     if args.get("validate", True):
-        dead = []
-        owners = {}
-        docs = []
-        routed = set()
-        known = doc_targets()
-        for row in cache["rows"]:
-            for entry in row["paths"]:
-                routed.add(entry["path"])
-                if not row["steps"]:
-                    owners.setdefault(entry["path"], []).append(row["task"])
-                if entry["exists"] is False and not entry.get("bare_name"):
-                    dead.append(
-                        {
-                            "task": row["task"],
-                            "group": row["group"],
-                            "path": entry["path"],
-                        }
-                    )
-            if row["doc"] and row["doc"].startswith("docs/routes-notes.md#"):
-                if row["doc"] not in known:
-                    docs.append({"task": row["task"], "doc": row["doc"]})
-        duplicates = [
-            {"path": path, "tasks": tasks}
-            for path, tasks in sorted(owners.items())
-            if len(tasks) > 1
-        ]
-        globs = [path for path in routed if "*" in path] + coverage_patterns(routed)
-        unrouted = sorted(
-            path
-            for path in repo_nix_files()
-            if path not in routed
-            and not any(fnmatch.fnmatch(path, pattern) for pattern in globs)
-            and not covered_by_directory(path, routed)
-        )
-        header["dead_paths"] = dead
-        header["duplicate_paths"] = duplicates
-        header["missing_docs"] = docs
-        header["unrouted_nix_files"] = unrouted
-        header["host_scope_drift"] = host_drift(cache["rows"])
-        header["index_stale"] = not ROUTES.exists() or ROUTES.read_text() != render_index()
+        issues = audit_rows(cache)
+        header.update(issues)
+        warning = registry_warning(issues)
+        header["needs_update"] = warning is not None
+        if warning:
+            header["action"] = warning["action"]
     return envelope(fit_response(header, "rows")), False
 
 
-def render_index():
-    cache = parse_registry()
-    lines = [
-        "# Config routes",
-        "",
-        "`docs/routes.toml` is the routing registry the `nix-control` route tool reads.",
-        "Edit that file, not this index; regenerate this page with",
-        "`python3 .omp/nix-control-mcp/routes.py --index`.",
-        "",
-        "Use `route` for a task in plain language, `route_file` for a path, and",
-        "`routes_audit` to check dead paths, duplicate owners and unrouted modules.",
-        "Longer knowledge for a route lives in `docs/routes-notes.md`, linked by its `doc`",
-        "field. Current values belong in the modules; incident history belongs in the",
-        "per-service documents under `docs/`.",
-        "",
-        "## Host legend",
-        "",
-        "| Host | Desktop | Home Manager |",
-        "| --- | --- | --- |",
-        "| pc | yes | yes |",
-        "| fx516 | yes | yes |",
-        "| notebook | yes | yes |",
-        "| server | no | no |",
-        "",
-        "## Route index",
-        "",
-        "| Group | Task | Paths | Hosts | Notes |",
-        "| --- | --- | --- | --- | --- |",
-    ]
-    for row in cache["rows"]:
-        paths = ", ".join("`" + entry["path"] + "`" for entry in row["paths"])
-        hosts = ", ".join(row["hosts"])
-        note = row["doc"] or (row["note"] if len(row["note"]) <= 120 else "")
-        cells = [row["group"], row["task"], paths, hosts, note]
-        lines.append("| " + " | ".join(cell.replace("|", "\\|") for cell in cells) + " |")
-    return "\n".join(lines) + "\n"
 
-
-def write_index():
-    ROUTES.write_text(render_index())
-
-
-if __name__ == "__main__":
-    import sys
-
-    if "--index" in sys.argv:
-        write_index()
-        print("wrote", ROUTES)
