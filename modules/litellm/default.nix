@@ -76,7 +76,7 @@ in
       log-driver = "journald";
     };
     litellm = {
-      image = "ghcr.io/berriai/litellm@sha256:f06acee0976b1ad43dded9d1d110059322869106d082795d3b4b69482c8a5460";
+      image = "ghcr.io/berriai/litellm@sha256:a9c487ffaaa8f941fde76ddedb7535e258a1b9468190e8fdecf1127e39c455c2";
       environmentFiles = [
         config.age.secrets.litellm-env.path
         config.age.secrets.opencode-go-pool-env.path

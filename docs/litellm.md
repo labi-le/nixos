@@ -2,7 +2,7 @@
 
 `modules/litellm/default.nix`. Two containers on one docker network:
 `litellm-db` (`postgres:17`) and `litellm`
-(`ghcr.io/berriai/litellm@sha256:f06acee0976b1ad43dded9d1d110059322869106d082795d3b4b69482c8a5460`),
+(`ghcr.io/berriai/litellm@sha256:a9c487ffaaa8f941fde76ddedb7535e258a1b9468190e8fdecf1127e39c455c2`),
 published as `127.0.0.1:27015` and proxied by `llm.labile.cc`. Keys, spend and
 models live in PostgreSQL, not in the container, so they survive restarts,
 rebuilds and image updates.
@@ -543,8 +543,10 @@ The image is pinned by digest, not by tag. On 2026-10-21 the `main-stable`,
 `main-latest`, `latest` and `v1.107.0` tags briefly resolved to a malicious
 1.107.0 build (`sha256:1bbcb144…`, credential stealer with a `cook.pth`
 startup hook); a digest pin makes retagging irrelevant. The pinned digest is
-the amd64 manifest of `v1.108.32`, the 1.108 LTS patch line (2026-12-16
-build, image env `LITELLM_RELEASE_TAG=v1.108.32`). The 1.114.0 image is not
+the amd64 manifest of `v1.108.33`, the 1.108 LTS patch line (2026-12-18
+build, image env `LITELLM_RELEASE_TAG=v1.108.33`), carrying the 2026-12-18
+advisory fixes `GHSA-6g5v-v6mm-qqfv`, `GHSA-w3rf-r5cc-8jcg`,
+`GHSA-9wxp-g93x-vmcv` and `GHSA-p8hg-wgxh-3m7x`. The 1.114.0 image is not
 used: its Rust `Router` no longer defines `_get_stream_timeout`,
 `async_function_with_fallbacks` or `set_model_list`, which
 `modules/litellm/stream-gate.py` and `modules/litellm/reasoning-params.py`
