@@ -455,7 +455,7 @@ hosts = ["pc"]
 
 [[route]]
 group = "PC-Specific Modules"
-task = "Kernel (CachyOS)"
+task = "Kernel (Zen default, CachyOS LTS fallback)"
 paths = ["modules/kernel-cachyos.nix"]
 hosts = ["pc"]
 
