@@ -11,23 +11,23 @@
 }:
 
 let
-  version = "19.8.6";
+  version = "19.8.8";
   sources = {
     x86_64-linux = {
       asset = "omp-linux-x64";
-      hash = "sha256-22FELLiS/xV3EkJDIlUSGlatwW+CBNvg9P2NwELjbRQ=";
+      hash = "sha256-pqU/HE+d8Sy40LJqsyOt0VrE6PuOHx817f64HADVYIs=";
     };
     aarch64-linux = {
       asset = "omp-linux-arm64";
-      hash = "sha256-8QEpuxDyNiflMtBF6oMWPF5tAu1tnCV5N39DSIzC8ds=";
+      hash = "sha256-au2EviukkRDqrgeO3wtKe+Hpp6d6A0sIJOuqvMiOkWM=";
     };
     x86_64-darwin = {
       asset = "omp-darwin-x64";
-      hash = "sha256-zZMV+5Kc/SAozp4VOMkhhEZebj/lqzsrjo6pRPm8ZY4=";
+      hash = "sha256-S+kHrdZAPKJiXUo+FliTzfvHwCOjMTMZYJodnpd0Xvs=";
     };
     aarch64-darwin = {
       asset = "omp-darwin-arm64";
-      hash = "sha256-3k+iAD4zTc+C6u8JNJpiEX+w2CLk0oC3hd+nVg9S4m8=";
+      hash = "sha256-Fd95W7elIg0zk231w2loJqE04RClgNOLzjJwOkvD2K0=";
     };
   };
   sourceInfo =
