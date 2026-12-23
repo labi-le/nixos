@@ -24,6 +24,7 @@ with pkgs;
   pcsx2
   qbittorrent
   postman
+  r2modman
 
   # audacity
   ayugram-desktop
