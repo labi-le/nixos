@@ -56,14 +56,15 @@
 ## Makefile Resource Limits
 
 The `switch`, `boot`, `upgrade`, and `dry-run` targets use a user scope
-with `MEMORY_HIGH=8G` for reclaim/throttling and `MEMORY_MAX=10G` as an
-emergency hard limit. Swap remains disabled inside that scope. The hard
-limit can still cause an OOM kill; these settings do not guarantee that a
-build fits in memory or completes.
+with `MEMORY_HIGH=25%` for reclaim/throttling and `MEMORY_MAX=31.25%` as an
+emergency hard limit, both relative to physical RAM. Swap remains disabled
+inside that scope. The hard limit can still cause an OOM kill; these settings
+do not guarantee that a build fits in memory or completes.
 
-Build parallelism defaults to `MAX_JOBS=1` and `CPUS=2`. These control
-concurrent local derivations and the suggested cores per derivation,
-respectively. Override them explicitly, for example:
+Build parallelism defaults to `MAX_JOBS=1` and `CPUS=max(1, nproc/4)`.
+These control concurrent local derivations and the suggested cores per
+derivation, respectively. A quarter of the online cores is used, with a
+floor of one: 4 on a 16-core host. Override them explicitly, for example:
 `make switch MAX_JOBS=1 CPUS=4 MEMORY_HIGH=8G MEMORY_MAX=12G`.
 
 The scope covers the client, evaluation, and direct descendants. Work

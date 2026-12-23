@@ -182,15 +182,17 @@ make bootstrap-livecd HOST=server  # decrypt keys, generate hardware-<host>.nix,
 ## Rebuild Memory Cap
 
 `switch`, `boot`, `upgrade` and `dry-run` run inside a user `systemd-run` scope
-with `-p MemoryMax=$MEMORY_MAX -p MemorySwapMax=0` (`MEMORY_MAX` defaults to `10G`;
-raise it per run with `make MEMORY_MAX=16G switch`). A full evaluation of one host
-peaked at 4.0 GB (pc) and 2.7 GB (server) RSS, measured 2026-10-01 on a 32 GiB box
-whose zram swap was full, so 10G is room for the evaluation while a runaway one is
-killed instead of thrashing the machine. The scope covers the rebuild client,
-where evaluation happens; builds run in nix-daemon, outside it, and would need a
-`MemoryMax` on that unit to be capped too. The scope belongs to the user manager,
-so the recipe has to run as the logged-in user (`make switch`), not under
-`sudo make`.
+with `-p MemoryHigh=$MEMORY_HIGH -p MemoryMax=$MEMORY_MAX -p MemorySwapMax=0`
+(`MEMORY_HIGH` defaults to `25%` and `MEMORY_MAX` to `31.25%` of physical RAM,
+8.19 GB and 10.24 GB on the 32 GB pc; raise per run with
+`make MEMORY_MAX=16G switch`). A full evaluation of one host peaked at 4.0 GB
+(pc) and 2.7 GB (server) RSS, measured 2026-10-01 on a 32 GiB box whose zram
+swap was full, so the quarter cap leaves room for the evaluation while a
+runaway one is killed instead of thrashing the machine. The scope covers the
+rebuild client, where evaluation happens; builds run in nix-daemon, outside it,
+and would need a `MemoryMax` on that unit to be capped too. The scope belongs to
+the user manager, so the recipe has to run as the logged-in user
+(`make switch`), not under `sudo make`.
 
 ## ChromaDB As Persistent Memory
 

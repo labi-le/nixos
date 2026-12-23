@@ -1,11 +1,11 @@
 .DEFAULT_GOAL := switch
 
 HOSTNAME := $(shell hostname)
-CPUS ?= 2
+CPUS ?= $(shell c=$$(nproc); q=$$((c / 4)); echo $$((q > 0 ? q : 1)))
 MAX_JOBS ?= 1
 HARDWARE_FILE := hosts/hardware-$(HOSTNAME).nix
-MEMORY_HIGH ?= 8G
-MEMORY_MAX ?= 10G
+MEMORY_HIGH ?= 25%
+MEMORY_MAX ?= 31.25%
 SCOPE := systemd-run --user --scope --quiet -p MemoryHigh=$(MEMORY_HIGH) -p MemoryMax=$(MEMORY_MAX) -p MemorySwapMax=0 --
 BUILD_FLAGS := --max-jobs $(MAX_JOBS) --cores $(CPUS)
 HOST ?= $(HOSTNAME)
