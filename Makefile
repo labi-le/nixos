@@ -1,8 +1,8 @@
 .DEFAULT_GOAL := switch
 
 HOSTNAME := $(shell hostname)
-CPUS ?= $(shell c=$$(nproc); q=$$((c / 4)); echo $$((q > 0 ? q : 1)))
-MAX_JOBS ?= 1
+MAX_JOBS ?= $(shell c=$$(nproc); q=$$((c / 4)); echo $$((q > 0 ? q : 1)))
+CPUS ?= 1
 HARDWARE_FILE := hosts/hardware-$(HOSTNAME).nix
 MEMORY_HIGH ?= 25%
 MEMORY_MAX ?= 31.25%

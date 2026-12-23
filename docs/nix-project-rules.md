@@ -61,11 +61,12 @@ emergency hard limit, both relative to physical RAM. Swap remains disabled
 inside that scope. The hard limit can still cause an OOM kill; these settings
 do not guarantee that a build fits in memory or completes.
 
-Build parallelism defaults to `MAX_JOBS=1` and `CPUS=max(1, nproc/4)`.
+Build parallelism defaults to `MAX_JOBS=max(1, nproc/4)` and `CPUS=1`.
 These control concurrent local derivations and the suggested cores per
-derivation, respectively. A quarter of the online cores is used, with a
-floor of one: 4 on a 16-core host. Override them explicitly, for example:
-`make switch MAX_JOBS=1 CPUS=4 MEMORY_HIGH=8G MEMORY_MAX=12G`.
+derivation, respectively. A quarter of the online cores is split across
+derivations, with a floor of one: 4 jobs of 1 core on a 16-core host.
+Override them explicitly, for example:
+`make switch MAX_JOBS=2 CPUS=2 MEMORY_HIGH=8G MEMORY_MAX=12G`.
 
 The scope covers the client, evaluation, and direct descendants. Work
 delegated to the separately running Nix daemon or remote builders does
