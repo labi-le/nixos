@@ -21,11 +21,29 @@ final: prev: {
   });
 
   nginxMainline = prev.nginxMainline.overrideAttrs (_: {
-    version = "1.31.10";
+    version = "1.31.11";
     src = final.fetchurl {
-      url = "https://nginx.org/download/nginx-1.31.10.tar.gz";
-      hash = "sha256-qbaQlX/KhKva6Km1LWaxu0WSgtfwH+S5S0mO2Ol3vbM=";
+      url = "https://nginx.org/download/nginx-1.31.11.tar.gz";
+      hash = "sha256-cKlCPArbgsYJLOKu17ckwPtaUMoVdJsb429ddusZkV4=";
     };
+  });
+
+  grafana = prev.grafana.overrideAttrs (_: rec {
+    version = "13.4.1";
+    src = final.fetchFromGitHub {
+      owner = "grafana";
+      repo = "grafana";
+      rev = "v${version}";
+      hash = "sha256-bwd9UwflirlsMDSHE7EauL3AVqGA88TrW4xxOZC8FKE=";
+    };
+    pnpmDeps = final.buildPackages.fetchPnpmDeps {
+      pname = "grafana";
+      inherit version src;
+      pnpm = final.pnpm_12;
+      fetcherVersion = 4;
+      hash = "sha256-0fj/ZJSZiwkwnWzEmYb963seqyyBbSERd/N2c0foJIk=";
+    };
+    vendorHash = "sha256-uRUvRxNArdcOJnhR+bVwetCZsy0RFY7qnGjW0iZi6JU=";
   });
 
   # xdpw asks PipeWire for two buffers while Chromium's capturer holds one, so

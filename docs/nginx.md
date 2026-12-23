@@ -1,6 +1,6 @@
 # Reverse proxy on `server`
 
-nginx 1.31.9 (mainline, pinned in `overlays.nix`), `modules/nginx.nix`. Every
+nginx 1.31.11 (mainline, pinned in `overlays.nix`), `modules/nginx.nix`. Every
 proxied vhost comes from the `proxy` helper, which pins `kTLS = true` *after*
 merging caller arguments — passing `kTLS = false` as an argument is silently
 overridden, so an exception needs `lib.recursiveUpdate` around the call, the
@@ -326,7 +326,7 @@ vhost does not route robomp's own `POST /replay`: a request there is answered
 by its `location /` 404 and never reaches robomp, whose `404 replay disabled`
 is visible only on the loopback port.
 
-## nginx2root: the edge runs nginx 1.31.9, not Angie
+## nginx2root: the edge runs nginx mainline, not Angie
 
 Xint published five nginx vulnerabilities and a separate SCTP kernel flaw on
 2026-11-18. CVE-2026-123007 is the critical one: an unauthenticated client can
@@ -338,16 +338,16 @@ The edge was running Angie 1.12.4, whose core is nginx 1.31.2, released
 `ngx_http_v2_state_window_update()`: it tests
 `window > NGX_HTTP_V2_MAX_WINDOW - h2c->send_window`, while nginx 1.31.9
 subtracts `h2c->send_queued` as well. Angie had no fixed release at the time, and nixpkgs master still packaged
-1.12.4. The nixpkgs pin was then updated to `0490633` (2026-11-17) as part of
-the full system update, and it still ships Angie 1.12.4 and nginx mainline
-1.31.8, so the override stays until Angie or nixpkgs catches up.
+1.12.4. The pinned nixpkgs still ships Angie 1.12.4 and an older mainline
+nginx, so the override stays until Angie or nixpkgs catches up.
 
-`overlays.nix` pins `nginxMainline` to 1.31.9 and `modules/nginx.nix` selects
-it through `services.nginx.package`. The generated configuration needed no
-change: everything here is plain nginx syntax, HTTP/2 stays enabled, and after
-the switch the config test, ALPN `h2`, `labile.cc`, `cache.labile.cc` and the
-`llm` gateway were checked against the new binary. nginx 1.31.8 also removes
-the KTLS `recv() failed (5: Input/output error)` alert from nginx#651.
+`overlays.nix` pins `nginxMainline` to 1.31.11 and `modules/nginx.nix` selects
+it through `services.nginx.package`. 1.31.11 carries the 2026-12-09 fixes for
+six CVEs, including the TLS 1.3 keepalive worker crash (CVE-2026-141128) and
+the `auth_request` use-after-free (CVE-2026-137663); 1.31.9 already carried the
+nginx2root and KTLS fixes (`recv() failed (5: Input/output error)`, nginx#651).
+The generated configuration needed no change: everything here is plain nginx
+syntax and HTTP/2 stays enabled.
 
 Revert to Angie when it ships 1.12.5 or later with the same fixes: drop the
 overlay entry and point `services.nginx.package` back at `pkgs.angie`.
