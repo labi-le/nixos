@@ -1,0 +1,24 @@
+advisor:
+  enabled: true
+defaultThinkingLevel: auto
+providers:
+  autoThinkingMaxEffort: max
+modelRoles:
+  advisor: stencil/deepseek/deepseek-v4.1-flash:max
+  default: stencil/deepseek/deepseek-v4.1-flash
+  smol: stencil/deepseek/deepseek-v4.1-flash:low
+  slow: stencil/deepseek/deepseek-v4.1-flash:max
+  vision: stencil/deepseek/deepseek-v4.1-flash:low
+  plan: stencil/deepseek/deepseek-v4.1-flash:max
+  commit: stencil/deepseek/deepseek-v4.1-flash:low
+  tiny: stencil/deepseek/deepseek-v4.1-flash:low
+  task: stencil/deepseek/deepseek-v4.1-flash
+  judge: stencil/deepseek/deepseek-v4.1-flash
+task:
+  eager: default
+  agentModelOverrides:
+    task: "@task"
+    sonic: "@smol"
+    scout: stencil/deepseek/deepseek-v4.1-flash:low
+    reviewer: stencil/deepseek/deepseek-v4.1-flash:max
+    security-reviewer: stencil/deepseek/deepseek-v4.1-flash:max
