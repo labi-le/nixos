@@ -474,3 +474,13 @@ Display power and peripheral lighting are one state, owned by one script: `sway-
 **Indexer system service and ChromaDB endpoint**
 
 The indexer is an external flake (`index-repo.url` in `flake.nix`) that ships its own Nix modules. `modules/omp/index-repo.nix` imports `inputs.index-repo.nixosModules.default` and sets `services.index-repo.{enable,host,package}` (`host` = `192.168.1.2`, the ChromaDB target). The systemd user unit (`index-repo serve`) is defined by that module, so do not hand-write it. Connection options (ChromaDB host/port/ssl, debounce) are `services.index-repo.{host,port,ssl,debounce}`: `host`/`port` are the one declaration of the ChromaDB endpoint, because `modules/chromadb.nix` binds the server there and both agents' `chroma` MCP entries connect to it, so `192.168.1.2:8000` is written once. `users.users.<user>.linger = true` is required, because the server has no interactive login and therefore no user manager, so the user unit never starts without it.
+
+## gvfs-stale-mount
+
+**Stale `~/.gvfs` breaks Thunar on `$HOME`**
+
+Home Manager activation runs `dconf load` under a temporary `dbus-run-session` because systemd starts `home-manager-<user>.service` before the user bus exists. dconf loads the GVfs GIO module and activates `org.gtk.vfs.Daemon` on that temporary bus; gvfsd then starts `gvfsd-fuse`, which with `XDG_RUNTIME_DIR` unset mounts at `~/.gvfs`. The bus dies when `dconf load` returns, `gvfsd-fuse` segfaults during init and the aborted FUSE mount stays behind. Thunar then fails to open `$HOME` with `Error when getting information for file "/home/labile/.gvfs": Transport endpoint is not connected`.
+
+`modules/users.nix` sets `GIO_USE_VFS=local` on the activation service so dconf uses the local GIO VFS and never activates gvfsd. An already stale mount is cleared with `fusermount3 -u ~/.gvfs`.
+
+Verify: `systemctl show home-manager-labile -p Environment` lists `GIO_USE_VFS=local`, and after a reboot `journalctl -b --no-pager | awk '/gvfsd-fuse/ && /segfault|dumped core/'` prints nothing while `awk '$5 == "/home/labile/.gvfs"' /proc/mounts` prints nothing. A missing env value means the activation service still activates gvfsd; a `fuse.gvfsd-fuse` row in `/proc/mounts` or Thunar logging `Error while scanning directory: file:///home/labile` means the stale mount is back.

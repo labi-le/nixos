@@ -102,6 +102,7 @@ hosts = ["pc", "fx516", "notebook", "server"]
 [[route]]
 group = "System Modules"
 task = "User accounts, shell aliases, Home Manager wiring"
+doc = "docs/routes-notes.md#gvfs-stale-mount"
 paths = ["modules/users.nix"]
 hosts = ["pc", "fx516", "notebook", "server"]
 

@@ -96,6 +96,7 @@ in
       home-manager.users.${cfg.name} = {
         imports = [ ../home-manager/home.nix ];
       };
+      systemd.services."home-manager-${cfg.name}".environment.GIO_USE_VFS = "local";
     })
   ];
 }
