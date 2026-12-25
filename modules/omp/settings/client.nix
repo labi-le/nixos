@@ -1,7 +1,11 @@
 { lib, pkgs }:
 
 let
-  keybindingsYml = pkgs.writeText "keybindings.yml" (builtins.toJSON { });
+  keybindingsYml = pkgs.writeText "keybindings.yml" (
+    builtins.toJSON {
+      "app.btw.fold" = "Alt+Shift+S";
+    }
+  );
 
   lspJson = pkgs.writeText "lsp.json" (
     builtins.toJSON {
