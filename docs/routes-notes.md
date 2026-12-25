@@ -77,9 +77,9 @@ overwritten. Stop sends `{"type":"flush"}`, waits 5000 ms for `final` and
 keeps the text. A dropped socket, recorder exit, server `error` frame or flush
 timeout also keeps what arrived and warns. One stream runs at a time. omp
 19.8.9 added the built-in `app.btw.fold` on `alt+s`, and app actions outrank
-extension shortcuts, so the repo `keybindings.yml` moves it to
-`alt+shift+s` and leaves `alt+s` to the extension; `app.stt.toggle` is unbound
-by default. The shortcut is registered unconditionally because
+extension shortcuts, so the repo `keybindings.yml` disables it with an empty
+array and leaves `alt+s` to the extension; `app.stt.toggle` is unbound by
+default. The shortcut is registered unconditionally because
 `getShortcutConflict` is an action method the runtime refuses during extension
 loading. `modelRoles.dictation` remains, and the built-in buffered microphone
 path is available if a key is assigned.

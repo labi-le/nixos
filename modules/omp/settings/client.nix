@@ -3,7 +3,7 @@
 let
   keybindingsYml = pkgs.writeText "keybindings.yml" (
     builtins.toJSON {
-      "app.btw.fold" = "Alt+Shift+S";
+      "app.btw.fold" = [ ];
     }
   );
 
