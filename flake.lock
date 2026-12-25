@@ -1327,11 +1327,11 @@
         "nixpkgs": "nixpkgs_14"
       },
       "locked": {
-        "lastModified": 1797630838,
-        "narHash": "sha256-tLf0QUX6u3gtCllDSwB/uR2VRko8QRFjR8eC34fm2SI=",
+        "lastModified": 1798040575,
+        "narHash": "sha256-/9b9zaMm4qOXZhj+CEPY7tdtVjpgLQPikNp1vyFc+Io=",
         "ref": "refs/heads/master",
-        "rev": "fbec1c29f4d970a867e1e46c53fff704984255d0",
-        "revCount": 506,
+        "rev": "e94d546f9a0e83048b7e7d454453d5667a60f2b3",
+        "revCount": 507,
         "type": "git",
         "url": "ssh://git@github.com/labi-le/sub-preprocessor"
       },
