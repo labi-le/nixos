@@ -4,7 +4,6 @@ let
   yaml = pkgs.formats.yaml { };
   baseConfig = {
     setupVersion = 2;
-    encourageEdits = true;
     bashInterceptor.enabled = true;
     extensions = [ ];
     advisor.enabled = false;
@@ -14,9 +13,10 @@ let
     modelRoles.dictation =
       if config.age.secrets ? llm-labile-env then "llm-labile/gigaam-v4" else "local/whisper-small";
     composer.tokenRate = true;
+    steeringTarget = "aside";
     tools = {
-      xdev = true;
-      xdevDocs = "catalog";
+      commands = true;
+      commandDocs = "catalog";
     };
     hideThinkingBlock = false;
     title.icons = "boring";
@@ -34,7 +34,7 @@ let
       maxRuntimeMs = 0;
       isolation.enabled = true;
     };
-    secrets.enabled = true;
+    secrets.enabled = "on";
     lsp = {
       diagnosticsOnEdit = true;
       formatOnWrite = true;
