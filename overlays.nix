@@ -124,6 +124,8 @@ final: prev: {
     '';
   maki = inputs.llm-agents.packages.${system}.maki;
   jcode = inputs.llm-agents.packages.${system}.jcode;
+  mcp-nixos = inputs.mcp-nixos.packages.${system}.mcp-nixos;
+  mcp-proxy = prev.callPackage ./pkgs/mcp-proxy.nix { };
   # langfuse still pins wrapt<2.0 while nixpkgs ships 2.2.2, so
   # pythonRuntimeDepsCheck fails and takes the whole litellm build (and with it
   # the system closure) down. That check asserts metadata, not actual
