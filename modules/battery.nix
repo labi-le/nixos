@@ -1,4 +1,26 @@
-{ pkgs, lib, ... }:
+{ config, pkgs, lib, ... }:
+let
+  powerProfile = pkgs.writeShellScriptBin "power-profile" ''
+    set -euo pipefail
+
+    if [ "$(< /sys/class/power_supply/ACAD/online)" = "1" ]; then
+      governor=performance
+      boost=1
+      profile=balanced
+    else
+      governor=schedutil
+      boost=0
+      profile=low-power
+    fi
+
+    for g in /sys/devices/system/cpu/cpufreq/policy*/scaling_governor; do
+      printf '%s\n' "$governor" > "$g"
+    done
+
+    printf '%s\n' "$boost" > /sys/devices/system/cpu/cpufreq/boost
+    printf '%s\n' "$profile" > /sys/firmware/acpi/platform_profile
+  '';
+in
 {
   # services.tlp = {
   #   enable = true;
@@ -31,26 +53,29 @@
   #   };
   # };
 
-  services.auto-cpufreq = {
-    enable = true;
-    settings = {
-      battery = {
-        governor = "schedutil";
-        # governor = "powersave";
-        turbo = "never";
-        platform_profile = "low-power";
-        # energy_performance_preference = "balance_power";
-        energy_performance_preference = "power";
-      };
-      charger = {
-        governor = "performance";
-        turbo = "auto";
-      };
-    };
-  };
+  powerManagement.cpuFreqGovernor = lib.mkForce null;
 
   environment.systemPackages = with pkgs; [
     powertop
     acpi
+    powerProfile
   ];
+
+  systemd.services.power-profile = {
+    description = "Apply AC/battery CPU power profile";
+    wantedBy = [ "multi-user.target" ];
+    after = [
+      "systemd-modules-load.service"
+      "systemd-udevd.service"
+    ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = "${powerProfile}/bin/power-profile";
+    };
+  };
+
+  services.udev.extraRules = ''
+    SUBSYSTEM=="power_supply", ATTR{type}=="Mains", RUN+="${config.systemd.package}/bin/systemctl --no-block restart power-profile.service"
+  '';
 }

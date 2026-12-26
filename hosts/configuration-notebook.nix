@@ -30,7 +30,7 @@
 
   system.stateVersion = "25.05";
 
-  networking.networkmanager.wifi.powersave = false;
+  networking.networkmanager.wifi.powersave = true;
   systemd.services.NetworkManager-wait-online.enable = false;
 
   packages = {
