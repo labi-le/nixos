@@ -1,6 +1,6 @@
 # Snapcompact plugin for maki
 
-Research against maki 0.7.2 (`github:tontinton/maki`) and omp 19.0.1
+Research against maki 0.8.2 (`github:tontinton/maki`) and omp 19.0.1
 (`github:can1357/oh-my-pi`). Current state of this repo: `modules/maki/init.lua`
 sets `agent.compaction_buffer = "30%"`; omp uses
 `compaction.methodOrder = [ "snapcompact" "shake" "remote" "soft" ]` in
@@ -8,23 +8,19 @@ sets `agent.compaction_buffer = "30%"`; omp uses
 
 ## Verdict
 
-A real snapcompact compaction method cannot be added as a maki plugin. Maki
-compaction is native and its plugin API cannot replace the summary or rewrite
-the live history.
+Maki 0.8.0 added the `agent.compact` slot. A layer on it returns the messages
+that replace the older turns, so snapcompact runs as an automatic compaction
+inside the same session. The slot lives in
+`modules/maki/lua/snapcompact.lua`; it handles `auto` and `overflow`
+compactions and keeps the session id, todos and tool state.
 
-The manual `/snapcompact` command is implemented. It reads the session,
-renders the older turns into PNG frames with `snapcompact-render`, and opens a
-new session whose first user message carries those frames plus the recent
-turns. The old session stays: the command runs inside it, so maki refuses the
-delete, and the plugin flashes the reason and keeps it as the recovery path.
-This is a handoff, not an in-place compaction: the session id changes and todos
-and tool state are lost. There is no automatic trigger at the context threshold.
+The manual `/snapcompact` command remains as a recovery path. It reads the
+session, renders the older turns into PNG frames with `snapcompact-render`, and
+opens a new session whose first user message carries those frames plus the
+recent turns. That handoff changes the session id and loses todos and tool
+state.
 
-Automatic behavior needs an upstream maki change (or a fork): a slot that
-returns ready content blocks in place of the LLM summary, or an API that
-replaces the message history of a live session.
-
-## maki 0.7.2 compaction surface
+## maki compaction surface
 
 Maki reserves `agent.compaction_buffer` (repo value `"30%"`), summarizes older
 turns with an LLM, and replaces them in the live log with the summary. Dropped
@@ -48,9 +44,17 @@ Payload: `results` (oldest first, each `{ index, tool, input, bytes, text }`,
 may change `collapse`; maki applies the pick itself and cannot split a tool call
 from its result.
 
-Neither slot can add image blocks, replace the summary text, or move the run to
-another session. Sources: `maki-agent/src/agent/hook.rs`,
-`maki-agent/src/agent/compaction.rs`, `site/docs/content/hooks/_index.md`.
+`agent.compact` produces the replacement messages. The layer gets `req` with
+`reason`, `model`, `usable`, `window`, `carried`, `budget`, `previous`,
+`req:messages()` and `req:estimate(x)`, and returns `{ messages, summary,
+resume }`. Messages are checked like `maki.session.new`, so they may contain
+image blocks. `messages` replaces `req:messages()`; unanswered input held in
+`carried` follows automatically. A layer can call `prev(req, ctx)` to run maki's
+LLM summary. Maki admits the result only when `estimate_message_tokens` fits
+`req.budget`; the estimator counts each image as 1,500 tokens, while providers
+bill images by area. Sources: `maki-agent/src/agent/hook.rs`,
+`maki-agent/src/agent/compaction.rs`, `maki-lua/src/compact.rs`,
+`maki-providers/src/tokens.rs`, `site/docs/content/hooks/_index.md`.
 
 ### Session API
 
@@ -84,9 +88,11 @@ and may steer or skip it.
 - `maki.fs.write`, `read`, `read_bytes` and `maki.base64.encode` move the
   request and frames. `maki.image` exposes only `probe` and `decode`; it cannot
   encode PNG.
+- `maki.model.info(spec)` returns `supports_vision` in maki 0.8.0, so the
+  automatic layer can skip text-only models before rendering.
 - Permissions: `run` for `jobstart`, `session_read` for `export`/`messages`,
-  `session_write` for `new`/`focus`/`prompt`, `agent` for `prompt` and model
-  turns, `fs_write` for the temporary request file.
+  `session_write` for `new`/`focus`/`prompt`, `agent` for `prompt`, slots and
+  model turns, `fs_write` for the temporary request file.
 
 ## Manual `/snapcompact` (implemented)
 
@@ -148,10 +154,32 @@ Pitfalls:
   line per rendered row gives the win back.
 - Tool output is dimmed gray (`[128, 128, 128]`). Headers stay black. If OCR
   loses dimmed text, pass nothing and edit the serializer's `dim` gate.
-- Vision is not preflighted. The command always tries; a text-only model answers
-  with a provider error or loses the archive. `maki.agent.resolve_model` has no
-  modalities, and `maki.model.info` does not expose `supports_vision`.
+- The manual command does not preflight vision, so it always tries; a text-only
+  model answers with a provider error or loses the archive. The automatic layer
+  checks `maki.model.info(ctx.model).supports_vision` and falls back to maki's
+  summary unless the value is `true`.
 - Headless maki cannot open the new session; the command is TUI-only.
+
+## Automatic compaction (implemented)
+
+The `agent.compact` layer in `modules/maki/lua/snapcompact.lua` handles `auto`
+and `overflow` compactions. Manual `/compact` and plugin-requested compaction
+still use maki's LLM summary.
+
+The layer checks that `maki.model.info(ctx.model).supports_vision` is `true`,
+splits `req:messages()` with the same `recent_token_budget` and tool-pair
+boundary rules as the command, renders the older part to PNG frames, and writes
+`archive.txt` and `req.json` under `maki.env.state_dir()/snapcompact/`. It
+returns a lead-in message with the image blocks followed by the recent messages
+as the same originals maki gave it, so thinking blocks and array tags survive.
+
+When the session model has no vision, the archive is empty, rendering fails or
+`req:estimate(messages)` exceeds `req.budget`, the layer returns `nil` and the
+slot handler calls `prev`, which lets maki summarize normally. The overlay
+estimator charges 1,500 tokens per image, not the provider's area price, so a
+large archive can pass admission and still cost more than the estimate says.
+The result sets `summary` and `resume`; maki appends `resume` when compaction
+runs mid-turn with no unanswered input carried.
 
 ## Renderer
 
@@ -181,39 +209,27 @@ Lanczos and an explicit byte budget remain a follow-up.
 Licenses: MIT for the omp code, public domain for the BDF and unscii fonts,
 CC BY 4.0 for Silver with attribution in `pkgs/snapcompact-render/NOTICE`.
 
-## Upstream change for automatic mode
-
-The smallest useful change is a new slot, for example
-`agent.compact.summarize`, where a layer returns content blocks
-(`{ text, images }`) instead of the LLM summary. maki would place those blocks
-in the compaction entry and continue in the same session. An alternative is a
-`session.replace_messages(id, messages)` API that rewrites the live history
-under the same session id.
-
-With either change, a plugin can react to the compaction threshold, render the
-archive locally, replace the summary, and keep todos, tool state and session
-identity. Without it, `skip` only postpones the problem and `defer` only buys
-one turn.
-
 ## Verification
 
 - Renderer: `cargo test` in `pkgs/snapcompact-render`, 20 tests covering word
   wrap, pagination, Cyrillic, CJK fallback, `max_frames`, manifest and PNG
   output; `nix build` of the package through the overlay.
 - Plugin: `nix run nixpkgs#lua5_1 -- modules/maki/tests/snapcompact_test.lua`,
-  22 tests with a stubbed `maki`.
-- Integration: `make switch`, then in a TUI session with a long transcript run
-  `/snapcompact` and inspect `maki session export` for the new session: lead-in,
-  image blocks, recent turns and `facts`. The old session is still listed, and
-  `archive.txt` remains under the maki state directory.
-- Headless: `maki -p` cannot open the new session; the command is TUI-only.
+  37 tests with a stubbed `maki`, covering the manual command, slot
+  registration, auto and overflow replacement, the vision gate, empty archive,
+  budget fallback and renderer fallback.
+- Integration: `make switch`, then run a TUI session until automatic compaction
+  fires and inspect the transcript and archive directory. Manual `/snapcompact`
+  still needs a long transcript and `maki session export` to inspect the new
+  session: lead-in, image blocks, recent turns and `facts`.
+- Headless: `maki -p` cannot open the new session; the manual command is
+  TUI-only, while automatic compaction works wherever the slot runs.
 
 ## Recommendation
 
-The manual command is implemented and deployed on pc. Automatic snapcompact
-still needs the upstream `agent.compact.summarize` slot. If OCR recall proves
-insufficient, the next step is the per-model shape table and an explicit byte
-budget, not a different plugin API.
+Automatic snapcompact and the manual `/snapcompact` command are implemented.
+If OCR recall proves insufficient, the next step is the per-model shape table
+and provider-aware image budget accounting.
 
 ## Sources
 
@@ -221,6 +237,8 @@ budget, not a different plugin API.
   `maki-agent/src/agent/compaction.rs`.
 - maki session API: `site/docs/content/lua-api/_index.md`,
   `maki-lua/src/api/session.rs`, `maki-lua/src/api/image.rs`.
+- maki compaction slot and model capabilities: `maki-lua/src/compact.rs`,
+  `maki-lua/src/api/model.rs`, `maki-providers/src/tokens.rs`.
 - maki compaction behavior: `site/docs/content/context/_index.md`.
 - omp compaction and snapcompact: `docs/compaction.md`, section
   "Snapcompact method"; `packages/snapcompact/README.md`;

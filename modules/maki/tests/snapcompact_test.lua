@@ -25,6 +25,11 @@ local function reset()
     new_error = nil,
     delete_error = nil,
     request = nil,
+    model_info = { supports_vision = true },
+    budget = nil,
+    estimate = nil,
+    prev_calls = 0,
+    native_result = nil,
   }
 end
 
@@ -51,6 +56,7 @@ end
 reset()
 
 local registered = nil
+local registered_slot = nil
 
 maki = {
   NIL = nil,
@@ -63,6 +69,19 @@ maki = {
   api = {
     register_command = function(spec)
       registered = spec
+    end,
+    set_slot = function(name, handler)
+      if name == "agent.compact" then
+        registered_slot = handler
+      end
+    end,
+  },
+  model = {
+    info = function()
+      if env.model_info == false then
+        return nil, "unknown model"
+      end
+      return env.model_info
     end,
   },
   fs = {
@@ -242,6 +261,57 @@ local function valid_utf8(text)
   return true
 end
 
+local function long_transcript(turns)
+  local messages = transcript(turns)
+  for _, message in ipairs(messages) do
+    if type(message) == "table" and type(message.content) == "table" then
+      for _, block in ipairs(message.content) do
+        if block.type == "text" then
+          block.text = block.text .. string.rep("x", 30000)
+        end
+      end
+    end
+  end
+  return messages
+end
+
+local function run_slot(messages, req_overrides, ctx_overrides)
+  env.native_result = {
+    messages = { { role = "assistant", content = { { type = "text", text = "native summary" } } } },
+    summary = "native summary",
+    resume = "native resume",
+  }
+  local req = {
+    reason = "auto",
+    budget = env.budget,
+    estimate = function(_, list)
+      if env.estimate then
+        return env.estimate(list)
+      end
+      local total = 0
+      for _, message in ipairs(list) do
+        total = total + snapcompact.message_cost(message)
+      end
+      return total
+    end,
+    messages = function()
+      return messages
+    end,
+  }
+  for key, value in pairs(req_overrides or {}) do
+    req[key] = value
+  end
+  local ctx = { session_id = "s1", model = "anthropic/claude", context_window = 200000 }
+  for key, value in pairs(ctx_overrides or {}) do
+    ctx[key] = value
+  end
+  local result = registered_slot(function()
+    env.prev_calls = env.prev_calls + 1
+    return env.native_result
+  end, req, ctx)
+  return result
+end
+
 local function ready(overrides)
   local messages = transcript(6)
   env.document = {
@@ -271,6 +341,86 @@ test("registers the /snapcompact command", function()
   check(registered ~= nil, "command not registered")
   check(registered.name == "/snapcompact", "wrong command name: " .. tostring(registered.name))
   check(type(registered.handler) == "function", "handler missing")
+end)
+
+test("registers the agent.compact slot", function()
+  check(registered_slot ~= nil, "slot not registered")
+  check(type(registered_slot) == "function", "slot handler missing")
+end)
+
+test("agent.compact archives automatic compaction into images", function()
+  ready()
+  local messages = long_transcript(4)
+  local result = run_slot(messages)
+  check(env.prev_calls == 0, "native summary ran instead of snapcompact")
+  check(result ~= env.native_result, "native answer returned")
+  check(type(result.summary) == "string" and result.summary ~= "", "summary missing")
+  check(type(result.resume) == "string" and result.resume:find("Continue", 1, true), "resume missing")
+  local lead = result.messages[1]
+  check(lead.role == "user", "lead-in is not a user message")
+  local text = lead.content[1].text
+  check(text:find("automatic compaction", 1, true), "lead-in does not name automatic compaction")
+  check(not text:find("todo_write", 1, true), "automatic lead-in asks to rebuild surviving todos")
+  local archive_path = text:match("Plain%-text copy: (%S+)")
+  check(archive_path ~= nil and env.files[archive_path] ~= nil, "archive was not written")
+  check(env.files[archive_path]:find("instruction 1", 1, true), "archive lost the old turn")
+  check(#lead.content == 3, "expected the text block plus two frames")
+  check(#result.messages == 4, "expected the lead-in plus the last turn")
+  check(result.messages[2] == messages[#messages - 2], "recent message was copied instead of kept by identity")
+  check(result.messages[4] == messages[#messages], "last recent message was lost")
+end)
+
+test("agent.compact archives an overflow compaction too", function()
+  ready()
+  local result = run_slot(long_transcript(4), { reason = "overflow" })
+  check(env.prev_calls == 0, "native summary ran for overflow")
+  check(result.messages[1].content[1].text:find("automatic compaction", 1, true), "overflow did not use snapcompact")
+end)
+
+test("agent.compact leaves manual compaction to the native summarizer", function()
+  ready()
+  local result = run_slot(long_transcript(4), { reason = "manual" })
+  check(result == env.native_result, "manual compaction was replaced")
+  check(env.prev_calls == 1, "native summary did not run")
+  check(env.request == nil, "manual compaction rendered frames")
+end)
+
+test("agent.compact falls back when the model has no vision", function()
+  ready()
+  env.model_info = { supports_vision = false }
+  local result = run_slot(long_transcript(4))
+  check(result == env.native_result, "images were sent to a text-only model")
+  check(env.prev_calls == 1, "native summary did not run")
+  check(env.request == nil, "frames were rendered for a text-only model")
+end)
+
+test("agent.compact falls back when the transcript fits the recent window", function()
+  ready()
+  local result = run_slot(transcript(1))
+  check(result == env.native_result, "compaction ran with nothing to archive")
+  check(env.prev_calls == 1, "native summary did not run")
+  check(env.request == nil, "renderer ran with nothing to archive")
+end)
+
+test("agent.compact falls back when the archive exceeds the result budget", function()
+  ready()
+  env.budget = 10
+  env.estimate = function()
+    return 1000
+  end
+  local result = run_slot(long_transcript(4))
+  check(result == env.native_result, "an over-budget archive was returned")
+  check(env.prev_calls == 1, "native summary did not run")
+end)
+
+test("agent.compact falls back to the summary when rendering fails", function()
+  ready()
+  env.jobstart_error = "ENOENT"
+  local result = run_slot(long_transcript(4))
+  check(result == env.native_result, "render failure did not fall back")
+  check(env.prev_calls == 1, "native summary did not run")
+  check(#env.flashes == 1, "expected one flash")
+  check(env.flashes[1]:find("not runnable", 1, true) ~= nil, "flash hides the renderer error")
 end)
 
 test("split never separates a tool call from its result", function()

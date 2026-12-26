@@ -441,8 +441,9 @@ end
 function M.lead_text(info)
   local frames = info.frame_count .. (info.frame_count == 1 and " frame" or " frames")
   local messages = info.recent_count .. (info.recent_count == 1 and " message" or " messages")
+  local origin = info.mode == "auto" and "automatic compaction" or "/snapcompact"
   local lines = {
-    "The earlier part of this conversation was archived by /snapcompact.",
+    "The earlier part of this conversation was archived by " .. origin .. ".",
     "It is attached to this message as "
       .. frames
       .. " of rendered text (PNG images). Read those images to recover what happened: decisions, file paths, commands, tool results and errors.",
@@ -453,7 +454,9 @@ function M.lead_text(info)
     lines[#lines + 1] = "The archive did not fit the frame budget, so the images hold the oldest pages and the newest page only; the skipped middle is in the plain-text copy."
   end
   lines[#lines + 1] = "The last " .. messages .. " follow this message unchanged."
-  lines[#lines + 1] = "If the archived part held a todo list, rebuild it with todo_write before you continue."
+  if info.mode ~= "auto" then
+    lines[#lines + 1] = "If the archived part held a todo list, rebuild it with todo_write before you continue."
+  end
   return table.concat(lines, "\n")
 end
 
@@ -464,6 +467,7 @@ function M.build(opts)
       type = "text",
       text = M.lead_text({
         archive_path = opts.archive_path,
+        mode = opts.mode,
         frame_count = #frames,
         recent_count = opts.recent_count or #(opts.recent or {}),
         truncated = opts.truncated,
@@ -484,7 +488,11 @@ function M.build(opts)
 
   messages[1] = { role = "user", content = content }
   for _, message in ipairs(opts.recent or {}) do
-    messages[#messages + 1] = maki.deepcopy(message)
+    if opts.preserve_recent then
+      messages[#messages + 1] = message
+    else
+      messages[#messages + 1] = maki.deepcopy(message)
+    end
   end
   local document = opts.document or {}
   local built = { messages = messages, focus = true }
@@ -599,6 +607,39 @@ function M.render(text, work_dir, opts)
   return { frames = frames, truncated = manifest.truncated == true, font = manifest.font }
 end
 
+function M.prepare(session_id, archive, opts)
+  local text = M.serialize(archive, opts)
+  if text == "" then
+    return nil, "the archived turns have no readable content"
+  end
+  local render_opts = { dim = true }
+  for key, value in pairs(opts or {}) do
+    render_opts[key] = value
+  end
+  local rendered_text = M.reflow(M.serialize(archive, render_opts))
+  local work_dir, dir_err = M.work_dir(session_id)
+  if not work_dir then
+    return nil, "cannot locate the state directory (" .. tostring(dir_err) .. ")"
+  end
+  local made, make_err = maki.fs.mkdir(work_dir, { parents = true })
+  if not made then
+    return nil, "cannot create " .. work_dir .. " (" .. tostring(make_err) .. ")"
+  end
+  local archive_path = maki.fs.joinpath(work_dir, "archive.txt")
+  local saved, save_err = maki.fs.write(archive_path, text)
+  if not saved then
+    return nil, "cannot write the archive (" .. tostring(save_err) .. ")"
+  end
+  local rendered, render_err = M.render(rendered_text, work_dir, opts)
+  if not rendered then
+    return nil, render_err, archive_path
+  end
+  return {
+    archive_path = archive_path,
+    rendered = rendered,
+  }
+end
+
 function M.fail(message)
   maki.ui.flash(message)
   return nil
@@ -631,37 +672,19 @@ function M.run(opts)
   if #archive == 0 then
     return M.fail("snapcompact: nothing to archive, the whole transcript still fits the recent window")
   end
-  local text = M.serialize(archive, opts)
-  if text == "" then
-    return M.fail("snapcompact: the archived turns have no readable content")
+  local prepared, prepare_err, archive_path = M.prepare(session_id, archive, opts)
+  if not prepared then
+    if archive_path then
+      return M.fail("snapcompact: " .. tostring(prepare_err) .. "; the archive is at " .. archive_path)
+    end
+    return M.fail("snapcompact: " .. tostring(prepare_err))
   end
-  local render_opts = { dim = true }
-  for key, value in pairs(opts) do
-    render_opts[key] = value
-  end
-  local rendered_text = M.reflow(M.serialize(archive, render_opts))
-  local work_dir, dir_err = M.work_dir(session_id)
-  if not work_dir then
-    return M.fail("snapcompact: cannot locate the state directory (" .. tostring(dir_err) .. ")")
-  end
-  local made, make_err = maki.fs.mkdir(work_dir, { parents = true })
-  if not made then
-    return M.fail("snapcompact: cannot create " .. work_dir .. " (" .. tostring(make_err) .. ")")
-  end
-  local archive_path = maki.fs.joinpath(work_dir, "archive.txt")
-  local saved, save_err = maki.fs.write(archive_path, text)
-  if not saved then
-    return M.fail("snapcompact: cannot write the archive (" .. tostring(save_err) .. ")")
-  end
-  local rendered, render_err = M.render(rendered_text, work_dir, opts)
-  if not rendered then
-    return M.fail("snapcompact: " .. tostring(render_err) .. "; the archive is at " .. archive_path)
-  end
+  local rendered = prepared.rendered
   local built = M.build({
     document = document,
     recent = recent,
     frames = rendered.frames,
-    archive_path = archive_path,
+    archive_path = prepared.archive_path,
     truncated = rendered.truncated,
   })
   local new_id, new_err = maki.session.new(built)
@@ -672,7 +695,7 @@ function M.run(opts)
     else
       reason = tostring(new_err)
     end
-    return M.fail("snapcompact: the new session was not created (" .. reason .. "); the archive is at " .. archive_path)
+    return M.fail("snapcompact: the new session was not created (" .. reason .. "); the archive is at " .. prepared.archive_path)
   end
   local deleted, delete_err = maki.session.delete({ id = session_id })
   if not deleted then
@@ -682,7 +705,7 @@ function M.run(opts)
         .. " is open, the old one is kept ("
         .. tostring(delete_err)
         .. "); archive at "
-        .. archive_path
+        .. prepared.archive_path
     )
     return new_id
   end
@@ -693,7 +716,7 @@ function M.run(opts)
       .. #recent
       .. (#recent == 1 and " recent turn" or " recent turns")
       .. "; archive at "
-      .. archive_path
+      .. prepared.archive_path
   )
   return new_id
 end
@@ -705,6 +728,76 @@ function M.safe_run(opts)
     return nil
   end
   return value
+end
+
+local AUTO_REASONS = { auto = true, overflow = true }
+
+function M.auto_compact(req, ctx, opts)
+  if type(req) ~= "table" or not AUTO_REASONS[req.reason] then
+    return nil
+  end
+  if not (ctx and type(ctx.model) == "string" and maki.model and maki.model.info) then
+    return nil
+  end
+  local ok_info, info = pcall(function()
+    local resolved = maki.model.info(ctx.model)
+    if not resolved then
+      error("model not found")
+    end
+    return resolved
+  end)
+  if not ok_info or not info or info.supports_vision ~= true then
+    return nil
+  end
+  local ok_messages, messages = pcall(function()
+    return req:messages()
+  end)
+  if not ok_messages or type(messages) ~= "table" or #messages == 0 then
+    return nil
+  end
+  local archive, recent = M.split(messages, option(opts, "recent_token_budget"), opts)
+  if #archive == 0 then
+    return nil
+  end
+  local session_id = ctx.session_id or "session"
+  local prepared, prepare_err, archive_path = M.prepare(session_id, archive, opts)
+  if not prepared then
+    if archive_path then
+      M.fail("snapcompact: " .. tostring(prepare_err) .. "; the archive is at " .. archive_path)
+    else
+      M.fail("snapcompact: " .. tostring(prepare_err))
+    end
+    return nil
+  end
+  local rendered = prepared.rendered
+  local built = M.build({
+    mode = "auto",
+    recent = recent,
+    preserve_recent = true,
+    frames = rendered.frames,
+    archive_path = prepared.archive_path,
+    truncated = rendered.truncated,
+  })
+  local budget = req.budget
+  if budget ~= nil and not is_null(budget) then
+    local ok_estimate, tokens = pcall(function()
+      return req:estimate(built.messages)
+    end)
+    if not ok_estimate or type(tokens) ~= "number" or tokens > budget then
+      M.fail("snapcompact: archive exceeds the compaction budget, falling back to the summary")
+      return nil
+    end
+  end
+  local frames = #rendered.frames
+  return {
+    messages = built.messages,
+    summary = "snapcompact: archived "
+      .. #archive
+      .. " messages as "
+      .. frames
+      .. (frames == 1 and " frame" or " frames"),
+    resume = "Continue from where you left off. The earlier part of the conversation is archived in the attached images.",
+  }
 end
 
 function M.register()
@@ -719,6 +812,18 @@ function M.register()
       M.safe_run({ args = opts and opts.fargs or {} })
     end,
   })
+  if maki.api.set_slot then
+    pcall(maki.api.set_slot, "agent.compact", function(prev, req, ctx)
+      local ok, result = pcall(M.auto_compact, req, ctx)
+      if ok and result ~= nil then
+        return result
+      end
+      if not ok then
+        M.fail("snapcompact: " .. tostring(result))
+      end
+      return prev(req, ctx)
+    end)
+  end
 end
 
 M.register()
