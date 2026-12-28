@@ -24,7 +24,7 @@ AMEND = "\u0000amend"
 EXPAND = "\u0000expand"
 ELSEWHERE = "`--amend` targets another worktree, where HEAD cannot be checked from here; point the tool's `cwd` at that directory instead of moving with `cd`"
 MR_SOURCE_FLAGS = re.compile(
-    r"^--(?:fill(?:-first|-verbose|-commit-body)?|template|editor|recover|attach|signoff|web|body-file|description-file|title-file)(?:=|$)"
+    r"^--(?:fill(?:-first|-verbose)?|editor|recover|web|title-file)(?:=|$)"
 )
 
 
@@ -306,8 +306,9 @@ def check_mr_title(title):
 
 def check_mr_options(options, create):
     title = False
-    description = False
     for option in options:
+        if option.startswith("merge_request.description="):
+            continue
         if EXPAND in option or "\u0000" in option or option.startswith("$") or option.startswith("`"):
             return "an MR push option is assembled by the shell; pass literal text"
         if option == "merge_request.create":
@@ -318,12 +319,8 @@ def check_mr_options(options, create):
             broken = check_mr_title(option[len("merge_request.title="):])
             if broken:
                 return broken
-        if option.startswith("merge_request.description="):
-            description = True
-            if option[len("merge_request.description="):] != "":
-                return "the MR description must be exactly empty"
-    if create and (not title or not description):
-        return "MR creation requires an explicit literal title and empty description"
+    if create and not title:
+        return "MR creation requires an explicit literal title"
     return None
 
 
@@ -388,56 +385,49 @@ def read_mr_risk(cmd):
     if not create and action != ("edit" if cli == "gh" else "update"):
         return None
     title = False
-    description = False
     i = group_at + 2
     while i < len(cmd):
         token = cmd[i]
         i += 1
-        if (
-            MR_SOURCE_FLAGS.match(token)
-            or re.match(r"^-[A-Za-z]*[fe][A-Za-z]*$", token)
-            or (cli == "gh" and re.match(r"^-[FT](?:=|.|$)", token))
-        ):
-            return "MR text from a file, template, editor or generated source cannot be checked"
-        kind = None
+        is_title = False
         value = None
-        if (
-            token in ("--title", "-t")
-            or (cli == "gh" and token in ("--body", "-b"))
-            or (cli == "glab" and token in ("--description", "-d"))
-        ):
-            kind = "title" if token in ("--title", "-t") else "description"
+        if token in ("--title", "-t"):
+            is_title = True
             if i < len(cmd):
                 value = cmd[i]
                 i += 1
         else:
-            long = re.match(r"^--(title|body|description)=(.*)$", token, re.S)
-            short = re.match(r"^-([tbd])=?(.*)$", token, re.S)
-            if long and (
-                long.group(1) == "title" or long.group(1) == ("body" if cli == "gh" else "description")
-            ):
-                kind = "title" if long.group(1) == "title" else "description"
-                value = long.group(2)
-            elif short and (
-                short.group(1) == "t" or short.group(1) == ("b" if cli == "gh" else "d")
-            ):
-                kind = "title" if short.group(1) == "t" else "description"
-                value = short.group(2)
-        if kind is None:
-            continue
-        if kind == "title":
+            long = re.match(r"^--title=(.*)$", token, re.S)
+            short = re.match(r"^-t=?(.*)$", token, re.S)
+            if long:
+                is_title = True
+                value = long.group(1)
+            elif short:
+                is_title = True
+                value = short.group(1)
+        if is_title:
             title = True
-        else:
-            description = True
-        if value is None:
-            return "MR text flag has no literal value"
-        broken = check_mr_title(value) if kind == "title" else (
-            None if value == "" else "the MR description must be exactly empty"
-        )
-        if broken:
-            return broken
-    if create and (not title or not description):
-        return "MR creation requires an explicit literal title and empty description"
+            if value is None:
+                return "MR title flag has no literal value"
+            broken = check_mr_title(value)
+            if broken:
+                return broken
+            continue
+        if (
+            (cli == "gh" and token in ("--body", "-b", "--body-file", "-F", "--template", "-T"))
+            or (cli == "glab" and token in ("--description", "-d", "--description-file", "--attach"))
+        ):
+            i += 1
+            continue
+        if (
+            (cli == "gh" and (re.match(r"^--(?:body|body-file|template)=", token, re.S) or re.match(r"^-[bFT]", token, re.S)))
+            or (cli == "glab" and (re.match(r"^--(?:description|description-file|attach)=", token, re.S) or re.match(r"^-d", token, re.S)))
+        ):
+            continue
+        if MR_SOURCE_FLAGS.match(token) or re.match(r"^-[A-Za-z]*[fe][A-Za-z]*$", token):
+            return "MR title from a file, editor or generated source cannot be checked"
+    if create and not title:
+        return "MR creation requires an explicit literal title"
     return None
 
 
