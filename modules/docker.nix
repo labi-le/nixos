@@ -27,7 +27,7 @@
     };
     script = ''
       set -euo pipefail
-      docker image prune -af --filter "until=168h"
+      docker image prune -af --filter "until=168h" --filter "label!=keep=true"
       docker builder prune -af --filter "until=168h"
     '';
   };

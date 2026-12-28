@@ -110,7 +110,7 @@ in
   };
 
   services.maksut-python-sandbox = {
-    image = "sha256:4e8c4e775a8d7152c0550b67459b215ae4166882f67d9b142b242cd723923dc2";
+    image = "sha256:2e75b2a7b4fed3372e2d0d46835b78bb6b9f6345daceaf0be1281e48180d243e";
     publicEgress = true;
   };
 
