@@ -1,0 +1,138 @@
+--- a/src/robomp/host_tools.py
++++ b/src/robomp/host_tools.py
+@@ -963,7 +963,7 @@
+             f"automatic repair failed at `{step}`: {err}\n"
+             "Reword the affected commits yourself (`git rebase -i origin/"
+             + base
+-            + "`, real newlines via `git commit -F <file>` or multiple `-m` flags) and retry."
++            + "`, one literal `-m 'COMPONENT: imperative description'`) and retry."
+         )
+         _audit(bindings, tool_name, args, error=msg)
+         _raise_command(msg)
+@@ -1043,6 +1043,86 @@
+     )
+ 
+ 
++_SUBJECT_CEILING = 70
++_SUBJECT_COMPONENT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*(?: [A-Za-z0-9][A-Za-z0-9._/-]*){0,2}: \S")
++_CONVENTIONAL_SUBJECT_RE = re.compile(r"^[a-zA-Z]+\([^)]*\):")
++_GENERATED_TRAILER_RE = re.compile(r"^(?:co-authored-by:|generated with\b)|🤖", re.IGNORECASE | re.MULTILINE)
++
++
++def _commit_subject_problem(subject: str) -> str | None:
++    if not subject.strip():
++        return "the subject is empty"
++    if subject != subject.strip():
++        return "the subject has leading or trailing whitespace"
++    if "\n" in subject or "\r" in subject:
++        return "the subject spans multiple lines"
++    if _CONVENTIONAL_SUBJECT_RE.match(subject):
++        return (
++            "the subject uses `type(scope):`; the prefix is the component the change belongs to "
++            "(`murmur:`, `tuic:`, `listener:`)"
++        )
++    if not _SUBJECT_COMPONENT_RE.match(subject):
++        return "the subject is not `COMPONENT: imperative description`, with at most three words before the colon"
++    if len(subject) > _SUBJECT_CEILING:
++        return f"the subject is {len(subject)} characters; {_SUBJECT_CEILING} is the hard ceiling"
++    if subject.endswith("."):
++        return "the subject ends with a period"
++    return None
++
++
++def _commit_message_problem(message: str, *, parents: int) -> str | None:
++    if parents > 1:
++        return "merge commits are forbidden on bot branches; rebase onto `origin/<base>` instead"
++    text = message.rstrip("\n")
++    subject = text.split("\n", 1)[0]
++    trailer = _GENERATED_TRAILER_RE.search(text)
++    if trailer:
++        return f"the message carries a generated trailer (`{trailer.group(0).strip()}`)"
++    if "\n" in text:
++        return "the commit message carries a body; commits are one line only, no body and no trailers"
++    return _commit_subject_problem(subject)
++
++
++def _check_commit_messages(bindings: ToolBindings, args: Mapping[str, Any], *, tool_name: str, base: str) -> None:
++    """Refuse to publish commits whose messages violate the repository commit style."""
++    proc = _run_repo_command(
++        bindings,
++        ["git", "log", "--reverse", "-z", "--format=%H%x1f%P%x1f%B", f"origin/{base}..HEAD"],
++    )
++    if proc.returncode != 0:
++        err = (proc.stderr or proc.stdout).strip() or f"exit {proc.returncode}"
++        msg = f"refusing to publish: could not inspect commit messages for origin/{base}..HEAD: {err}"
++        _audit(bindings, tool_name, args, error=msg)
++        _raise_command(msg)
++    violations: list[str] = []
++    for record in proc.stdout.split("\x00"):
++        if not record.strip():
++            continue
++        fields = record.split("\x1f", 2)
++        if len(fields) != 3:
++            continue
++        sha, parents_raw, message = fields
++        problem = _commit_message_problem(message, parents=len(parents_raw.split()))
++        if problem is None:
++            continue
++        subject = message.strip().splitlines()[0] if message.strip() else ""
++        violations.append(f"{sha[:12]} {subject!r}: {problem}")
++    if not violations:
++        return
++    details = "\n  ".join(violations)
++    msg = (
++        "refusing to publish: commit messages violate the repository commit style "
++        "(one line `COMPONENT: imperative description`, at most 70 characters, no body, no trailers, "
++        "no merge commits, no `type(scope):` prefix).\n  "
++        f"{details}\n"
++        "Fix with `git rebase -i origin/" + base + "` (reword/squash) or "
++        "`git commit --amend -m 'COMPONENT: imperative description'`, replace merges with "
++        "`git rebase origin/" + base + "`, then retry."
++    )
++    _audit(bindings, tool_name, args, error=msg)
++    _raise_command(msg)
++
++
+ def _guarded_push_branch(bindings: ToolBindings, args: Mapping[str, Any], tool_name: str, branch: str) -> str:
+     if bindings.review_mode:
+         msg = "refusing to push: PR review worktrees are read-only."
+@@ -1097,6 +1177,8 @@
+         _audit(bindings, tool_name, args, error=msg)
+         _raise_command(msg)
+ 
++    _check_commit_messages(bindings, args, tool_name=tool_name, base=base)
++
+     # Working-tree cleanliness gate. Any uncommitted change (edits the agent
+     # forgot to `git add && git commit`, files dropped by package managers, etc.)
+     # would silently land in the PR review delta but not in the commit history.
+@@ -1495,6 +1577,11 @@
+         body = args.get("body")
+         if not isinstance(title, str) or not title.strip():
+             _raise_command("gh_open_pr requires a non-empty 'title'.")
++        title_problem = _commit_subject_problem(title)
++        if title_problem is not None:
++            msg = f"refusing to open PR: title {title.strip()!r} is invalid: {title_problem}"
++            _audit(bindings, "gh_open_pr", args, error=msg)
++            _raise_command(msg)
+         if not isinstance(body, str) or not body.strip():
+             _raise_command("gh_open_pr requires a non-empty 'body'.")
+         template = bindings.repo_profile.pr_template
+--- a/src/robomp/prompts/system_append.md
++++ b/src/robomp/prompts/system_append.md
+@@ -89,7 +89,7 @@
+ 5. Smallest root-cause diff; check sibling code paths named in any matching repository notes; add/update regression-catching tests. `documentation`: doc artifact; re-read diff as test.
+ 6. Run affected tests; iterate green.
+ 7. MAY run formatter pre-commit.{{#if gates.has_mutating}} Safe to skip: `gh_push_branch`/`gh_open_pr` run {{gates.mutating_commands}} and amend the resulting diff into HEAD.{{/if}}
+-8. Commit conventional `fix(scope): …` / `docs: …`; body REAL newlines (`-m` flags or `git commit -F <file>`, NEVER quoted `\n` in `-m`, which displays literal backslash-n). End body `Fixes #{{issue.number}}`.
++8. Commit one line: `COMPONENT: imperative description` (the module or package, e.g. `murmur:`, `listener:`, `process:`), single literal `-m`, at most 70 characters, no body, no trailers, no `type(scope):` prefix, no merge commits — rebase onto `origin/{{default_branch}}` instead. The PR body carries `Fixes #{{issue.number}}`.
+ 9. `gh_push_branch`, then `gh_open_pr` against `{{default_branch}}`. Both refuse dirty tree/author mismatch; every follow-up push passes the same gates.
+ {{#if gates.has_push}}
+    - `gh_push_branch` pre-publish gate: {{gates.push}}.
+@@ -117,7 +117,7 @@
+ 1. Ack: one `gh_post_comment` restating the change and planned approach in 1-3 sentences.
+ 2. Smallest complete change in existing patterns; tests exercising the new behavior; user-facing docs/changelog where the repository keeps them.
+ 3. Run affected tests; iterate green.
+-4. Commit conventional `feat(scope): …` (or the type the change is), same body rules as `bug` step 8, ending `Fixes #{{issue.number}}`.
++4. Commit one line `COMPONENT: imperative description` following the same commit rules as `bug` step 8; the PR body carries `Fixes #{{issue.number}}`.
+ 5. Publish exactly as `bug` steps 9-10 (gates, `skip_gates`, push rejections, final link comment) with the PR body below. `proposal`: body names every decision left to the maintainer.
+ {{/if}}

@@ -12,3 +12,9 @@ Do not report a fix you did not exercise.
 
 Keep diffs minimal: fix the reported defect and nothing else. Never reformat or
 rename code you did not have to touch.
+
+Commits are one line, `COMPONENT: imperative description`, at most 70
+characters, with a single literal `-m`: no body, no trailers, no `fix(scope):`
+prefix, no merge commits. Follow the repository's `AGENTS.md` when it names
+the component. Rebase onto `origin/<base>` instead of merging, and put
+`Fixes #N` in the PR body, not the commit.

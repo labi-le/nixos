@@ -900,8 +900,8 @@ hosts = ["server"]
 [[route]]
 group = "Server-Specific Modules"
 task = "Buer Go/Nix toolchain and isolation"
-note = "`murmur` and `sub-preprocessor` share the existing bot. A container-local Nix daemon owns a private store; worker slots mount it read-only."
-paths = ["modules/buer/agent-AGENTS.md", "modules/buer/robomp-idle-compaction.patch"]
+note = "`murmur` and `sub-preprocessor` share the existing bot. A container-local Nix daemon owns a private store; worker slots mount it read-only; `commit-style.md` and `robomp-commit-gate.patch` enforce the commit and PR title rules."
+paths = ["modules/buer/agent-AGENTS.md", "modules/buer/commit-style.md", "modules/buer/robomp-idle-compaction.patch", "modules/buer/robomp-commit-gate.patch", "modules/buer/robomp-agent-home.patch"]
 hosts = ["server"]
 
 [[route]]
@@ -1159,6 +1159,12 @@ hosts = ["pc", "fx516", "notebook", "server"]
 group = "Cross-Cutting Tasks"
 task = "yam CLI package"
 paths = ["pkgs/yam.nix"]
+hosts = ["pc", "fx516", "notebook", "server"]
+
+[[route]]
+group = "Cross-Cutting Tasks"
+task = "mcp-proxy package for project-scoped MCP servers"
+paths = ["pkgs/mcp-proxy.nix"]
 hosts = ["pc", "fx516", "notebook", "server"]
 
 [[route]]

@@ -1,6 +1,6 @@
---- a/python/robomp/src/config.py
-+++ b/python/robomp/src/config.py
-@@ -92,6 +92,8 @@
+--- a/src/robomp/config.py
++++ b/src/robomp/config.py
+@@ -256,6 +256,8 @@
      # opening a PR — continue" reminder prompts into the same omp session.
      # Set to 0 to disable.
      task_completion_max_reminders: int = Field(2, alias="ROBOMP_TASK_COMPLETION_MAX_REMINDERS")
@@ -9,17 +9,26 @@
      omp_command: str = Field("omp", alias="ROBOMP_OMP_COMMAND")
  
      # Graceful shutdown (Phase B). On SIGTERM the dispatcher stops claiming
---- a/python/robomp/src/worker.py
-+++ b/python/robomp/src/worker.py
-@@ -19,6 +19,7 @@
- import shutil
+--- a/src/robomp/worker.py
++++ b/src/robomp/worker.py
+@@ -22,6 +22,7 @@
+ import stat
  import sys
  import threading
 +import time
  from dataclasses import dataclass
  from pathlib import Path
  from typing import Any
-@@ -456,6 +457,57 @@
+@@ -321,7 +322,7 @@
+         guard.parent.mkdir(parents=True, exist_ok=True)
+         guard.write_text(_BUILD_GUARD, encoding="utf-8")
+         guard.chmod(0o755)
+-    return {"RUSTC_WRAPPER": str(guard)}
++    return {"RUSTC_WRAPPER": str(guard), "ROBOMP_LIGHT_SLOT": "1"}
+ 
+ 
+ def _verdict_opens_pr(inputs: TaskInputs, bindings: ToolBindings) -> bool:
+@@ -529,6 +530,57 @@
          return False
  
  
@@ -77,17 +86,17 @@
  def _build_prompt(
      task_kind: str,
      inputs: TaskInputs,
-@@ -609,6 +661,7 @@
-     # can resolve workspace packages (@oh-my-pi/pi-*) and actually run tests.
-     host_tools.ensure_workspace_dependencies(bindings)
+@@ -774,6 +826,7 @@
+     if not inputs.light and not untrusted:
+         host_tools.build_missing_artifact_caches(bindings, artifact_cache=inputs.artifact_cache)
      resuming = _has_prior_session(bindings.workspace.session_dir)
 +    idle_seconds = _session_idle_seconds(bindings.workspace.session_dir) if resuming else None
-     extra_args: tuple[str, ...] = ("--continue",) if resuming else ()
-     log.info(
-         "rpc_resume",
-@@ -713,6 +766,14 @@
-             client.on_host_tool_completed(_on_host_tool_completed)
-             client.on_message_update(_on_msg)
+     # The worktree can hold a fork's PR, whose `.omp/extensions` would run
+     # inside the agent process and could issue host tool calls itself.
+     extra_args: tuple[str, ...] = ("--no-extensions", *(("--continue",) if resuming else ()))
+@@ -925,6 +978,14 @@
+             if inputs.light:
+                 client.on_turn_end(_on_turn_end)
  
 +            _compact_idle_session(
 +                client,
@@ -97,6 +106,6 @@
 +                issue_key=bindings.issue_key,
 +            )
 +
-             phases = persona.seed_phases(task_kind)
+             phases = persona.seed_phases(task_kind, profile=repo_profile)
              if phases:
                  try:

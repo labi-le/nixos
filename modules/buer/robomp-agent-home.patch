@@ -1,0 +1,20 @@
+--- a/src/robomp/worker.py
++++ b/src/robomp/worker.py
+@@ -183,16 +183,11 @@
+ 
+     for rel in (Path(".agent"), Path(".omp/agent")):
+         src = _AGENT_HOME_STAGE / rel
+-        if not src.exists():
++        if not src.exists() or (src.is_dir() and not any(src.iterdir())):
+             continue
+ 
+         dst = agent_home / rel
+         try:
+-            if os.path.lexists(dst):
+-                if dst.is_dir() and not dst.is_symlink():
+-                    shutil.rmtree(dst)
+-                else:
+-                    dst.unlink()
+             dst.parent.mkdir(parents=True, exist_ok=True)
+             shutil.copytree(src, dst, dirs_exist_ok=True)
+         except OSError as exc:

@@ -6,18 +6,23 @@
 }:
 
 let
-  tag = "v19.4.3";
+  roboompTag = "v0.2.0";
+  ompVersion = "19.8.15";
+  miseVersion = "2026.12.13";
   botLogin = "int8-ptr";
   botId = "126324301";
   bindPort = 6543;
   dataDir = "/drive/state/buer";
   cargoSlotRelay = pkgs.callPackage ../../pkgs/cargo-slot-relay.nix { };
   repoAllowlist = "labi-le/maksut,labi-le/murmur,labi-le/sub-preprocessor";
+  repoAllowlistList = lib.splitString "," repoAllowlist;
   maintainerLogins = "labi-le";
   reviewerBots = "chatgpt-codex-connector,gemini-code-assist";
   reviewerBotLogin = lib.concatMapStringsSep "," (bot: "${bot}[bot]") (lib.splitString "," reviewerBots);
   model = "llm-labile/deepseek-v4.1-flash";
   maxConcurrency = 6;
+  lightConcurrency = 2;
+  maxSlots = maxConcurrency + lightConcurrency;
   toolchainNixpkgs = pkgs.fetchFromGitHub {
     owner = "NixOS";
     repo = "nixpkgs";
@@ -59,7 +64,7 @@ let
   nixConfig = pkgs.writeText "buer-nix.conf" ''
     build-users-group = nixbld
     sandbox = false
-    allowed-users = root ${lib.concatMapStringsSep " " (n: "omp-${toString n}") (lib.range 1 maxConcurrency)}
+    allowed-users = root ${lib.concatMapStringsSep " " (n: "omp-${toString n}") (lib.range 1 maxSlots)}
     trusted-users = root
     max-jobs = 1
     cores = 2
@@ -70,13 +75,24 @@ let
   '';
   daemonPasswd = pkgs.writeText "buer-nix-passwd" (
     "root:x:0:0::/root:/bin/sh\n"
-    + lib.concatMapStrings (n: "omp-${toString n}:x:${toString (2000 + n)}:${toString (2000 + n)}::/var/empty:/bin/false\n") (lib.range 1 maxConcurrency)
+    + lib.concatMapStrings (n: "omp-${toString n}:x:${toString (2000 + n)}:${toString (2000 + n)}::/var/empty:/bin/false\n") (lib.range 1 maxSlots)
     + lib.concatMapStrings (n: "nixbld${toString n}:x:${toString (30000 + n)}:30000::/var/empty:/bin/false\n") (lib.range 1 maxConcurrency)
   );
   daemonGroup = pkgs.writeText "buer-nix-group" (
-    "root:x:0:\nnixbld:x:30000:${lib.concatMapStringsSep "," (n: "nixbld${toString n}") (lib.range 1 maxConcurrency)}\n"
-    + lib.concatMapStrings (n: "omp-${toString n}:x:${toString (2000 + n)}:\n") (lib.range 1 maxConcurrency)
+    "root:x:0:\n"
+    + "omp:x:2000:\n"
+    + "omp-cache:x:1999:\n"
+    + "nixbld:x:30000:${lib.concatMapStringsSep "," (n: "nixbld${toString n}") (lib.range 1 maxConcurrency)}\n"
+    + lib.concatMapStrings (n: "omp-${toString n}:x:${toString (2000 + n)}:\n") (lib.range 1 maxSlots)
   );
+  cargoSlotWrapper = pkgs.writeText "buer-cargo-slot" ''
+    #!/bin/sh
+    if [ "''${ROBOMP_LIGHT_SLOT:-}" = "1" ]; then
+      echo "native builds are blocked in this slot: call the request_build_slot tool, and this session continues in one that can build" >&2
+      exit 1
+    fi
+    exec /usr/local/bin/cargo-slot-real "$@"
+  '';
   nixShellWrapper = pkgs.writeText "buer-nix-shell" ''
     #!/bin/bash
     set -euo pipefail
@@ -95,7 +111,8 @@ let
     COPY registration /tmp/nix-registration
     COPY nix.conf /etc/nix/nix.conf
     COPY nix-shell /usr/local/bin/nix-shell
-    COPY cargo-slot /usr/local/bin/cargo-slot
+    COPY cargo-slot /usr/local/bin/cargo-slot-real
+    COPY cargo-slot-wrapper /usr/local/bin/cargo-slot
     COPY fonts/ /usr/share/fonts/truetype/dejavu/
     COPY daemon-root/ /buer-daemon-root/
     ENV PATH=/usr/local/bin:${toolchainPkgs.nix}/bin:$PATH \
@@ -133,7 +150,8 @@ let
     cp ${daemonPasswd} $out/passwd
     cp ${daemonGroup} $out/group
     cp ${nixShellWrapper} $out/nix-shell
-    cp ${cargoSlotRelay.client}/bin/cargo-slot $out/cargo-slot
+    install -m 0755 ${cargoSlotRelay.client}/bin/cargo-slot $out/cargo-slot
+    install -m 0755 ${cargoSlotWrapper} $out/cargo-slot-wrapper
     cp ${pkgs.dejavu_fonts.minimal}/share/fonts/truetype/DejaVuSans.ttf $out/fonts/
     cp ${toolchainDockerfile} $out/Dockerfile
     ln -s ${toolchainPkgs.bash}/bin/bash $out/daemon-root/bin/sh
@@ -142,40 +160,93 @@ let
   toolchainRevision = builtins.substring 0 12 (builtins.hashString "sha256" "${toolchainContext}|${robompSource}");
 
   src = pkgs.fetchFromGitHub {
-    owner = "can1357";
-    repo = "oh-my-pi";
-    tag = tag;
-    hash = "sha256-9QhiDk0ig9gxhrCO4o8HGz1ohZOJ2BxLvcR4naP3XP8=";
+    owner = "stencil-hq";
+    repo = "roboomp";
+    tag = roboompTag;
+    hash = "sha256-Iv6fwT87+7d1cVcXWYkPFMLOs3v0TSoyKAQQrzq5HcY=";
   };
 
-  piImage = "oh-my-pi/pi:${tag}";
-  upstreamBotImage = "robomp:${tag}-src-${builtins.substring 0 12 (builtins.hashString "sha256" (toString robompSource))}";
-  botImage = "robomp:${tag}-nix-${toolchainRevision}";
-  daemonImage = "robomp-nix:${tag}-${toolchainRevision}";
+  upstreamBotImage = "roboomp:${roboompTag}-src-${builtins.substring 0 12 (builtins.hashString "sha256" (toString robompSource))}";
+  botImage = "roboomp:${roboompTag}-nix-${toolchainRevision}";
+  daemonImage = "roboomp-nix:${roboompTag}-${toolchainRevision}";
 
-  robompSource = pkgs.runCommand "robomp-src-${tag}-500k-local-logs" { } ''
+  robompSource = pkgs.runCommand "robomp-src-${roboompTag}-500k-local-logs" { } ''
     cp -r --no-preserve=mode,ownership ${src}/. $out/
-    ${pkgs.gnused}/bin/sed -i 's/max_event_history=50_000/max_event_history=500_000/' $out/python/robomp/src/worker.py
-    ${pkgs.gnugrep}/bin/grep -q 'max_event_history=500_000' $out/python/robomp/src/worker.py
-    ${pkgs.gnused}/bin/sed -i 's/time\.strftime("%H:%M:%S", time\.gmtime(record\.created))/time.strftime("%H:%M:%S", time.localtime(record.created))/' $out/python/robomp/src/logging_config.py
-    ${pkgs.gnugrep}/bin/grep -q 'time.strftime("%H:%M:%S", time.localtime(record.created))' $out/python/robomp/src/logging_config.py
-    ${pkgs.gnugrep}/bin/grep -q 'time.gmtime(record.created)' $out/python/robomp/src/logging_config.py
+    ${pkgs.gnused}/bin/sed -i 's/time\.strftime("%H:%M:%S", time\.gmtime(record\.created))/time.strftime("%H:%M:%S", time.localtime(record.created))/' $out/src/robomp/logging_config.py
+    ${pkgs.gnugrep}/bin/grep -q 'time.strftime("%H:%M:%S", time.localtime(record.created))' $out/src/robomp/logging_config.py
+    ${pkgs.gnugrep}/bin/grep -q 'time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(record.created))' $out/src/robomp/logging_config.py
     ${pkgs.patch}/bin/patch -d $out -p1 < ${./robomp-idle-compaction.patch}
-    ${pkgs.gnugrep}/bin/grep -q 'idle_compact_threshold_tokens' $out/python/robomp/src/config.py
-    ${pkgs.gnugrep}/bin/grep -q '_compact_idle_session' $out/python/robomp/src/worker.py
+    ${pkgs.gnugrep}/bin/grep -q 'idle_compact_threshold_tokens' $out/src/robomp/config.py
+    ${pkgs.gnugrep}/bin/grep -q '_compact_idle_session' $out/src/robomp/worker.py
+    ${pkgs.patch}/bin/patch -d $out -p1 < ${./robomp-commit-gate.patch}
+    ${pkgs.gnugrep}/bin/grep -q '_check_commit_messages' $out/src/robomp/host_tools.py
+    ${pkgs.gnugrep}/bin/grep -q 'COMPONENT: imperative description' $out/src/robomp/prompts/system_append.md
+    ${pkgs.gnugrep}/bin/grep -q 'ROBOMP_LIGHT_SLOT' $out/src/robomp/worker.py
+    ${pkgs.patch}/bin/patch -d $out -p1 < ${./robomp-agent-home.patch}
+    ${pkgs.gnugrep}/bin/grep -q 'src.is_dir() and not any(src.iterdir())' $out/src/robomp/worker.py
   '';
 
   skills = import ../skills-pins.nix { inherit lib pkgs; };
 
-  modelsYml = (pkgs.formats.yaml { }).generate "buer-models.yml" {
-    providers."llm-labile" = {
-      baseUrl = "http://litellm:4000/v1";
-      api = "openai-completions";
-      apiKey = "ROBOMP_LITELLM_KEY";
-      discovery.type = "litellm";
+  robompConfig = (pkgs.formats.toml { }).generate "robomp.toml" {
+    name = "buer";
+    bot = {
+      login = botLogin;
+      git_author_name = botLogin;
+      git_author_email = "${botId}+${botLogin}@users.noreply.github.com";
+      maintainers = lib.splitString "," maintainerLogins;
+      reviewer_bots = lib.splitString "," reviewerBots;
+      brand_name = "buer";
+    };
+    github = {
+      mode = "proxy";
+      proxy_url = "http://buer-gh-proxy:8081";
+      repo_allowlist = repoAllowlistList;
+    };
+    agent = {
+      model = model;
+      thinking = "high";
+      max_event_history = 500000;
+    };
+    runtime = {
+      task_timeout_seconds = 2400;
+      task_timeout_hard_grace_seconds = 60;
+      request_timeout_seconds = 120;
+      shutdown_drain_timeout_seconds = 25;
+      shutdown_kill_timeout_seconds = 5;
+      reclaim_workspace_caches = true;
+    };
+    rate_limit = {
+      window_seconds = 3600;
+      default = 10;
+      contributor = 10;
+      unlimited = lib.splitString "," reviewerBotLogin;
+    };
+    question_autoclose = {
+      enabled = true;
+      hours = 4;
+      scan_seconds = 60;
+    };
+    issue_index = {
+      sync_seconds = 900;
+    };
+    gateway = {
+      type = "openai-compat";
+      url = "http://litellm:4000/v1";
+      token_env = "ROBOMP_LITELLM_KEY";
+      provider = "llm-labile";
+      discovery = "litellm";
     };
   };
   ompConfig = (pkgs.formats.yaml { }).generate "buer-omp-config.yml" (import ../omp/settings/compaction.nix);
+  buerConfig = pkgs.runCommand "buer-config" { } ''
+    mkdir -p $out/agent/.agent/rules $out/agent/.omp/agent/skills/humanizer
+    cp ${robompConfig} $out/robomp.toml
+    cp ${./agent-AGENTS.md} $out/agent/.agent/AGENTS.md
+    cp ${./commit-style.md} $out/agent/.agent/rules/commit-style.md
+    cp ${ompConfig} $out/agent/.omp/agent/config.yml
+    cp ${skills.humanizerSkill}/SKILL.md $out/agent/.omp/agent/skills/humanizer/SKILL.md
+  '';
 
   composeEnv = pkgs.writeText "buer.env" ''
     BUER_IMAGE=${botImage}
@@ -183,24 +254,13 @@ let
     BUER_NIX_IMAGE=${daemonImage}
     BUER_NIX_VOLUME=buer-nix-${toolchainRevision}
     BUER_DATA=${dataDir}
-    BUER_MODELS=${modelsYml}
-    BUER_OMP_CONFIG=${ompConfig}
-    BUER_AGENTS_MD=${./agent-AGENTS.md}
-    BUER_HUMANIZER_SKILL=${skills.humanizerSkill}
+    BUER_CONFIG=${buerConfig}
     BUER_BIND_PORT=${toString bindPort}
-    ROBOMP_BOT_LOGIN=${botLogin}
-    ROBOMP_GIT_AUTHOR_NAME=${botLogin}
-    ROBOMP_GIT_AUTHOR_EMAIL=${botId}+${botLogin}@users.noreply.github.com
-    ROBOMP_REPO_ALLOWLIST=${repoAllowlist}
-    ROBOMP_MAINTAINER_LOGINS=${maintainerLogins}
-    ROBOMP_REVIEWER_BOTS=${reviewerBots}
-    ROBOMP_RATE_LIMIT_UNLIMITED=${reviewerBotLogin}
-    ROBOMP_MODEL=${model}
-    ROBOMP_THINKING=high
     ROBOMP_MAX_CONCURRENCY=${toString maxConcurrency}
-    ROBOMP_RATE_LIMIT_DEFAULT=10
+    ROBOMP_LIGHT_CONCURRENCY=${toString lightConcurrency}
     ROBOMP_IDLE_COMPACT_THRESHOLD_TOKENS=150000
     ROBOMP_IDLE_COMPACT_TIMEOUT_SECONDS=300
+    ROBOMP_PUBLIC_URL=https://buer.labile.cc
   '';
 
   compose = "${pkgs.docker-compose}/bin/docker-compose --file ${./docker-compose.yml}";
@@ -212,7 +272,7 @@ in
   };
 
   systemd.services.buer-images = {
-    description = "Build the buer container images (upstream robomp ${tag})";
+    description = "Build the buer container images (upstream roboomp ${roboompTag}, omp ${ompVersion})";
     after = [
       "docker.service"
       "network-online.target"
@@ -234,12 +294,15 @@ in
       set -euo pipefail
       install -d -m 0755 ${dataDir}
       marker=${dataDir}/image-rev
-      want='${src}|${robompSource}|${piImage}|${upstreamBotImage}|${toolchainContext}|${botImage}|${daemonImage}'
+      want='${robompSource}|${upstreamBotImage}|${toolchainContext}|${botImage}|${daemonImage}|${ompVersion}'
       if [ -r "$marker" ] && [ "$(cat "$marker")" = "$want" ]; then
         exit 0
       fi
-      docker build --tag ${piImage} --file ${src}/Dockerfile ${src}
-      docker build --tag ${upstreamBotImage} --file ${robompSource}/Dockerfile.robomp --build-arg PI_BASE=${piImage} ${robompSource}
+      docker build --tag ${upstreamBotImage} --target base \
+        --build-arg OMP_VERSION=${ompVersion} \
+        --build-arg MISE_VERSION=${miseVersion} \
+        --build-arg 'OMP_RPC_SPEC=omp-rpc @ git+https://github.com/can1357/oh-my-pi@v${ompVersion}#subdirectory=sdk/python/omp-rpc' \
+        ${robompSource}
       docker build --target worker --tag ${botImage} --build-arg ROBOMP_BASE=${upstreamBotImage} ${toolchainContext}
       docker build --target daemon --tag ${daemonImage} --build-arg ROBOMP_BASE=${upstreamBotImage} ${toolchainContext}
       printf '%s' "$want" > "$marker"
@@ -299,7 +362,7 @@ in
   };
 
   systemd.services.buer = {
-    description = "buer — GitHub triage and pull-request bot (upstream robomp ${tag})";
+    description = "buer — GitHub triage and pull-request bot (upstream roboomp ${roboompTag})";
     after = [
       "docker.service"
       "docker-litellm.service"
@@ -321,6 +384,12 @@ in
     ];
     wantedBy = [ "multi-user.target" ];
     unitConfig.RequiresMountsFor = [ "/drive/state" ];
+    preStart = ''
+      if [ ! -e ${dataDir}/.roboomp-0.2.0-migrated ]; then
+        rm -rf ${dataDir}/workspaces/_pool ${dataDir}/cache
+        touch ${dataDir}/.roboomp-0.2.0-migrated
+      fi
+    '';
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;

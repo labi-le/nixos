@@ -216,21 +216,34 @@ in
       buer =
         { addr }:
         tlsVhost (
-          base (
-            {
-              "/".return = "404";
-              "/ui".return = "302 /ui/";
-              "/webhook/github" = proxyLocation {
-                inherit addr;
-                extraConfig = ''
-                  proxy_read_timeout 30s;
-                  proxy_send_timeout 30s;
-                '';
-              };
-              "/ui/" = internalLocation { addr = "${addr}/"; };
-            }
-            // lib.genAttrs [ "/static/" "/api/" "/events" "/issues" ] (_: internalLocation { inherit addr; })
-          )
+          (base {
+            "/webhook/github" = proxyLocation {
+              inherit addr;
+              extraConfig = ''
+                proxy_read_timeout 30s;
+                proxy_send_timeout 30s;
+              '';
+            };
+            "/ui" = {
+              return = "302 /";
+            };
+            "/ui/" = {
+              return = "302 /";
+            };
+            "/" = internalLocation {
+              inherit addr;
+              extraConfig = ''
+                error_page 403 =404 @buer404;
+              '';
+            };
+          })
+          // {
+            extraConfig = ''
+              location @buer404 {
+                return 404;
+              }
+            '';
+          }
         );
       githubHookAcl = ''
         allow 9.234.106.48/28;

@@ -295,36 +295,25 @@ public run gets `101` and streams audio.
 `buer.labile.cc` splits for a different reason: GitHub delivers webhooks from
 its own networks, so `/webhook/github` must answer from anywhere, while the
 triage dashboard only has to answer to you. `modules/nginx.nix` builds it with
-`buer` out of the same `proxyLocation`/`internalLocation` helpers every other
-vhost uses: `/` is a 404, `/webhook/github` is a public `proxy_pass`, and the
-dashboard lives on `/ui`, `/ui/`, `/static/`, `/api/`, `/events` and `/issues`
-behind `ip_whitelist.conf`.
+`buer` using the same `proxyLocation`/`internalLocation` helpers every other
+vhost uses: `/webhook/github` is a public `proxy_pass`, while `/` proxies the
+whole console to roboomp behind `ip_whitelist.conf`.
 
-`/ui/` is the one prefix-stripped location (`proxy_pass
-http://127.0.0.1:6543/`) because the SPA is served from robomp's root and then
-fetches absolute `/static/…` and `/api/…` URLs of its own — mounting `/ui/`
-alone would return the HTML and break every asset and poll. `/ui` without the
-slash answers 302; the 403 rather than the `@error404` remap is the trade
-`sub.labile.cc` already makes, for the same reason: a scanner probing this host
-must not feed `nginx-scan-404` a ban that also covers the public webhook.
+The console uses history-mode client routes with absolute links (`/queue`,
+`/runs/:id`, `/logs`, `/repos/:owner/:name`, `/setup`) and absolute `/assets/`
+URLs, so it cannot live under a stripped `/ui/` prefix. Root and every SPA
+route share the single `/` location; non-whitelisted requests get the `403 →`
+`404` remap through `@buer404`, keeping the public response for probes at 404.
+Old `/ui` and `/ui/` links answer 302 to `/`.
 
-Measured 2026-10-12 on the deployed server, from inside the `buer` container —
-its source address is the container's own `172.x`, which the whitelist does not
-cover:
-
-| source | `/ui/` | `/static/assets/index-*.js` | `/api/status` | `/webhook/github` | `/` |
-|---|---|---|---|---|---|
-| container `172.x`, not whitelisted | `403` | `403` | `403` | `405` — reaches robomp, GET is not allowed | `404` |
-| `192.168.1.x` LAN, whitelisted | `200` | `200` | `200` | `405` | `404` |
-
-From the LAN, `/ui` answers `302 → https://buer.labile.cc/ui/`, and the SPA
-loads end to end through nginx: the dashboard renders, `/api/status` and
-`/api/logs` poll normally, and the controls are live — the page carries the
-per-boot token from `buer-replay-token` and drives them through the
-whitelisted `/api/*` routes (`POST /api/trigger`, `POST /api/cancel`). The
-vhost does not route robomp's own `POST /replay`: a request there is answered
-by its `location /` 404 and never reaches robomp, whose `404 replay disabled`
-is visible only on the loopback port.
+From the LAN, `/` serves the page, `/assets/` serves the hashed bundle and
+`/api/*` carries the console traffic; deep links such as `/queue` return the
+same page. The page asks for the per-boot token from
+`/run/buer/replay-token.env` once per browser and exchanges it for a session
+cookie through `POST /api/session`; scripts send `X-Robomp-Replay-Token`
+directly. An unsigned POST to `/webhook/github` answers `422` from roboomp,
+proving the public route reaches the bot while non-whitelisted `/` still
+answers `404`.
 
 ## nginx2root: the edge runs nginx mainline, not Angie
 
