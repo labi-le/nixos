@@ -35,6 +35,20 @@ local cases = {
   { "git add file.txt", false },
   { "git commit --amend -m 'maki: ok'", true },
   { "git commit -m 'maki: ok'", false },
+  { "gh pr create --title Short", false },
+  { "gh pr create --title Short --body prose", false },
+  { "gh pr create -t Short --body-file body.txt", false },
+  { "gh pr create -t Short -F body.txt", false },
+  { "gh pr create -t Short -T template.md", false },
+  { "gh pr create -t Short -b -f", false },
+  { "gh pr create --body prose", true },
+  { "gh pr create -t '' --body prose", true },
+  { "gh pr create --fill -t Short", true },
+  { "gh pr create -f -t Short", true },
+  { "gh pr create --title-file title.txt", true },
+  { "glab mr create --title Short --description prose", false },
+  { "glab mr create --title Short --fill-commit-body", false },
+  { "glab mr create --description prose", true },
 }
 
 local failed = 0

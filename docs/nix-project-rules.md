@@ -83,12 +83,12 @@ invocation and does not consume these Makefile variables.
 
 ## Agent Commit and MR Text Gate
 
-OMP and jcode allow only empty MR/PR descriptions and nonempty, single-line
-titles of at most 70 Unicode characters. Creation requires both values
-explicitly, including an empty description. The gates inspect `git push`
-push options, inline `push.pushOption` settings and `gh`/`glab` creation
-and editing commands. Files, templates, editors and generated text are
-refused; ordinary pushes and metadata-only edits remain allowed.
+OMP and jcode require MR/PR titles to be nonempty, single-line and at most
+70 Unicode characters. Creation requires an explicit literal title. The gates
+inspect `git push` push options, inline `push.pushOption` settings and
+`gh`/`glab` creation and editing commands. Generated or file-sourced titles
+are refused; MR/PR descriptions, ordinary pushes and metadata-only edits
+remain allowed.
 
 The same gate covers OMP's own commit path. Eval cells are parsed before
 they run: a draft from `commit.draft()` must commit with a literal

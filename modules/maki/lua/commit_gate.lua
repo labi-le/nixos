@@ -325,16 +325,10 @@ local MR_SOURCE_FLAGS = {
   "--fill",
   "--fill-first",
   "--fill-verbose",
-  "--fill-commit-body",
-  "--template",
   "--editor",
   "--recover",
-  "--attach",
   "--web",
-  "--body-file",
-  "--description-file",
   "--title-file",
-  "--signoff",
 }
 
 local function mr_source_flag(value)
@@ -363,7 +357,7 @@ local function merge_request_gate(tool, subcommand, tokens)
   if not creating then
     return nil
   end
-  local title, description, source
+  local title, source
   local index = 1
   while index <= #tokens do
     local value = tokens[index].value
@@ -375,42 +369,29 @@ local function merge_request_gate(tool, subcommand, tokens)
       found, index = mr_value(tokens, index, "-t")
       if found then
         title = found
+      elseif
+        (tool == "gh" and (value == "--body" or value == "-b" or value == "--body-file" or value == "-F" or value == "--template" or value == "-T"))
+        or (tool == "glab" and (value == "--description" or value == "-d" or value == "--description-file" or value == "--attach"))
+      then
+        index = index + 2
+      elseif
+        (tool == "gh" and (value:match("^%-%-body=") or value:match("^%-%-body%-file=") or value:match("^%-%-template=") or value:match("^%-[bFT]")))
+        or (tool == "glab" and (value:match("^%-%-description=") or value:match("^%-%-description%-file=") or value:match("^%-%-attach=") or value:match("^%-d")))
+      then
+        index = index + 1
+      elseif mr_source_flag(value) or value:match("^%-%a*[fe]%a*$") then
+        source = value
+        index = index + 1
       else
-        found, index = mr_value(tokens, index, "--body")
-        if found then
-          description = found
-        else
-          found, index = mr_value(tokens, index, "-b")
-          if found then
-            description = found
-          else
-            found, index = mr_value(tokens, index, "--description")
-            if found then
-              description = found
-            else
-              found, index = mr_value(tokens, index, "-d")
-              if found then
-                description = found
-              elseif mr_source_flag(value) then
-                source = value
-                index = index + 1
-              elseif value:match("^%-%a*[FT]%a*$") then
-                source = value
-                index = index + 1
-              else
-                index = index + 1
-              end
-            end
-          end
-        end
+        index = index + 1
       end
     end
   end
   if source then
-    return deny("MR text from a file, template, editor or generated source cannot be checked")
+    return deny("MR title from a file, editor or generated source cannot be checked")
   end
   if not title then
-    return deny("MR creation requires an explicit literal title and empty description")
+    return deny("MR creation requires an explicit literal title")
   end
   if title.expanded then
     return deny("the MR title is assembled by the shell; pass literal text")
@@ -421,15 +402,6 @@ local function merge_request_gate(tool, subcommand, tokens)
   end
   if (utf8.len(trimmed) or #trimmed) > MAX_SUBJECT then
     return deny("the MR title exceeds 70 Unicode characters")
-  end
-  if not description then
-    return deny("MR creation requires an explicit literal title and empty description")
-  end
-  if description.expanded then
-    return deny("the MR description is assembled by the shell; pass literal text")
-  end
-  if description.value ~= "" then
-    return deny("the MR description must be exactly empty")
   end
   return nil
 end

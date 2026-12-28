@@ -55,7 +55,7 @@ const OMP_VALUE_FLAGS: Record<string, true> = {
   "--models": true,
   "-r": true,
 };
-const MR_EVAL_RISK = /\b(?:gh|glab)\b.{0,100}\b(?:pr|mr)\b.{0,100}\b(?:create|new|edit|update)\b|\bmerge_request\.(?:create|title|description)\b|\bgit\b.{0,100}\bpush\b.{0,100}(?:-o|--push-option)/s;
+const MR_EVAL_RISK = /\b(?:gh|glab)\b.{0,100}\b(?:pr|mr)\b.{0,100}\b(?:create|new|edit|update)\b|\bmerge_request\.(?:create|title)\b|\bgit\b.{0,100}\bpush\b.{0,100}(?:-o|--push-option)/s;
 const ADD_SWEEP = /^-[a-zA-Z]*[Au][a-zA-Z]*$/;
 const AMEND = "\u0000amend";
 const EXPAND = "\u0000expand";
@@ -719,8 +719,8 @@ function checkMrTitle(title: string): string | null {
 
 function checkMrOptions(options: string[], create: boolean): string | null {
   let title = false;
-  let description = false;
   for (const option of options) {
+    if (option.startsWith("merge_request.description=")) continue;
     if (option.includes(EXPAND) || option.includes("\u0000") || option.startsWith("$") || option.startsWith("`")) return "an MR push option is assembled by the shell; pass literal text";
     if (option === "merge_request.create") {
       create = true;
@@ -731,12 +731,8 @@ function checkMrOptions(options: string[], create: boolean): string | null {
       const broken = checkMrTitle(option.slice("merge_request.title=".length));
       if (broken) return broken;
     }
-    if (option.startsWith("merge_request.description=")) {
-      description = true;
-      if (option.slice("merge_request.description=".length) !== "") return "the MR description must be exactly empty";
-    }
   }
-  if (create && (!title || !description)) return "MR creation requires an explicit literal title and empty description";
+  if (create && !title) return "MR creation requires an explicit literal title";
   return null;
 }
 
@@ -793,40 +789,46 @@ function readMrRisk(cmd: Simple): string | null {
   const create = action === "create" || action === "new";
   if (!create && action !== (cli === "gh" ? "edit" : "update")) return null;
   let title = false;
-  let description = false;
   for (let i = groupAt + 2; i < cmd.length; i++) {
     const token = cmd[i];
-    if (/^--(?:fill(?:-first|-verbose|-commit-body)?|template|editor|recover|attach|signoff|web|body-file|description-file|title-file)(?:=|$)/.test(token) ||
-        /^-[A-Za-z]*[fe][A-Za-z]*$/.test(token) ||
-        (cli === "gh" && /^-[FT](?:=|.|$)/.test(token))) {
-      return "MR text from a file, template, editor or generated source cannot be checked";
-    }
-    let kind: "title" | "description" | null = null;
     let value: string | undefined;
-    if (token === "--title" || token === "-t" ||
-        (cli === "gh" && (token === "--body" || token === "-b")) ||
-        (cli === "glab" && (token === "--description" || token === "-d"))) {
-      kind = token === "--title" || token === "-t" ? "title" : "description";
+    let isTitle = false;
+    if (token === "--title" || token === "-t") {
+      isTitle = true;
       value = cmd[++i];
     } else {
-      const long = /^--(title|body|description)=(.*)$/s.exec(token);
-      const short = /^-([tbd])=?(.*)$/s.exec(token);
-      if (long && (long[1] === "title" || long[1] === (cli === "gh" ? "body" : "description"))) {
-        kind = long[1] === "title" ? "title" : "description";
-        value = long[2];
-      } else if (short && (short[1] === "t" || short[1] === (cli === "gh" ? "b" : "d"))) {
-        kind = short[1] === "t" ? "title" : "description";
-        value = short[2];
+      const long = /^--title=(.*)$/s.exec(token);
+      const short = /^-t=?(.*)$/s.exec(token);
+      if (long) {
+        isTitle = true;
+        value = long[1];
+      } else if (short) {
+        isTitle = true;
+        value = short[1];
       }
     }
-    if (!kind) continue;
-    if (kind === "title") title = true;
-    else description = true;
-    if (value === undefined) return "MR text flag has no literal value";
-    const broken = kind === "title" ? checkMrTitle(value) : value === "" ? null : "the MR description must be exactly empty";
-    if (broken) return broken;
+    if (isTitle) {
+      title = true;
+      if (value === undefined) return "MR title flag has no literal value";
+      const broken = checkMrTitle(value);
+      if (broken) return broken;
+      continue;
+    }
+    if ((cli === "gh" && (token === "--body" || token === "-b" || token === "--body-file" || token === "-F" || token === "--template" || token === "-T")) ||
+        (cli === "glab" && (token === "--description" || token === "-d" || token === "--description-file" || token === "--attach"))) {
+      i++;
+      continue;
+    }
+    if ((cli === "gh" && (/^--(?:body|body-file|template)=/s.test(token) || /^-[bFT]/s.test(token))) ||
+        (cli === "glab" && (/^--(?:description|description-file|attach)=/s.test(token) || /^-d/s.test(token)))) {
+      continue;
+    }
+    if (/^--(?:fill(?:-first|-verbose)?|editor|recover|web|title-file)(?:=|$)/.test(token) ||
+        /^-[A-Za-z]*[fe][A-Za-z]*$/.test(token)) {
+      return "MR title from a file, editor or generated source cannot be checked";
+    }
   }
-  if (create && (!title || !description)) return "MR creation requires an explicit literal title and empty description";
+  if (create && !title) return "MR creation requires an explicit literal title";
   return null;
 }
 
