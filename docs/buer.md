@@ -148,6 +148,12 @@ unit with the images.
   `GITHUB_WEBHOOK_SECRET` are in both, as upstream requires.
   `ROBOMP_LITELLM_KEY` and the per-boot `ROBOMP_REPLAY_TOKEN` reach the
   orchestrator only; `/config` contains no secrets.
+- **Label sync**: `buer-labels.timer` runs `labels_sync.py` every 15 minutes and
+  `buer.service` `ExecStartPost` runs it after each start, so a newly added
+  repository gets its taxonomy labels on deploy. The script dry-runs
+  `/api/setup/repos/<repo>/labels` and calls the write pass only when a label
+  with action `create` is missing; recolor-only drift is left for the manual
+  console action.
 - **Webhook management**: `ROBOMP_WEBHOOK_TOKEN` is a fine-grained PAT owned by
   `labi-le` (All repositories, `Webhooks: Read and write`, no expiration),
   because GitHub refuses to raise `int8-ptr` to repository admin (`422`,

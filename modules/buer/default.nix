@@ -409,6 +409,7 @@ in
       ];
       ExecStart = "${compose} up --detach --remove-orphans";
       ExecStop = "${compose} down";
+      ExecStartPost = "-${pkgs.python3}/bin/python3 ${./labels_sync.py} --base-url http://127.0.0.1:${toString bindPort} --repos ${repoAllowlist}";
     };
     restartTriggers = [
       (builtins.hashFile "sha256" ../../secrets/buer-env.age)
@@ -443,6 +444,28 @@ in
       OnBootSec = "3min";
       OnUnitActiveSec = "3min";
       AccuracySec = "30s";
+      Persistent = false;
+    };
+  };
+
+  systemd.services.buer-labels = {
+    description = "buer taxonomy label sync for watched repositories";
+    after = [ "buer.service" ];
+    requires = [ "buer.service" ];
+    serviceConfig = {
+      Type = "oneshot";
+      EnvironmentFile = "/run/buer/replay-token.env";
+      ExecStart = "${pkgs.python3}/bin/python3 ${./labels_sync.py} --base-url http://127.0.0.1:${toString bindPort} --repos ${repoAllowlist}";
+    };
+  };
+
+  systemd.timers.buer-labels = {
+    description = "Check watched repositories for missing taxonomy labels every 15 minutes";
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnBootSec = "2min";
+      OnUnitActiveSec = "15min";
+      AccuracySec = "1min";
       Persistent = false;
     };
   };

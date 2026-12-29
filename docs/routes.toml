@@ -900,7 +900,7 @@ hosts = ["server"]
 group = "Server-Specific Modules"
 task = "GitHub triage / fix bot"
 doc = "docs/routes-notes.md#buer"
-paths = ["modules/buer/default.nix", "modules/buer/options.nix", "modules/buer/docker-compose.yml", "docs/buer.md"]
+paths = ["modules/buer/default.nix", "modules/buer/options.nix", "modules/buer/labels_sync.py", "modules/buer/docker-compose.yml", "docs/buer.md"]
 hosts = ["server"]
 
 [[route]]
