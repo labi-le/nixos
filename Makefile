@@ -76,11 +76,20 @@ dump:
 
 agenix-rekey:
 	@echo "Rekeying agenix secrets accessible from $(HOSTNAME)..."
-	@sudo -v || exit 1; \
-	AGENIX=$$(command -v agenix); \
+	@AGENIX=$$(command -v agenix); \
 	AGE=$$(command -v age); \
+	PQ="$$HOME/.ssh/age_pq_identity"; \
 	failed=0; \
 	for secret in $$(find secrets -name '*.age' -type f ! -path 'secrets/keys/*' | sort); do \
+		if [ -f "$$PQ" ] && "$$AGE" -d -i "$$PQ" "$$secret" >/dev/null 2>&1; then \
+			if EDITOR=: "$$AGENIX" -e "$$secret" -i "$$PQ"; then \
+				echo "Rekeyed $$secret"; \
+			else \
+				failed=1; \
+				echo "$$secret:" >&2; \
+			fi; \
+			continue; \
+		fi; \
 		if ! sudo "$$AGE" -d -i /etc/ssh/ssh_host_ed25519_key "$$secret" >/dev/null 2>&1; then \
 			echo "Skipping $$secret (not accessible from $(HOSTNAME))"; \
 			continue; \
