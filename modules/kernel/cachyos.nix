@@ -1,9 +1,10 @@
 { lib, pkgs, ... }:
 
 {
+  imports = [ ./props.nix ];
+
   boot.kernelParams = [
     "nvme_core.default_ps_max_latency_us=0"
-    "mitigations=off"
     "threadirqs"
   ];
   boot.kernelPackages = pkgs.linuxPackages_zen;
@@ -12,8 +13,4 @@
     boot.kernelPackages = lib.mkForce pkgs.linuxPackages_cachyos-lts;
     boot.loader.systemd-boot.sortKey = lib.mkForce "nixo-1-cachyos-lts";
   };
-  boot.blacklistedKernelModules = [
-    "snd_pcsp"
-    "pcspkr"
-  ];
 }

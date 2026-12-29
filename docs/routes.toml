@@ -451,8 +451,14 @@ hosts = ["pc"]
 [[route]]
 group = "PC-Specific Modules"
 task = "Kernel (Zen default, CachyOS LTS fallback)"
-paths = ["modules/kernel-cachyos.nix"]
+paths = ["modules/kernel/cachyos.nix"]
 hosts = ["pc"]
+
+[[route]]
+group = "System Modules"
+task = "Kernel properties shared by all kernels"
+paths = ["modules/kernel/props.nix"]
+hosts = ["pc", "fx516", "notebook", "server"]
 
 [[route]]
 group = "PC-Specific Modules"
@@ -586,7 +592,7 @@ hosts = ["fx516"]
 [[route]]
 group = "FX516-Specific Modules"
 task = "Kernel (Zen)"
-paths = ["modules/kernel-zen.nix"]
+paths = ["modules/kernel/zen.nix"]
 hosts = ["fx516", "notebook"]
 
 [[route]]
@@ -716,7 +722,7 @@ hosts = ["server"]
 group = "Server-Specific Modules"
 task = "Kernel (mainline, ZFS-compatible)"
 doc = "docs/routes-notes.md#kernel-server"
-paths = ["modules/kernel-server.nix"]
+paths = ["modules/kernel/server.nix"]
 hosts = ["server"]
 
 [[route]]

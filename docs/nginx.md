@@ -342,7 +342,7 @@ Revert to Angie when it ships 1.12.5 or later with the same fixes: drop the
 overlay entry and point `services.nginx.package` back at `pkgs.angie`.
 
 Xint chained the nginx flaws with an SCTP use-after-free in the kernel send
-path that had no patch at disclosure. `modules/kernel-server.nix` now
+path that had no patch at disclosure. `modules/kernel/server.nix` now
 blacklists `sctp` and installs `/bin/false` for it, which stops new loads. The
 module is already loaded on the running kernel and cannot be unloaded while it
 is in use, so that block takes effect at the next reboot.

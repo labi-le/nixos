@@ -99,13 +99,13 @@ With `nvme_core.default_ps_max_latency_us=0`, the kernel disables APST entirely,
 
 ### Configuration
 
-`modules/kernel-server.nix` sets `nvme_core.default_ps_max_latency_us=15000` to allow the controller to use PS3 (15 ms round-trip latency, 0.03 W consumption) and block PS4 (whose ~100 ms wake time could stall NFS, mail, and cache services, and whose deepest firmware paths are the source of most APST dropout bugs).
+`modules/kernel/server.nix` sets `nvme_core.default_ps_max_latency_us=15000` to allow the controller to use PS3 (15 ms round-trip latency, 0.03 W consumption) and block PS4 (whose ~100 ms wake time could stall NFS, mail, and cache services, and whose deepest firmware paths are the source of most APST dropout bugs).
 
 The kernel only transitions to a non-operational power state whose entry + exit latency is ≤ `default_ps_max_latency_us`. Setting this to 15000 microseconds balances thermal reduction with latency risk: PS3's 15 ms round-trip is acceptable for this server's workload, while PS4's ~100 ms is not. The upstream default (100000) would allow PS4 and is too aggressive for a synchronously-served NFS mount.
 
 ### Regression watch
 
-APST firmware bugs manifest as `nvme nvme0: controller is down; will reset` or `I/O timeout` in `journalctl -k`. Monitor for these messages after the next boot. Recovery is to revert `nvme_core.default_ps_max_latency_us` to `0` in `modules/kernel-server.nix` and rebuild.
+APST firmware bugs manifest as `nvme nvme0: controller is down; will reset` or `I/O timeout` in `journalctl -k`. Monitor for these messages after the next boot. Recovery is to revert `nvme_core.default_ps_max_latency_us` to `0` in `modules/kernel/server.nix` and rebuild.
 
 ## Host Controlled Thermal Management (HCTM)
 

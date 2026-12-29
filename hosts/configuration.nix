@@ -13,7 +13,7 @@
     ./../modules/niri.nix
     ./../modules/nfs.nix
     ./../modules/thunar.nix
-    ./../modules/kernel-cachyos.nix
+    ./../modules/kernel/cachyos.nix
     ./../modules/swap.nix
     ./../modules/oom.nix
     ./../modules/tmpfs.nix

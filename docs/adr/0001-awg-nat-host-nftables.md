@@ -20,7 +20,7 @@ The NAT itself is two rules, issued by the image through its
 - masquerade: VPN traffic leaving `enp42s0` gets the host's LAN source address.
 
 On 2026-09-21 `server` moved from the CachyOS kernel to nixpkgs `linuxPackages`
-(`modules/kernel-server.nix`). The image's `iptables` commands stopped working
+(`modules/kernel/server.nix`). The image's `iptables` commands stopped working
 that day.
 
 ## Decision

@@ -20,7 +20,7 @@ in
     ./../modules/tts
     ./../modules/buer
     ./../modules/drive.nix
-    ./../modules/kernel-server.nix
+    ./../modules/kernel/server.nix
     ./../modules/zfs.nix
     ./../modules/grafana.nix
     ./../modules/monitoring

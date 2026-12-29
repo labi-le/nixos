@@ -299,7 +299,7 @@ and measurements: `docs/tts.md`.
 
 **Kernel (mainline, ZFS-compatible)**
 
-ZFS 2.4.3 in this nixpkgs only builds against kernels up to 6.18.41 (`linuxPackages`); `linuxPackages_zen` (7.1.4) and `linuxPackages_xanmod_latest` (7.1.5) both carry `zfs_2_4.meta.broken = true`; `linuxPackages_cachyos` has no `zfs_2_4` attribute at all but does ship `zfs_cachyos` (`zfs-all-2.4.3-7.1.5`, not broken), so running ZFS on CachyOS would mean pointing `boot.zfs.package` at `pkgs.zfs_cachyos` instead of the stock package; the mainline kernel was chosen over that. `modules/kernel-cachyos.nix` is still used by `hosts/configuration.nix`
+ZFS 2.4.3 in this nixpkgs only builds against kernels up to 6.18.41 (`linuxPackages`); `linuxPackages_zen` (7.1.4) and `linuxPackages_xanmod_latest` (7.1.5) both carry `zfs_2_4.meta.broken = true`; `linuxPackages_cachyos` has no `zfs_2_4` attribute at all but does ship `zfs_cachyos` (`zfs-all-2.4.3-7.1.5`, not broken), so running ZFS on CachyOS would mean pointing `boot.zfs.package` at `pkgs.zfs_cachyos` instead of the stock package; the mainline kernel was chosen over that. `modules/kernel/cachyos.nix` is still used by `hosts/configuration.nix`
 
 ## zfs
 

@@ -6,7 +6,7 @@
     ./wayland.nix
     ./nfs.nix
     ./thunar.nix
-    ./kernel-zen.nix
+    ./kernel/zen.nix
     ./thunderbolt.nix
     ./btop.nix
   ];
