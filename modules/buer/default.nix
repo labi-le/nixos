@@ -14,8 +14,8 @@ let
   bindPort = 6543;
   dataDir = "/drive/state/buer";
   cargoSlotRelay = pkgs.callPackage ../../pkgs/cargo-slot-relay.nix { };
-  repoAllowlist = "labi-le/maksut,labi-le/murmur,labi-le/sub-preprocessor";
-  repoAllowlistList = lib.splitString "," repoAllowlist;
+  repoAllowlistList = config.services.buer.repositories;
+  repoAllowlist = lib.concatStringsSep "," repoAllowlistList;
   maintainerLogins = "labi-le";
   reviewerBots = "chatgpt-codex-connector,gemini-code-assist";
   reviewerBotLogin = lib.concatMapStringsSep "," (bot: "${bot}[bot]") (lib.splitString "," reviewerBots);
@@ -270,6 +270,8 @@ let
   compose = "${pkgs.docker-compose}/bin/docker-compose --file ${./docker-compose.yml}";
 in
 {
+  imports = [ ./options.nix ];
+
   age.secrets.buer-env = {
     file = ../../secrets/buer-env.age;
     mode = "0400";

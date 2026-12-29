@@ -154,7 +154,8 @@ unit with the images.
   verified 2026-10-12) and the hooks API needs admin. A fine-grained token
   cannot be shared by `int8-ptr` because it only covers repositories its owner
   owns; All repositories also covers repositories created later, so adding a
-  repo needs only the `repoAllowlist` line in the module. The local
+  repo needs only `mySystem.automation.projects` in
+  `modules/automation/builder.nix`. The local
   `robomp-webhook-token.patch` makes `/gh/v1/hooks`, `/gh/v1/ensure_webhook`,
   and `/gh/v1/repo_access`'s new `webhook_admin` field use
   `app.state.hooks` (constructed with `GITHUB_WEBHOOK_SECRET` so it can sign
@@ -341,8 +342,10 @@ the worker is funnelled through `cargo-slot`, which runs it on `pc`:
 
 ## sub-preprocessor toolchain and isolation
 
-The allowlist contains exactly `labi-le/maksut,labi-le/murmur,labi-le/sub-preprocessor` and
-also feeds the delivery watchdog. Onboarding does not enable automerge.
+The firekeeper allowlist is derived from `mySystem.automation.projects` in
+`modules/automation/builder.nix` (currently
+`labi-le/maksut,labi-le/murmur,labi-le/sub-preprocessor`) and also feeds the
+delivery watchdog. Onboarding does not enable automerge.
 Keep a new repository's GitHub webhook inactive until image build, slot-user
 verification and deployment complete; activate and replay/trigger only afterward.
 

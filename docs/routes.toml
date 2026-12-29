@@ -900,7 +900,15 @@ hosts = ["server"]
 group = "Server-Specific Modules"
 task = "GitHub triage / fix bot"
 doc = "docs/routes-notes.md#buer"
-paths = ["modules/buer/default.nix", "modules/buer/docker-compose.yml", "docs/buer.md"]
+paths = ["modules/buer/default.nix", "modules/buer/options.nix", "modules/buer/docker-compose.yml", "docs/buer.md"]
+hosts = ["server"]
+
+[[route]]
+group = "Server-Specific Modules"
+task = "Watched repositories for the buer firekeeper and maki verifier"
+note = "`mySystem.automation.projects` maps repositories to `observers` (`firekeeper`, `verifier`); firekeeper feeds buer, verifier feeds pr-review."
+doc = "docs/routes-notes.md#automation"
+paths = ["modules/automation/default.nix", "modules/automation/builder.nix", "modules/automation/firekeeper.nix", "modules/automation/verifier.nix"]
 hosts = ["server"]
 
 [[route]]

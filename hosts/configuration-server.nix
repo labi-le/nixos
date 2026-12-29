@@ -18,7 +18,7 @@ in
     ./../modules/litellm
     ./../modules/stt
     ./../modules/tts
-    ./../modules/buer
+    ./../modules/automation
     ./../modules/drive.nix
     ./../modules/kernel/server.nix
     ./../modules/zfs.nix
@@ -44,7 +44,6 @@ in
     ./../modules/ifconfig.nix
     ./../modules/btop.nix
     ./../modules/maki
-    ./../modules/pr-review
     ./../modules/maksut-python-sandbox.nix
   ];
 
@@ -114,14 +113,7 @@ in
     publicEgress = true;
   };
 
-  services.pr-review = {
-    enable = true;
-    repositories = [
-      "labi-le/maksut"
-      "labi-le/murmur"
-      "labi-le/belphegor"
-    ];
-  };
+  mySystem.automation.verifier.enable = true;
 
   systemd.services.maksut-deploy-hook = {
     description = "Maksut GitHub deploy webhook";
