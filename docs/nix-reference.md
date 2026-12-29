@@ -101,9 +101,11 @@ to `age1pq1...` keys in one rekey. `agenix -c` in 0.18.0 rejects post-quantum
 recipients with `cannot check non-SSH recipient`.
 
 Rekey every secret readable from the current host after changing
-`agenix-rules.nix`: `make agenix-rekey` decrypts with
-`/etc/ssh/ssh_host_ed25519_key` and encrypts to the recipients in the rules.
-Secrets that cannot be decrypted on the current host are skipped.
+`agenix-rules.nix`: `make agenix-rekey` decrypts post-quantum files with
+`~/.ssh/age_pq_identity` and legacy files with
+`/etc/ssh/ssh_host_ed25519_key` through sudo, then encrypts to the recipients
+in the rules. Secrets that cannot be decrypted on the current host are
+skipped.
 
 `make backup-keys` stores `~/.ssh/age_pq_identity` passphrase-encrypted at
 `secrets/keys/<host>_age_pq_identity.age` (`age -p` is post-quantum safe).

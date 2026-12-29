@@ -124,9 +124,16 @@ restore-keys:
 	@if [ -f "secrets/keys/$(HOSTNAME)_age_pq_identity.age" ]; then \
 		mkdir -p "$$HOME/.ssh"; \
 		chmod 700 "$$HOME/.ssh"; \
-		age -d "secrets/keys/$(HOSTNAME)_age_pq_identity.age" > "$$HOME/.ssh/age_pq_identity"; \
-		chmod 600 "$$HOME/.ssh/age_pq_identity"; \
-		echo "age pq identity restored for $(HOSTNAME)"; \
+		tmp=$$(mktemp); \
+		if age -d "secrets/keys/$(HOSTNAME)_age_pq_identity.age" > "$$tmp"; then \
+			install -m 0600 "$$tmp" "$$HOME/.ssh/age_pq_identity"; \
+			rm -f "$$tmp"; \
+			echo "age pq identity restored for $(HOSTNAME)"; \
+		else \
+			rm -f "$$tmp"; \
+			echo "Decryption failed! age pq identity NOT restored." >&2; \
+			exit 1; \
+		fi; \
 	fi
 	@echo "key restored for $(HOSTNAME)"
 
@@ -140,8 +147,16 @@ backup-keys:
 	@sudo cat /etc/ssh/ssh_host_ed25519_key | age -p > secrets/keys/$(HOSTNAME)_ssh_host_ed25519_key.age
 	@echo "key for $(HOSTNAME) encrypted and saved"
 	@if [ -f "$$HOME/.ssh/age_pq_identity" ]; then \
-		age -p < "$$HOME/.ssh/age_pq_identity" > secrets/keys/$(HOSTNAME)_age_pq_identity.age; \
-		echo "age pq identity for $(HOSTNAME) encrypted and saved"; \
+		tmp=$$(mktemp); \
+		if age -p < "$$HOME/.ssh/age_pq_identity" > "$$tmp"; then \
+			install -m 0644 "$$tmp" secrets/keys/$(HOSTNAME)_age_pq_identity.age; \
+			rm -f "$$tmp"; \
+			echo "age pq identity for $(HOSTNAME) encrypted and saved"; \
+		else \
+			rm -f "$$tmp"; \
+			echo "Encryption failed! age pq identity backup NOT updated." >&2; \
+			exit 1; \
+		fi; \
 	fi
 	@echo "commit: git add secrets/keys/ && git commit -m 'Backup key for $(HOSTNAME)'"
 
