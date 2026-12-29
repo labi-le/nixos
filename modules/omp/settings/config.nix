@@ -10,7 +10,7 @@ let
     defaultThinkingLevel = "auto";
     memory.backend = "mnemopi";
     modelRoleStorage = "project";
-    prewalk.enabled = true;
+    prewalk.enabled = false;
     modelRoles.dictation =
       if config.age.secrets ? llm-labile-env then "llm-labile/gigaam-v4" else "local/whisper-small";
     composer.tokenRate = true;
