@@ -548,12 +548,13 @@ it, `firekeeper` for buer and `verifier` for maki/pr-review.
 `WATCH_REPOS`) and `verifier.nix` feeds `services.pr-review.repositories`.
 The base project entries live in `config` with `lib.mkDefault`, so a host can
 add a repository or override an observer list without replacing the whole
-registry. `labi-le/belphegor` is
-verifier-only because `int8-ptr` has read access there and cannot push fixes;
-`labi-le/sub-preprocessor` is watched by both, so it needs its own GitHub
-webhook pointing at the pr-review service for immediate delivery (the sweep
-still reconciles open PRs within a minute). Adding a repository means editing
-`mySystem.automation.projects` in `builder.nix`, not either service module.
+registry. `labi-le/belphegor` is verifier-only because `int8-ptr` has read
+access there and cannot push fixes; `labi-le/sub-preprocessor`,
+`labi-le/nixos` and `labi-le/ytsteer` are watched by both, so each needs its own
+GitHub webhook pointing at the pr-review service for immediate delivery (the
+sweep still reconciles open PRs within a minute). Adding a repository means
+editing `mySystem.automation.projects` in `builder.nix`, not either service
+module.
 
 ## pc-host
 

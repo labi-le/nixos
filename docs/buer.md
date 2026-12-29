@@ -344,8 +344,8 @@ the worker is funnelled through `cargo-slot`, which runs it on `pc`:
 
 The firekeeper allowlist is derived from `mySystem.automation.projects` in
 `modules/automation/builder.nix` (currently
-`labi-le/maksut,labi-le/murmur,labi-le/sub-preprocessor`) and also feeds the
-delivery watchdog. Onboarding does not enable automerge.
+`labi-le/maksut,labi-le/murmur,labi-le/sub-preprocessor,labi-le/nixos,labi-le/ytsteer`)
+and also feeds the delivery watchdog. Onboarding does not enable automerge.
 Keep a new repository's GitHub webhook inactive until image build, slot-user
 verification and deployment complete; activate and replay/trigger only afterward.
 

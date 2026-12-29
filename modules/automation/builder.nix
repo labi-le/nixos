@@ -42,6 +42,12 @@ in
     "labi-le/belphegor" = {
       observers = lib.mkDefault [ "verifier" ];
     };
+    "labi-le/nixos" = {
+      observers = lib.mkDefault roles;
+    };
+    "labi-le/ytsteer" = {
+      observers = lib.mkDefault roles;
+    };
   };
 
   config.mySystem.automation.repositoriesByObserver = lib.genAttrs roles (
