@@ -96,19 +96,32 @@ unit with the images.
   `https://llm.labile.cc`, because a container reaching the server's own public
   address depends on router hairpin NAT.
 - **Config**: `robomp.toml` is generated in the module and placed in a read-only
-  `/config` bundle with the agent home files: `/config/agent/.agent/AGENTS.md`,
-  `/config/agent/.agent/rules/commit-style.md`,
-  `/config/agent/.omp/agent/config.yml` and the humanizer skill. Both the
-  orchestrator and `buer-gh-proxy` mount the bundle at `/config`. At boot
-  `entrypoint.sh` runs `robomp provision`, which rebuilds the root-owned
-  `/srv/agent-home` from the image stage and `/config/agent`; compose only
-  passes secrets, container paths, concurrency and the idle-compaction knobs.
+  `/config` bundle with the agent home files:
+  `/config/agent/.agent/AGENTS.md`, `/config/agent/.agent/rules/*`,
+  `/config/agent/.omp/agent/rules/*`, `/config/agent/.omp/agent/extensions/*`,
+  `/config/agent/.omp/agent/config.yml` and the humanizer skill. The gates and
+  rules under `.omp/agent` are the same files as the host omp configuration in
+  `modules/omp/{extensions,rules}`. `robomp.toml` sets
+  `[agent].omp_command = "/config/buer-omp"`; the wrapper appends explicit
+  `-e /srv/agent-home/.omp/agent/extensions/<gate>.ts` arguments and execs
+  `/usr/local/bin/omp`, keeping the worker's `--no-extensions` so a worktree's
+  `.omp/extensions` never runs; the wrapper omits `-e` for `--no-tools` (used by
+  `retro.py`) and for `--help`/`--version`. Both the orchestrator and
+  `buer-gh-proxy` mount
+  the bundle at `/config`. At boot `entrypoint.sh` runs `robomp provision`,
+  which rebuilds the root-owned `/srv/agent-home` from the image stage and
+  `/config/agent`; compose only passes secrets, container paths, concurrency
+  and the idle-compaction knobs.
 - **Compaction**: `config.yml` is generated from
   `modules/omp/settings/compaction.nix`, shared with the host omp config, and
   staged at `/config/agent/.omp/agent/config.yml`, so buer uses the same
   `extendedContext = true`, `compaction.thresholdPercent = 60` (600k of the 1M
   window), `methodOrder = ["snapcompact", "shake", "remote", "soft"]` and
-  `keepRecentTokens = 40000`. Snapcompact needs one installed outline font
+  `keepRecentTokens = 40000`. `eval.js = false` is set alongside the
+  compaction settings, matching the host omp config: `file-edit-gate.ts` gates
+  `eval` language `py` but leaves JS eval to the runtime, so disabling JS eval
+  closes that bypass of the edit and comment gates. Snapcompact needs one
+  installed outline font
   covering the transcript; the worker image had none, so snapcompact failed its
   font preflight and every pass fell through to `handoff` (session
   `01a27d50-68ae-76b1-ab8e-9ecafafc6fe3` compacted at 692 494 and 690 956
@@ -260,7 +273,7 @@ unit with the images.
   without changing the unit text, so an env edit alone would leave the running
   container on the old values.
 - **Local source edits over the pinned tag**: `robompSource` copies the pinned
-  tree, applies one substitution and two patches. (1) `[agent].max_event_history`
+  tree, applies one substitution and four patches. (1) `[agent].max_event_history`
   is set to 500 000 in `robomp.toml`, using the field upstream added after
   v19.4.3: `omp_rpc` retains every notification of the current turn and aborts
   the task with "Event history limit was exceeded" once the window rolls past
@@ -285,16 +298,25 @@ unit with the images.
   handler keeps `time.gmtime`, so the JSONL stays UTC with a `Z` suffix, which
   is what the DB and the dashboard expect.
 - **Commit gate and rules**: `modules/buer/commit-style.md` is staged as a user
-  rule at `~/.agent/rules/commit-style.md`, and `agent-AGENTS.md` repeats the
-  contract in always-loaded context. `gh_push_branch` and `gh_open_pr` enforce
-  it before publishing: every commit in `origin/<base>..HEAD` must be a single
-  line `COMPONENT: imperative description`, at most 70 characters, with at
-  least one word and at most three words before the colon, no trailing period,
-  no body, no trailers, no `fix(scope):` conventional prefix and no generated
+  rule at `~/.agent/rules/commit-style.md`; the host rules `commit-style.md`,
+  `code-comments.md` and `project-naming.md` from `modules/omp/rules` are
+  staged under `~/.omp/agent/rules` as well, and `agent-AGENTS.md` repeats the
+  commit contract in always-loaded context. `gh_push_branch` and `gh_open_pr`
+  enforce the commit subject before publishing: every commit in
+  `origin/<base>..HEAD` must be a single line
+  `COMPONENT: imperative description`, at most 70 characters, with at least
+  one word and at most three words before the colon, no trailing period, no
+  body, no trailers, no `fix(scope):` conventional prefix and no generated
   trailer; merge commits are refused and the error tells the agent to rebase
   onto `origin/<base>`. The PR title passed to `gh_open_pr` must satisfy the
   same subject rule. `Fixes #N` stays in the PR body, where GitHub reads it,
   and the prompt's old `fix(scope):` plus `Fixes #N` body wording is replaced.
+  The explicit omp extensions add the host-level tool gates on top: commit
+  commands and PR titles through `bash`/`eval` are checked by `commit-gate.ts`,
+  comment markers and commented-out code are refused by `comment-gate.ts`,
+  in-place `sed`/inline Python edits and bash `grep` are refused by
+  `file-edit-gate.ts`, and pushes to a protected or mismatched upstream branch
+  are refused by `git-upstream-gate.ts`.
 - **Time**: the worker and proxy containers set `TZ=:/etc/localtime-host` and
   bind-mount the host `/etc/localtime` at that path, so the zone is whatever
   `time.timeZone` in `modules/locale.nix` renders there (`Europe/Moscow`) —

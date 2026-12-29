@@ -914,7 +914,7 @@ hosts = ["server"]
 [[route]]
 group = "Server-Specific Modules"
 task = "Buer Go/Nix toolchain and isolation"
-note = "`murmur` and `sub-preprocessor` share the existing bot. A container-local Nix daemon owns a private store; worker slots mount it read-only; `commit-style.md` and `robomp-commit-gate.patch` enforce the commit and PR title rules."
+note = "`murmur` and `sub-preprocessor` share the existing bot. A container-local Nix daemon owns a private store; worker slots mount it read-only; `commit-style.md`, `robomp-commit-gate.patch` and the `/config/buer-omp` wrapper enforce commit, PR title, comment, edit and upstream rules."
 paths = ["modules/buer/agent-AGENTS.md", "modules/buer/commit-style.md", "modules/buer/robomp-idle-compaction.patch", "modules/buer/robomp-commit-gate.patch", "modules/buer/robomp-agent-home.patch", "modules/buer/robomp-webhook-token.patch"]
 hosts = ["server"]
 

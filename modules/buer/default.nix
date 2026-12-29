@@ -191,6 +191,25 @@ let
 
   skills = import ../skills-pins.nix { inherit lib pkgs; };
 
+  ompWrapper = pkgs.writeText "buer-omp" ''
+    #!/bin/sh
+    skip_gates=0
+    for arg in "$@"; do
+      case "$arg" in
+        --no-tools|--no-tools=*|--help|-h|--version) skip_gates=1 ;;
+      esac
+    done
+    if [ "$skip_gates" -eq 0 ]; then
+      for name in comment-gate.ts commit-gate.ts file-edit-gate.ts git-upstream-gate.ts; do
+        file="/srv/agent-home/.omp/agent/extensions/$name"
+        if [ -f "$file" ]; then
+          set -- "$@" -e "$file"
+        fi
+      done
+    fi
+    exec /usr/local/bin/omp "$@"
+  '';
+
   robompConfig = (pkgs.formats.toml { }).generate "robomp.toml" {
     name = "buer";
     bot = {
@@ -210,6 +229,7 @@ let
       inherit model;
       thinking = "high";
       max_event_history = 500000;
+      omp_command = "/config/buer-omp";
     };
     runtime = {
       task_timeout_seconds = 2400;
@@ -241,12 +261,24 @@ let
       discovery = "litellm";
     };
   };
-  ompConfig = (pkgs.formats.yaml { }).generate "buer-omp-config.yml" (import ../omp/settings/compaction.nix);
+  ompConfig = (pkgs.formats.yaml { }).generate "buer-omp-config.yml" (
+    (import ../omp/settings/compaction.nix) // { eval.js = false; }
+  );
   buerConfig = pkgs.runCommand "buer-config" { } ''
-    mkdir -p $out/agent/.agent/rules $out/agent/.omp/agent/skills/humanizer
+    mkdir -p $out/agent/.agent/rules $out/agent/.omp/agent/rules $out/agent/.omp/agent/extensions $out/agent/.omp/agent/skills/humanizer
     cp ${robompConfig} $out/robomp.toml
+    install -m 0755 ${ompWrapper} $out/buer-omp
     cp ${./agent-AGENTS.md} $out/agent/.agent/AGENTS.md
     cp ${./commit-style.md} $out/agent/.agent/rules/commit-style.md
+    cp ${../omp/rules/code-comments.md} $out/agent/.agent/rules/code-comments.md
+    cp ${../omp/rules/project-naming.md} $out/agent/.agent/rules/project-naming.md
+    cp ${../omp/rules/commit-style.md} $out/agent/.omp/agent/rules/commit-style.md
+    cp ${../omp/rules/code-comments.md} $out/agent/.omp/agent/rules/code-comments.md
+    cp ${../omp/rules/project-naming.md} $out/agent/.omp/agent/rules/project-naming.md
+    cp ${../omp/extensions/commit-gate.ts} $out/agent/.omp/agent/extensions/commit-gate.ts
+    cp ${../omp/extensions/comment-gate.ts} $out/agent/.omp/agent/extensions/comment-gate.ts
+    cp ${../omp/extensions/file-edit-gate.ts} $out/agent/.omp/agent/extensions/file-edit-gate.ts
+    cp ${../omp/extensions/git-upstream-gate.ts} $out/agent/.omp/agent/extensions/git-upstream-gate.ts
     cp ${ompConfig} $out/agent/.omp/agent/config.yml
     cp ${skills.humanizerSkill}/SKILL.md $out/agent/.omp/agent/skills/humanizer/SKILL.md
   '';
