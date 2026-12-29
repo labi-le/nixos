@@ -120,7 +120,7 @@ let
           };
         }
         // lib.optionalAttrs (monitor.transform != null) {
-          transform = monitor.transform;
+          inherit (monitor) transform;
         };
     }
   ) osConfig.monitors;
@@ -470,7 +470,7 @@ in
         };
       };
 
-      binds = binds;
+      inherit binds;
     };
   };
 }

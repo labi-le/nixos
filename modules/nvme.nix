@@ -1,4 +1,4 @@
-{ config, pkgs, lib, ... }:
+{ config, pkgs, ... }:
 
 let
   rootNvmeById = "/dev/disk/by-id/nvme-Patriot_M.2_P300_512GB_P300WCBA25041508682";

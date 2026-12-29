@@ -87,7 +87,7 @@ in
     config = {
       modifier = common;
       terminal = lib.escapeShellArgs osConfig.terminal.launch;
-      menu = menu;
+      inherit menu;
       bars = [
         {
           command = bar;
@@ -131,13 +131,13 @@ in
         };
       };
       output = lib.mapAttrs (
-        name: monitor:
+        _name: monitor:
         {
-          mode = monitor.mode;
+          inherit (monitor) mode;
           pos = monitor.geometry;
         }
         // lib.optionalAttrs (monitor.transform != null) {
-          transform = monitor.transform;
+          inherit (monitor) transform;
         }
       ) osConfig.monitors;
       input = {

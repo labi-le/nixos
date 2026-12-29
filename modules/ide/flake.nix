@@ -2,7 +2,7 @@
   description = "Wrapped ide with custom options";
 
   outputs =
-    { self }:
+    _:
     {
       nixosModules.default = ./module.nix;
     };

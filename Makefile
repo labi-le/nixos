@@ -29,7 +29,7 @@ generate-hardware:
 	@echo "Hardware configuration saved to $(HARDWARE_FILE)"
 
 fmt:
-	nix-shell -p nixfmt --command 'nixfmt .'
+	nix-shell -p nixfmt deadnix --command 'nixfmt . && deadnix --edit modules hosts/configuration.nix hosts/configuration-fx516.nix hosts/configuration-notebook.nix hosts/configuration-server.nix home-manager pkgs flake.nix overlays.nix settings.nix agenix-rules.nix disko.nix shell.nix'
 
 gate-matrix:
 	@python3 modules/jcode/gate-matrix.py
@@ -49,7 +49,19 @@ cleanup: boot
 optimise:
 	nix-store --optimise
 
-.PHONY: dump gate-matrix routes-check bootstrap-livecd
+.PHONY: test lint dump gate-matrix routes-check bootstrap-livecd
+
+test:
+	@bun test modules/omp
+	@nix run nixpkgs#lua5_4 -- modules/maki/tests/commit_gate_test.lua
+	@nix run nixpkgs#lua5_4 -- modules/maki/tests/snapcompact_test.lua
+	@bash modules/tmux/test-naming.sh
+	@python3 modules/monitoring/openwrt-murmur-collector-test.py
+	@python3 .omp/nix-control-mcp/routes_test.py
+
+lint:
+	@nix run nixpkgs#deadnix -- -f modules hosts/configuration.nix hosts/configuration-fx516.nix hosts/configuration-notebook.nix hosts/configuration-server.nix home-manager pkgs flake.nix overlays.nix settings.nix agenix-rules.nix disko.nix shell.nix
+	@nix run nixpkgs#statix -- check .
 dump:
 	@{ \
 		echo "=== START PROJECT CODE DUMP ==="; \

@@ -75,7 +75,7 @@ in
               }) sharedWithNodes
             );
 
-            folders = mapAttrs (path: folderCfg: {
+            folders = mapAttrs (_path: folderCfg: {
               inherit (folderCfg) id;
               type = "sendreceive";
               devices = folderCfg.sharesWith;
@@ -92,7 +92,7 @@ in
 
       (mkIf (cfg.user != null) {
         services.syncthing = {
-          user = cfg.user;
+          inherit (cfg) user;
           configDir = "/home/${cfg.user}/.config/syncthing";
         };
 

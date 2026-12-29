@@ -1,4 +1,4 @@
-{ ... }:
+_:
 
 {
   services.grafana.provision.alerting.rules.settings = {

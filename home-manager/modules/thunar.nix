@@ -27,7 +27,7 @@
   };
 
   home.packages = with pkgs; [
-    (xarchiver.overrideAttrs (old: {
+    (xarchiver.overrideAttrs (_old: {
       postFixup = ''
         wrapProgram $out/bin/xarchiver \
           --prefix PATH : ${

@@ -204,7 +204,7 @@ let
       repo_allowlist = repoAllowlistList;
     };
     agent = {
-      model = model;
+      inherit model;
       thinking = "high";
       max_event_history = 500000;
     };

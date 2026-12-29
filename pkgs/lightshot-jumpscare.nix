@@ -3,7 +3,7 @@
   fetchFromGitHub,
 }:
 
-stdenv.mkDerivation (finalAttrs: {
+stdenv.mkDerivation (_finalAttrs: {
   pname = "lightshot-jumpscare";
   version = "unstable-2026-04-19";
 
