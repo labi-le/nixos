@@ -86,7 +86,11 @@ unit with the images.
   restriction, so discovery sees every proxy group; it is injected as
   `ROBOMP_LITELLM_KEY`. `robomp.toml` pins
   `llm-labile/deepseek-v4.1-flash` in `[agent].model` for every task kind;
-  `ROBOMP_RELEASE_MODEL` stays unset. `[gateway]` declares
+  `ROBOMP_RELEASE_MODEL` stays unset. `[agent].thinking = "off"` makes the
+  worker omit `--thinking`, and `config.yml` sets `defaultThinkingLevel: auto`
+  (matching the host omp config), so omp chooses the level itself; roboomp's
+  `ThinkingLevel` schema accepts `off | minimal | low | medium | high | xhigh |
+  max` but not `auto`. `[gateway]` declares
   `type = "openai-compat"`, `url = "http://litellm:4000/v1"`,
   `token_env = "ROBOMP_LITELLM_KEY"`, `provider = "llm-labile"` and
   `discovery = "litellm"`; `robomp provision` renders

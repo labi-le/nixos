@@ -227,7 +227,7 @@ let
     };
     agent = {
       inherit model;
-      thinking = "high";
+      thinking = "off";
       max_event_history = 500000;
       omp_command = "/config/buer-omp";
     };
@@ -262,7 +262,11 @@ let
     };
   };
   ompConfig = (pkgs.formats.yaml { }).generate "buer-omp-config.yml" (
-    (import ../omp/settings/compaction.nix) // { eval.js = false; }
+    (import ../omp/settings/compaction.nix)
+    // {
+      eval.js = false;
+      defaultThinkingLevel = "auto";
+    }
   );
   buerConfig = pkgs.runCommand "buer-config" { } ''
     mkdir -p $out/agent/.agent/rules $out/agent/.omp/agent/rules $out/agent/.omp/agent/extensions $out/agent/.omp/agent/skills/humanizer
