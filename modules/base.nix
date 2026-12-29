@@ -36,7 +36,7 @@
   age.identityPaths = [
     "/etc/ssh/ssh_host_rsa_key"
     "/etc/ssh/ssh_host_ed25519_key"
-  ] ++ lib.optionals (builtins.elem config.networking.hostName [ "pc" "server" ]) [
+  ] ++ lib.optionals (builtins.elem config.networking.hostName [ "pc" "server" "notebook" ]) [
     "${config.users.users.${user.name}.home}/.ssh/age_pq_identity"
   ];
 }

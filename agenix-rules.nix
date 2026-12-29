@@ -1,9 +1,11 @@
 let
   readKey = name: builtins.head (builtins.split "\n" (builtins.readFile ./age-keys/${name}.pub));
+  notebook = readKey "notebook";
   pc = readKey "pc";
   server = readKey "server";
 
   all = [
+    notebook
     pc
     server
   ];
@@ -36,13 +38,28 @@ in
   "secrets/cache-push-key.age".publicKeys = all;
   "secrets/nix-access-tokens.age".publicKeys = all;
 
-  "secrets/work/gitlab-work.age".publicKeys = [ pc ];
-  "secrets/work/grafana-mcp.age".publicKeys = [ pc ];
-  "secrets/work/google-docs-mcp.age".publicKeys = [ pc ];
-  "secrets/work/jira-mcp.age".publicKeys = [ pc ];
+  "secrets/work/gitlab-work.age".publicKeys = [
+    notebook
+    pc
+  ];
+  "secrets/work/grafana-mcp.age".publicKeys = [
+    notebook
+    pc
+  ];
+  "secrets/work/google-docs-mcp.age".publicKeys = [
+    notebook
+    pc
+  ];
+  "secrets/work/jira-mcp.age".publicKeys = [
+    notebook
+    pc
+  ];
   "secrets/mcp/telegram-mcp.age".publicKeys = [ server ];
 
-  "secrets/work/portainer-mcp.age".publicKeys = [ pc ];
+  "secrets/work/portainer-mcp.age".publicKeys = [
+    notebook
+    pc
+  ];
 
   "secrets/buer-env.age".publicKeys = [ server ];
   "secrets/pr-review-env.age".publicKeys = [ server ];
