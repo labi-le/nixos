@@ -1,8 +1,8 @@
 advisor:
-  enabled: true
+  enabled: false
 defaultThinkingLevel: auto
 providers:
-  autoThinkingMaxEffort: max
+  autoThinkingMaxEffort: high
 modelRoles:
   advisor: llm-labile/deepseek-v4.1-flash:max
   default: llm-labile/deepseek-v4.1-flash

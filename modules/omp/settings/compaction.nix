@@ -10,10 +10,10 @@
     ];
     midTurnEnabled = true;
     dropUseless = true;
-    thresholdPercent = 60;
+    thresholdPercent = 25;
     keepRecentTokens = 40000;
     idleEnabled = true;
-    idleThresholdTokens = 150000;
-    idleTimeoutSeconds = 300;
+    idleThresholdTokens = 100000;
+    idleTimeoutSeconds = 180;
   };
 }

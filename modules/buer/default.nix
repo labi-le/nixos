@@ -18,7 +18,9 @@ let
   repoAllowlist = lib.concatStringsSep "," repoAllowlistList;
   maintainerLogins = "labi-le";
   reviewerBots = "chatgpt-codex-connector,gemini-code-assist";
-  reviewerBotLogin = lib.concatMapStringsSep "," (bot: "${bot}[bot]") (lib.splitString "," reviewerBots);
+  reviewerBotLogin = lib.concatMapStringsSep "," (bot: "${bot}[bot]") (
+    lib.splitString "," reviewerBots
+  );
   model = "llm-labile/deepseek-v4.1-flash";
   maxConcurrency = 6;
   lightConcurrency = 2;
@@ -75,14 +77,20 @@ let
   '';
   daemonPasswd = pkgs.writeText "buer-nix-passwd" (
     "root:x:0:0::/root:/bin/sh\n"
-    + lib.concatMapStrings (n: "omp-${toString n}:x:${toString (2000 + n)}:${toString (2000 + n)}::/var/empty:/bin/false\n") (lib.range 1 maxSlots)
-    + lib.concatMapStrings (n: "nixbld${toString n}:x:${toString (30000 + n)}:30000::/var/empty:/bin/false\n") (lib.range 1 maxConcurrency)
+    + lib.concatMapStrings (
+      n: "omp-${toString n}:x:${toString (2000 + n)}:${toString (2000 + n)}::/var/empty:/bin/false\n"
+    ) (lib.range 1 maxSlots)
+    + lib.concatMapStrings (
+      n: "nixbld${toString n}:x:${toString (30000 + n)}:30000::/var/empty:/bin/false\n"
+    ) (lib.range 1 maxConcurrency)
   );
   daemonGroup = pkgs.writeText "buer-nix-group" (
     "root:x:0:\n"
     + "omp:x:2000:\n"
     + "omp-cache:x:1999:\n"
-    + "nixbld:x:30000:${lib.concatMapStringsSep "," (n: "nixbld${toString n}") (lib.range 1 maxConcurrency)}\n"
+    + "nixbld:x:30000:${
+      lib.concatMapStringsSep "," (n: "nixbld${toString n}") (lib.range 1 maxConcurrency)
+    }\n"
     + lib.concatMapStrings (n: "omp-${toString n}:x:${toString (2000 + n)}:\n") (lib.range 1 maxSlots)
   );
   cargoSlotWrapper = pkgs.writeText "buer-cargo-slot" ''
@@ -157,7 +165,9 @@ let
     ln -s ${toolchainPkgs.bash}/bin/bash $out/daemon-root/bin/sh
     ln -s ${toolchainPkgs.coreutils}/bin/false $out/daemon-root/bin/false
   '';
-  toolchainRevision = builtins.substring 0 12 (builtins.hashString "sha256" "${toolchainContext}|${robompSource}");
+  toolchainRevision = builtins.substring 0 12 (
+    builtins.hashString "sha256" "${toolchainContext}|${robompSource}"
+  );
 
   src = pkgs.fetchFromGitHub {
     owner = "stencil-hq";
@@ -166,7 +176,9 @@ let
     hash = "sha256-Iv6fwT87+7d1cVcXWYkPFMLOs3v0TSoyKAQQrzq5HcY=";
   };
 
-  upstreamBotImage = "roboomp:${roboompTag}-src-${builtins.substring 0 12 (builtins.hashString "sha256" (toString robompSource))}";
+  upstreamBotImage = "roboomp:${roboompTag}-src-${
+    builtins.substring 0 12 (builtins.hashString "sha256" (toString robompSource))
+  }";
   botImage = "roboomp:${roboompTag}-nix-${toolchainRevision}";
   daemonImage = "roboomp-nix:${roboompTag}-${toolchainRevision}";
 
@@ -266,6 +278,7 @@ let
     // {
       eval.js = false;
       defaultThinkingLevel = "auto";
+      providers.autoThinkingMaxEffort = "high";
     }
   );
   buerConfig = pkgs.runCommand "buer-config" { } ''
@@ -297,8 +310,8 @@ let
     BUER_BIND_PORT=${toString bindPort}
     ROBOMP_MAX_CONCURRENCY=${toString maxConcurrency}
     ROBOMP_LIGHT_CONCURRENCY=${toString lightConcurrency}
-    ROBOMP_IDLE_COMPACT_THRESHOLD_TOKENS=150000
-    ROBOMP_IDLE_COMPACT_TIMEOUT_SECONDS=300
+    ROBOMP_IDLE_COMPACT_THRESHOLD_TOKENS=100000
+    ROBOMP_IDLE_COMPACT_TIMEOUT_SECONDS=180
     ROBOMP_PUBLIC_URL=https://buer.labile.cc
     ROBOMP_REPO_ALLOWLIST=${repoAllowlist}
   '';

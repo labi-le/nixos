@@ -11,7 +11,7 @@ require("snapcompact")
 
 local thinking = maki.uv.os_getenv("MAKI_ALWAYS_THINKING")
 if thinking == nil or thinking == "" then
-  thinking = "adaptive"
+  thinking = "high"
 end
 
 maki.setup({
@@ -21,7 +21,7 @@ maki.setup({
     thinking_lines = -1,
   },
   agent = {
-    compaction_buffer = "30%",
+    compaction_buffer = "75%",
   },
   provider = {
     low_speed_timeout_secs = 90,

@@ -42,7 +42,7 @@ let
     edit.autoRepair.enabled = true;
     eval.js = false;
     providers = {
-      autoThinkingMaxEffort = "max";
+      autoThinkingMaxEffort = "high";
       streamFirstEventTimeoutSeconds = 180;
       streamIdleTimeoutSeconds = 90;
     };

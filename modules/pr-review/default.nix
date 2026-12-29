@@ -152,8 +152,8 @@ in
     };
     thinkingEffort = lib.mkOption {
       type = lib.types.str;
-      default = "max";
-      description = "Reasoning effort maki requests; empty keeps maki's adaptive default.";
+      default = "high";
+      description = "Reasoning effort maki requests; empty uses maki's configured default.";
     };
     repositories = lib.mkOption {
       type = lib.types.listOf lib.types.str;
@@ -206,7 +206,9 @@ in
         RuntimeDirectory = "pr-review";
         RuntimeDirectoryMode = "0700";
         ExecStartPre = [
-          "+${pkgs.coreutils}/bin/install -d -o ${user.name} -g ${config.users.users.${user.name}.group} ${cfg.stateDir}"
+          "+${pkgs.coreutils}/bin/install -d -o ${user.name} -g ${
+            config.users.users.${user.name}.group
+          } ${cfg.stateDir}"
           "${writeHooks}/bin/pr-review-hooks"
         ];
         ExecStart = "${pkgs.webhook}/bin/webhook -hooks /run/pr-review/hooks.json -ip 127.0.0.1 -port ${toString cfg.port} -verbose";
@@ -220,7 +222,10 @@ in
 
     systemd.services.pr-review-sweep = {
       description = "Dispatch reviews for pull requests the webhook missed";
-      after = [ "network-online.target" "pr-review-hook.service" ];
+      after = [
+        "network-online.target"
+        "pr-review-hook.service"
+      ];
       wants = [ "network-online.target" ];
       path = [
         pkgs.curl

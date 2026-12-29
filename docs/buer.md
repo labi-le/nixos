@@ -88,10 +88,11 @@ unit with the images.
   `llm-labile/deepseek-v4.1-flash` in `[agent].model` for every task kind;
   `ROBOMP_RELEASE_MODEL` stays unset. `[agent].thinking = "off"` makes the
   worker omit `--thinking`, and `config.yml` sets `defaultThinkingLevel: auto`
-  (matching the host omp config), so omp chooses the level itself; roboomp's
-  `ThinkingLevel` schema accepts `off | minimal | low | medium | high | xhigh |
-  max` but not `auto`. `[gateway]` declares
-  `type = "openai-compat"`, `url = "http://litellm:4000/v1"`,
+  (matching the host omp config) with
+  `providers.autoThinkingMaxEffort = "high"`, so omp chooses the level itself
+  but caps it at `high`; roboomp's `ThinkingLevel` schema accepts `off |
+  minimal | low | medium | high | xhigh | max` but not `auto`. `[gateway]`
+  declares `type = "openai-compat"`, `url = "http://litellm:4000/v1"`,
   `token_env = "ROBOMP_LITELLM_KEY"`, `provider = "llm-labile"` and
   `discovery = "litellm"`; `robomp provision` renders
   `/srv/agent-home/.omp/agent/models.yml` from it, and the gateway token is
@@ -119,7 +120,7 @@ unit with the images.
 - **Compaction**: `config.yml` is generated from
   `modules/omp/settings/compaction.nix`, shared with the host omp config, and
   staged at `/config/agent/.omp/agent/config.yml`, so buer uses the same
-  `extendedContext = true`, `compaction.thresholdPercent = 60` (600k of the 1M
+  `extendedContext = true`, `compaction.thresholdPercent = 25` (250k of the 1M
   window), `methodOrder = ["snapcompact", "shake", "remote", "soft"]` and
   `keepRecentTokens = 40000`. `eval.js = false` is set alongside the
   compaction settings, matching the host omp config: `file-edit-gate.ts` gates
@@ -135,8 +136,8 @@ unit with the images.
   `compaction.idle*` settings do nothing in buer by themselves; the
   `robomp-idle-compaction.patch` worker patch sends RPC `compact` before the
   resumed prompt when the session JSONL has been idle for
-  `ROBOMP_IDLE_COMPACT_TIMEOUT_SECONDS` (300) and `context_usage.tokens` reached
-  `ROBOMP_IDLE_COMPACT_THRESHOLD_TOKENS` (150000). That runs on a cold cache,
+  `ROBOMP_IDLE_COMPACT_TIMEOUT_SECONDS` (180) and `context_usage.tokens` reached
+  `ROBOMP_IDLE_COMPACT_THRESHOLD_TOKENS` (100000). That runs on a cold cache,
   so rewriting history does not bust a warm prefix.
 - **Ingress** (vhost lives in `modules/nginx.nix`, helper `buer`):
   `buer.labile.cc` exposes `/webhook/github` → `127.0.0.1:6543` to GitHub, and
