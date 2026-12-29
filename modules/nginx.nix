@@ -12,9 +12,6 @@ let
     include ${ipWhiteList};
     deny all;
   '';
-  # Sources that are allowed regardless of what DNS says. Shared by the tmpfiles
-  # seed and the updater below so the boot-time whitelist and the steady-state
-  # one cannot drift apart.
   staticAllows = [
     "allow 127.0.0.1;"
     "allow ${config.network.lanSubnet};"
@@ -65,9 +62,6 @@ in
     443
     38264
   ];
-  # Rotation was off, so access.log reached 300 MB / 742k lines since Oct 2025
-  # and kept every leaked secret path in it indefinitely. Module defaults apply
-  # (weekly, 26 kept, compressed, USR1 to reopen).
   services.logrotate.settings.nginx.enable = true;
 
   environment.etc."fail2ban/filter.d/nginx-404.conf".text = ''
@@ -283,19 +277,9 @@ in
             '';
           };
         });
-      # Sub Store: the UI and the whole admin API sit behind the IP whitelist,
-      # but subscription links must stay reachable from anywhere -- clients fetch
-      # them over mobile networks. Only the backend's /download/ route is public,
-      # matched by shape (32-hex prefix) so the backend path itself stays out of
-      # this repo; a wrong prefix just falls through to the SPA.
       subStore =
         { addr }:
         tlsVhost (base {
-          # Plain 403, NOT the @error404 remap the other internal vhosts use:
-          # the nginx-404 jail bans 5x404/60s for 5h at the firewall, and that
-          # ban would also cut off the public /download/ links below. Hiding
-          # the host is pointless here anyway -- its subscription URLs are
-          # handed out publicly.
           "/" = internalLocation { inherit addr; };
           "~ ^/[0-9a-f]+/download/" = proxyLocation { inherit addr; };
         });
@@ -528,10 +512,6 @@ in
       };
     };
 
-  # systemd-tmpfiles seeds the whitelist before nginx first starts. The separator
-  # must reach it as the two characters `\n`, which it expands itself: a real
-  # newline splits the rule and the remainder is rejected with `Unknown modifiers
-  # in command: allow`, leaving a localhost-only whitelist that locks out the LAN.
   systemd.tmpfiles.rules = [
     "f ${ipWhiteList} 0644 nginx nginx - ${lib.concatStringsSep "\\n" staticAllows}"
     "a+ /var/log/nginx - - - - u:${user.name}:r-x,d:u:${user.name}:r-x"

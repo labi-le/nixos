@@ -28,7 +28,6 @@ in
   };
 
   config = {
-    # nix-ld is enabled system-wide via modules/nix-ld.nix (imported by base.nix).
     programs.steam = {
       enable = true;
       package =

@@ -1,10 +1,3 @@
-# Per-language dev shells, callable globally via the `dev` flake registry:
-#   nix develop dev#go     nix develop dev#rust   nix develop dev#python
-#   nix develop dev#php    nix develop dev#jvm    nix develop dev#dotnet
-#   nix develop dev        (default)
-#
-# Toolchains mirror the per-language `baseEnv` of the JetBrains IDE wrappers in
-# modules/ide/module.nix so a language's shell and its IDE stay consistent.
 { pkgs, ... }:
 
 {

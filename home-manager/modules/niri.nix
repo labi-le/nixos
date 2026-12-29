@@ -355,7 +355,6 @@ let
     "XF86MonBrightnessUp".spawn = [ brightnessctl "-c" "backlight" "set" "+5%" ];
     "XF86MonBrightnessDown".spawn = [ brightnessctl "-c" "backlight" "set" "5%-" ];
   } // lib.optionalAttrs keychronStatusEnable {
-    # The XKB layout exposes the physical F14 key as XF86Launch5.
     "XF86Launch5".spawn = [ keychronStatus "next" ];
   };
 in

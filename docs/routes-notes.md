@@ -20,6 +20,8 @@ one place to change the default terminal: `terminal.name` (`ghostty`, `foot` or 
 
 `tmux-resurrect` + `tmux-continuum` restore sessions, windows, panes, cwd, layout and the captured pane text. `@continuum-restore on` runs resurrect's restore ~1 s after a server start, so restore happens on the first `tmux` command after a reboot, not at boot: a server started from a systemd unit would hand the restored panes the unit environment (no `WAYLAND_DISPLAY`, no session `PATH`) instead of the desktop one. `exit-empty off` keeps the server that `tmux start-server` creates alive, otherwise it exits before the background restore starts. Processes are deliberately not restarted (`@resurrect-processes false`): the restore runs with no attached client, and resurrect's process restore starts with `switch-client`/`select-pane`, which needs one. `pkgs/tmux-session-switcher.nix` calls `tmux start-server` and, when that server just started, waits up to 4 s for restored sessions before showing fzf, so the first `Mod+Return` after a reboot lists them. Save interval 10 min, saves in `~/.tmux/resurrect`.
 
+Plugin `@options` live in `extraConfigBeforePlugins` because the plugin run-shell lines read them at load. `extended-keys = on` with `terminal-features '*:extkeys'` forwards the kitty keyboard protocol (CSI-u) so TUIs can distinguish Shift+Enter from Enter and receive unambiguous Esc; it needs tmux >= 3.5 and a capable terminal. Base index is 1 and escape time is 10 ms (the NixOS default 500 ms makes Esc sluggish).
+
 ## nvme
 
 **NVMe drive tuning**
@@ -134,6 +136,8 @@ Snapcompact plugin implementation, command usage and limits are in `docs/maki-sn
 
 without the second name the NixOS session wrapper starts `nixos-fake-graphical-session.target`, which reaches `graphical-session.target` before sway exports `WAYLAND_DISPLAY`, so every `WantedBy=graphical-session.target` user unit (belphegor, easyeffects, polkit-gnome) is skipped or crashes on a missing display. ly 1.4.1 crawls `waylandsessions`/`xsessions` exactly once per process, in `main` before the login loop (`crawl` callers in `src/main.zig`), so adding a session package needs `systemctl restart display-manager` — a rebuild alone leaves the new entry invisible until the greeter restarts. `niri` needs no custom entry: the session wrapper's systemd-aware list hardcodes it
 
+The sway session is a hand-written `wayland-sessions/sway.desktop` because swayfx ships as a Home Manager package, so no system package ships a session entry. `Exec` stays PATH-relative so the NixOS session wrapper's `/etc/profile` resolves the user wrapper. `--unsupported-gpu` is required on fx516's NVIDIA and inert on AMD hosts.
+
 ## swap
 
 **Swap: zram hot tier only**
@@ -169,6 +173,8 @@ device profiles + blanking; `openrgb-profile [--wait] default|off`; `default` = 
 **Nginx; aborted HTTP/2 downloads, KTLS; fail2ban nginx jails**
 
 (`nginx-botsearch`, `nginx-scan-404`, `nginx-secret-probe`; `nginx-bad-request` was removed on 2026-12-07 because its stock filter bans well-formed application `400`s — see `docs/fail2ban.md`) and their filters; All three jails scoped to `port = "http,https,38264"` (nginx's three listeners — 80, 443, and the 38264 vhost — so an HTTP ban does not also take ssh/DoT/NFS with it but does cover every port nginx itself answers on) rather than relying on `services.fail2ban.ignoreIP`, since a jail-level `ignoreip` replaces rather than merges with `[DEFAULT]` and this exemption must not reach the `sshd` jail. All three nginx jails, including `nginx-secret-probe`, now share one `ignoreip` list (`nginxJailIgnoreIp`: RFC1918 plus Cloudflare's `104.16.0.0/12` ARIN allocation and its other published proxy ranges, covering the 104.28.x WARP exits carrying legitimate radio listeners) — `nginx-secret-probe` previously carried no `ignoreip`, on the theory that its failregex only matches credential-file and `/wp-admin/`/`/wp-login`/`/phpmyadmin` probe shapes no legitimate listener traffic can produce, but that argument is irrelevant: a ban lands on the shared exit address, not on the request, so a false-match-proof filter still bans every other listener behind that WARP exit for up to a week under `bantime-increment`. The host's own public address is exempted dynamically: each jail carries an `ignorecommand` that compares the client IP with `/run/external-ip/address`, so mailcow's hourly HTTP-01 pre-flight arriving through NAT reflection stays exempt after a WAN address change. `llm.labile.cc` is the one split vhost: `/` stays public (the API, key-gated) while `/ui`, `/litellm-asset-prefix/`, `/login` and `/sso/` sit behind `ip_whitelist.conf` with a plain 403 instead of the `@error404` remap, so a scanner's 404 ban cannot cut off the public API — measurements in `docs/nginx.md`
+
+`ip_whitelist.conf` is seeded by systemd-tmpfiles with `concatStringsSep "\\n"` so each rule reaches the file on its own line; a real newline splits the command and leaves a localhost-only file that locks out the LAN. `staticAllows` is shared by the tmpfiles seed and the updater so the boot-time and steady-state whitelists cannot drift. `logrotate` is enabled because it was off and access.log had reached 300 MB / 742k lines, keeping every leaked secret path indefinitely; module defaults apply (weekly, 26 kept, compressed, USR1 to reopen). The Sub Store vhost keeps its UI and admin API behind the whitelist and exposes only `/[0-9a-f]+/download/` publicly for mobile clients; a wrong prefix falls through to the SPA. It answers with a plain 403 rather than the `@error404` remap so the nginx-404 jail's 404 ban cannot cut off the public subscription links.
 
 ## external-ip
 
@@ -313,11 +319,15 @@ Declares `zfs.{enable,hostId,autoScrub,scrubCalendar,trim,hddReadPenalty}`; `hos
 
 `database.query_retries = 3` because the default is 0: one `SQLITE_BUSY` and rule evaluation gives up (`[sqlstore.max-retries-reached] retry 1`). `database.wal` is deliberately NOT set — it is a no-op in grafana 13.1.1: `database_config.go` appends `&_journal_mode=WAL` to the DSN, then `pkg/util/sqlite/sqlite_nocgo.go` (modernc driver shim) strips the underscore from the pragma's *value* instead of its *key* and emits `_pragma=_journal_mode(WAL)`, an unknown pragma SQLite ignores without error. Proof it never runs: `journal_mode` is stored in the DB header, so a working WAL switch would persist — the file still reads `delete` with no `-wal` sidecar. Upstream `main` has fixed that line; until it ships, real WAL needs `datab…
 
+The datasource provisioner cannot change the uid of an already-provisioned datasource: a fixed `uid` on a datasource created with a generated uid aborts boot with `Datasource provisioning error: data source not found` (start-limit-hit). `deleteDatasources` therefore removes Prometheus and Loki first, then recreates them with the stable uids `prometheus` and `loki`; the delete is a no-op when absent and no dashboard references a datasource by uid. Alert rules must name a real `datasourceUid`, since they cannot resolve a datasource by name or fall back to the default, and a wrong uid stops Grafana from starting.
+
 ## grafana-2
 
 **Prometheus, Loki, Alloy**
 
 (ships nginx/angie + docker container + fail2ban logs to Loki); Loki deletes nothing unless the compactor is told to: `retention_enabled` plus `delete_request_store = "filesystem"` (Loki 3.x refuses to start with the former and not the latter) and `limits_config.retention_period = "2160h"`. Ninety days, not a size cap — Loki has no size-based retention at all; measured ingest is 4.16 MB/day compressed, so the window lands near 375 MB with room for the rate to triple before it reaches 1 GB. The size-capped layer is journald (`modules/journald.nix`, `SystemMaxUse=1G`). Alloy pipes both nginx files through `loki.process` with a `stage.replace` that rewrites `?…` to `?redacted`, so URL query strings — DoH qnames, tokens, anything else in a URL — never enter the permanent store; `error.log` needs this because nginx logs the full request line of every rate-limited request
+
+`services.promtail` was removed in NixOS 26.05, so Alloy replaces it and feeds one `loki.write` sink from five sources: nginx/angie access and error files, docker container stdout/stderr, fail2ban journal, frp-server journal and pr-review-hook journal. Alloy runs as a DynamicUser and must join the groups owning each source or it silently reads nothing; NixOS adds `systemd-journal`, and the module adds `nginx` (for the 0640 log files in the 0750 log directory) and `docker` (for `/var/run/docker.sock`).
 
 ## grafana-3
 
@@ -330,6 +340,8 @@ Declares `zfs.{enable,hostId,autoScrub,scrubCalendar,trim,hddReadPenalty}`; `hos
 **SMARTctl exporter by-id device autodiscovery**
 
 (`ExecStart` override, dashboard `group_left` join); `ExecStart` is overridden (`lib.mkForce`) to run a wrapper script that enumerates `/dev/disk/by-id/` at unit start and passes one `--smartctl.device=` per physical disk, because `/dev/sdX` letters are not stable across reboots on this host and a letter collision during the staleness window breaks every dashboard panel's `group_left` join — see the doc for the exact Prometheus error, the by-id alias deduplication rules, and how hot-plugged disks are picked up via a udev-triggered restart
+
+`modules/grafana.nix` also gives `/dev/nvme*` group `smartctl-exporter-access` and mode 0660, because the devices are root:root 0600 and the unprivileged exporter cannot read NVMe SMART even with CAP_SYS_RAWIO. Udev applies rules only to future events, so activation runs `udevadm trigger --subsystem-match=nvme --action=add` to re-own the already-present nodes on a switch.
 
 ## grafana-5
 
@@ -348,6 +360,8 @@ Declares `zfs.{enable,hostId,autoScrub,scrubCalendar,trim,hddReadPenalty}`; `hos
 **Grafana notification channels**
 
 (two Telegram contact points + agenix secret); A contact point fans out to *every* receiver it holds, so audience is chosen by picking a contact point, never by adding a receiver to a shared one: the `telegram-alt` receiver commit `e428947` added for frp duplicated every other alert into that chat too. `telegram-admin` holds the admin chat alone; `telegram-frp-users` holds the admin chat plus the frp user's, so an frp page reaches both. Receiver uids are `<contact point>-<chat id>` because a uid must be unique across all receivers, not just within one contact point. Both share one message template: a FIRING/RESOLVED status line with the rule title, one line per alert from its `summary`, and (while firing) its `command` annotation as a Telegram `<pre>` block, which makes each command tappable-to-copy — rationale in `docs/monitoring.md`. It also prints `{{ .Annotations.Error }}` because Grafana's `execErrState = "Error"` path builds a `DatasourceError` instance carrying the rule's annotations but none of the query labels, which rendered as a summary with an empty body and no hint that the cause was an evaluation failure
+
+`grafana-telegram` is root-owned because systemd reads it as an `EnvironmentFile` before grafana drops privileges; `services.grafana` has no `environmentFile` option, so the unit is wired directly. Only the bot token is injected: Grafana 13's `$__env{}` coerces a numeric-looking value into a JSON number while telegram's `chatid` is a string field, so provisioning fails with `cannot unmarshal number ... chatid of type string`; the chat id is not a secret and stays hardcoded.
 
 ## litellm-2
 
@@ -383,7 +397,7 @@ The gotchas, rejected alternatives, measured numbers and verification commands t
 
 **Grafana alert:**
 
-frp tunnel connection lost (Loki log alert on frp-server journal); Routes to `telegram-frp-users` (admin + frp user), not the admin-only `telegram-admin` the tidal-syncer rules use. `execErrState = "KeepLast"` on this rule and both tidal-syncer rules: with `"Error"` a stalled grafana SQLite paged five times in 20 minutes on 2026-09-03 while frp and the TIDAL session were both healthy — `Failed to save alert rule state ... duration=46.6s`, `database is locked (5) (SQLITE_BUSY)`, caused by 32 GiB of swapfile `dd` throttling the root NVMe. Provisioning accepts `KeepLast` on grafana 13.1.1 (verified in `alert_rule.exec_err_state`) despite the API docs listing only OK/Alerting/Error
+frp tunnel connection lost (Loki log alert on frp-server journal); Routes to `telegram-frp-users` (admin + frp user), not the admin-only `telegram-admin` the tidal-syncer rules use. `execErrState = "KeepLast"` on this rule and both tidal-syncer rules: with `"Error"` a stalled grafana SQLite paged five times in 20 minutes on 2026-09-03 while frp and the TIDAL session were both healthy — `Failed to save alert rule state ... duration=46.6s`, `database is locked (5) (SQLITE_BUSY)`, caused by 32 GiB of swapfile `dd` throttling the root NVMe. Provisioning accepts `KeepLast` on grafana 13.1.1 (verified in `alert_rule.exec_err_state`) despite the API docs listing only OK/Alerting/Error. The rule's `noDataState = "OK"` follows from an empty result being the healthy state: no matching log lines means no tunnel drop, so a quiet minute must resolve rather than page.
 
 ## qbittorrent
 
@@ -445,6 +459,8 @@ Binds `services.chromadb.{host,port}` from `config.services.index-repo.{host,por
 
 Display power and peripheral lighting are one state, owned by one script: `sway-power on|off|toggle` (dpms + `openrgb-profile` + `keychron-backlight`), called by the swayidle launcher `sway-idle-power` (`timeout 1200` / `resume`) and by the `$mod+Shift+i` hotkey. sway leaves blanked outputs off until something powers them back on (swaywm/sway#2910), so after a manual blank the same hotkey is the only way back. The two RGB `startup` entries (`home-manager/modules/sway.nix:122-131`) are not gated on hardware: on every HM host `openrgb-profile --wait default` waits out its 40 s device-stability loop against the SDK server and then fails where no OpenRGB daemon runs, while `keychron-backlight on` exits 0 silently when the Keychron HID node is absent. Both scripts target pc peripherals, and only pc enables `services.hardware.openrgb` (`hosts/configuration.nix:53`)
 
+`sway-idle-power` starts from sway `startup` rather than a systemd user unit so it inherits `SWAYSOCK`; the startup env import exports only `WAYLAND_DISPLAY`. `toggleDirectMonitor` (Scarlett) raises 48V phantom (numid=8) when enabling monitoring, since enabling implies a mic session, and leaves 48V untouched on disable; numid=10 is the Direct Monitor Playback Switch. 48V is harmless on a balanced dynamic mic, passive ribbons need it off by hardware button first. The `equibop` rule carries both `app_id` and `class`: Electron sets the Wayland app_id from desktopName, the class is the XWayland fallback.
+
 ## waybar
 
 **Waybar status bar. `sway/workspaces` and `sway/language` only work under sway, so both module choices**
@@ -455,7 +471,7 @@ Display power and peripheral lighting are one state, owned by one script: `sway-
 
 **Niri compositor config**
 
-(KDL: inputs, monitor layout from `osConfig.monitors`, gaps `2`, thin purple frames via `layout.border`/`layout.focus-ring` width 1 `#7b2cbf`/`#c77dff`, binds, spawn-at-startup) gated on `osConfig.programs.niri.enable`, so it is inert unless the host enables `modules/niri.nix`; `portalPackage = null` because the system module owns portal packages. The "Important Hotkeys" overlay is off on both paths: `hotkey-overlay { skip-at-startup }` plus no bind for `show-hotkey-overlay`. Monitor focus is `Mod+Alt+arrows` -> `focus-monitor-*` (plain `Mod+arrows` stay window/column focus, `Mod+Shift+arrows` stay window/column moves, and `Mod+Alt+Shift+Left/Right` move the workspace to the previous/next monitor). `Mod+z` reloads waybar with `pkill -SIGUSR2 -f ^waybar`: waybar's SIGUSR1 default is a *visibility toggle*, SIGUSR2 is the reload signal (`waybar.5`), and procps matches names as an unanchored regex, so the nixpkgs wrapper name `.waybar-wrapped` never needed the `-f` fallback - it is kept because it pins the target set to the waybar process. `xdg.configFile."niri/config.kdl".force = true` is load-bearing: without it a rebuild aborts with `Existing file ...config.kdl.hm-backup would be clobbered` when the target is a regular file instead of the previous store symlink; `force` skips home-manager's link-target pre-check, so switches stay repeatable while home-manager still moves an existing copy to `config.kdl.hm-backup`. `pkgs.niri` is overlaid with a patched Smithay vendor tree (`pkgs/smithay-2319-unfocused-selection.patch`, backport of [Smithay#2319](https://github.com/Smithay/smithay/pull/2319)): Smithay 0.7 in niri 26.04 drops `wl_data_device.set_selection` from an unfocused client without sending `wl_data_source.cancelled`, so the client keeps ignoring later offers and pastes stale clipboard content ([niri#4885](https://github.com/niri-wm/niri/issues/4885)); the overlay patches only `source-git-0/smithay-*` inside `niri.cargoDeps`, leaving the niri source and `Cargo.lock` unchanged. Drop the overlay and patch when nixpkgs ships Smithay#2319.
+(KDL: inputs, monitor layout from `osConfig.monitors`, gaps `2`, thin purple frames via `layout.border`/`layout.focus-ring` width 1 `#7b2cbf`/`#c77dff`, binds, spawn-at-startup) gated on `osConfig.programs.niri.enable`, so it is inert unless the host enables `modules/niri.nix`; `portalPackage = null` because the system module owns portal packages. The "Important Hotkeys" overlay is off on both paths: `hotkey-overlay { skip-at-startup }` plus no bind for `show-hotkey-overlay`. Monitor focus is `Mod+Alt+arrows` -> `focus-monitor-*` (plain `Mod+arrows` stay window/column focus, `Mod+Shift+arrows` stay window/column moves, and `Mod+Alt+Shift+Left/Right` move the workspace to the previous/next monitor). The XKB layout exposes the physical F14 key as `XF86Launch5`; niri binds that keysym to workspace `next`. `Mod+z` reloads waybar with `pkill -SIGUSR2 -f ^waybar`: waybar's SIGUSR1 default is a *visibility toggle*, SIGUSR2 is the reload signal (`waybar.5`), and procps matches names as an unanchored regex, so the nixpkgs wrapper name `.waybar-wrapped` never needed the `-f` fallback - it is kept because it pins the target set to the waybar process. `xdg.configFile."niri/config.kdl".force = true` is load-bearing: without it a rebuild aborts with `Existing file ...config.kdl.hm-backup would be clobbered` when the target is a regular file instead of the previous store symlink; `force` skips home-manager's link-target pre-check, so switches stay repeatable while home-manager still moves an existing copy to `config.kdl.hm-backup`. `pkgs.niri` is overlaid with a patched Smithay vendor tree (`pkgs/smithay-2319-unfocused-selection.patch`, backport of [Smithay#2319](https://github.com/Smithay/smithay/pull/2319)): Smithay 0.7 in niri 26.04 drops `wl_data_device.set_selection` from an unfocused client without sending `wl_data_source.cancelled`, so the client keeps ignoring later offers and pastes stale clipboard content ([niri#4885](https://github.com/niri-wm/niri/issues/4885)); the overlay patches only `source-git-0/smithay-*` inside `niri.cargoDeps`, leaving the niri source and `Cargo.lock` unchanged. Drop the overlay and patch when nixpkgs ships Smithay#2319.
 
 ## ghostty
 
@@ -474,6 +490,57 @@ Display power and peripheral lighting are one state, owned by one script: `sway-
 **Indexer system service and ChromaDB endpoint**
 
 The indexer is an external flake (`index-repo.url` in `flake.nix`) that ships its own Nix modules. `modules/omp/index-repo.nix` imports `inputs.index-repo.nixosModules.default` and sets `services.index-repo.{enable,host,package}` (`host` = `192.168.1.2`, the ChromaDB target). The systemd user unit (`index-repo serve`) is defined by that module, so do not hand-write it. Connection options (ChromaDB host/port/ssl, debounce) are `services.index-repo.{host,port,ssl,debounce}`: `host`/`port` are the one declaration of the ChromaDB endpoint, because `modules/chromadb.nix` binds the server there and both agents' `chroma` MCP entries connect to it, so `192.168.1.2:8000` is written once. `users.users.<user>.linger = true` is required, because the server has no interactive login and therefore no user manager, so the user unit never starts without it.
+
+## nix-ld
+
+**Dynamic loader shim and prebuilt Python wheels**
+
+`programs.nix-ld` supplies the FHS dynamic loader and the libraries prebuilt wheels installed through `uv`/`uvx` need (libstdc++/libgcc_s/libgomp, zlib, zstd, openssl, curl, expat, icu, libGL for onnxruntime, glib, libxcrypt, xz); numpy, onnxruntime and the chroma-mcp server are the consumers. `UV_PYTHON_PREFERENCE=only-managed` in `modules/env.nix` forces uv to use python-build-standalone instead of NixOS Python: PB-S binaries use `/lib64/ld-linux-x86-64.so.2`, which nix-ld intercepts, while NixOS Python's dynamic loader bypasses it and the imports fail.
+
+## devshells
+
+**Per-language dev shells**
+
+`nix develop dev#<lang>` for `go`, `rust`, `python`, `php`, `jvm` and `dotnet`, plus `nix develop dev` for the default shell (make, git, nixpkgs-fmt). Toolchains mirror the per-language `baseEnv` of the JetBrains IDE wrappers in `modules/ide/module.nix`. `modules/shell/registry.nix` registers this repository as the flake registry entry `dev` with `type = "path"`, so the shells resolve from any directory and reflect uncommitted edits instead of a frozen store snapshot.
+
+## zellij
+
+**Zellij multiplexer**
+
+Installed in parallel with tmux, which stays the default; launched with `zellij`. Keeps Zellij's native mode keybindings and layers single-chord shortcuts on top; `Ctrl+n` is remapped from Resize mode to NewTab (resize stays on `Alt+=`/`Alt+-`). Theme comes from stylix, session restore is on by default, and `serialize_pane_viewport` restores on-screen contents too.
+
+## overlays
+
+**Custom package overlays**
+
+- `xdg-desktop-portal-wlr`: Chromium's capturer holds one PipeWire buffer while xdpw asks for two, wedging the stream; the patch raises `XDPW_PWR_BUFFERS` to 16 (upstream #397, issues #390/#395).
+- `python3Packages`: `langfuse` pins `wrapt<2.0` while nixpkgs ships 2.2.2, so `pythonRuntimeDepsCheck` fails and takes the litellm build and system closure down. The check asserts metadata, not compatibility, and nothing in `services.litellm` enables langfuse tracing. `overrideScope` relaxes only that one bound, keeping the rebuild to langfuse's dependents instead of the whole Python set.
+
+## tidal-syncer
+
+**Native tidal-syncer daemon**
+
+`services.tidal-syncer` replaces the hand-driven docker-compose checkout in `~/projects/tidal-syncer`; the module ships from the app's own flake input so its options cannot drift from `internal/config`. `inputs.tidal-syncer.nixosModules.monitoring` is not imported: its `dashboard.enable` provisions the same Prometheus job and dashboard but hardcodes `127.0.0.1:9101`, and importing both would define `job_name "tidal-syncer"` twice and fail promtool. The secret is root-owned because `LoadCredential` reads it as root before the unit drops privileges. `user`/`group` reuse the identity that owned the old data directory, avoiding a `chown -R` over ~250 artist directories that `modules/drive.nix` also NFS-exports. `timeZone` stays null so Go reads `/etc/localtime`, which is `time.timeZone` from `modules/locale.nix`.
+
+## monitoring-tidal-syncer
+
+**Grafana alerts: TIDAL session and daemon liveness**
+
+The reauth rule reads the daemon's own re-auth failure counter. `internal/metrics` initialises every error class to 0 at startup, so a healthy daemon publishes a 0 series instead of none. This replaced a Loki log query that matched nothing: Alloy ships only docker containers plus one journal unit, and `noDataState = "OK"` kept the dead query green. The 26h lookback covers `time_window` mode (one cycle per day, 02:00-06:00) and self-resolves about a day after the last failure. The reauth rule keeps `noDataState = "OK"` because a missing series means the daemon is down, which the second rule covers. The down rule reads Prometheus `up{job="tidal-syncer"}` and uses `noDataState = "Alerting"`: a missing `up` means the scrape job itself was dropped from Prometheus. Both rules use `execErrState = "KeepLast"` (see `frp-2`).
+
+## pr-review
+
+**Pull-request reviewer**
+
+The webhook secret never reaches the Nix store: the unit writes `hooks.json` at start from `PR_REVIEW_WEBHOOK_SECRET` with jq into `$RUNTIME_DIRECTORY`, filling the empty `secret` field of the provisioned hook template.
+
+## pc-host
+
+**pc host values**
+
+- `sp5100_tco` plus `systemd.settings.Manager.RuntimeWatchdogSec = 60s`: the box hard-hung once with no logs (a too-deep Curve Optimizer did it for five days in July 2026); the FCH watchdog reboots it after 60 s, and systemd stops feeding it while the machine is healthy.
+- `lact/config.yaml` is a plain `environment.etc` file, not `services.lact.settings`: that option renders through `pkgs.formats.yaml`, which quotes map keys, and lactd dies on the fan curve with `invalid type: string "40", expected i32`.
+- `video=DP-1:1920x1080`: fbcon sizes the text grid to the smallest connected output while the framebuffer is the bounding box, so the greeter painted only DP-1's corner. Pinning the console mode makes the console cover the scanout; KMS clients ignore it and sway still picks the EDID mode.
 
 ## gvfs-stale-mount
 

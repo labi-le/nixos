@@ -61,7 +61,7 @@ in
           withAllTools = true;
         })
 
-        psmisc # killall
+        psmisc
         ncurses
         sshfs
 

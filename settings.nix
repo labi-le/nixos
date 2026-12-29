@@ -25,7 +25,7 @@ in
     extraOptions = lib.mkIf hasToken "!include ${config.age.secrets.nix-access-tokens.path}";
 
     settings = {
-      download-buffer-size = 2 * 1024 * 1024 * 1024; # 2 GB
+      download-buffer-size = 2 * 1024 * 1024 * 1024;
       auto-optimise-store = true;
       http-connections = 500;
       max-substitution-jobs = 100;

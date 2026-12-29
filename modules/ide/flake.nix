@@ -1,4 +1,3 @@
-# modules/ide/flake.nix
 {
   description = "Wrapped ide with custom options";
 

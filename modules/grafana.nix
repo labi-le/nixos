@@ -118,15 +118,6 @@ in
     provision = {
       enable = true;
       datasources.settings = {
-        # Grafana 13's datasource provisioner cannot CHANGE the uid of an
-        # already-provisioned datasource. Once a datasource exists with its
-        # generated uid, adding a fixed `uid` below makes provisioning abort with
-        # `Datasource provisioning error: data source not found`, crashing grafana
-        # on every boot (start-limit-hit). Deleting it first lets it be recreated
-        # with the stable uid; this is idempotent (delete is a no-op when absent)
-        # and self-heals any future uid change. Safe for both: no dashboard here
-        # references either datasource by uid -- they select it through a
-        # `${datasource}` template variable or by name.
         deleteDatasources = [
           {
             name = "Prometheus";
@@ -140,10 +131,6 @@ in
         datasources = [
           {
             name = "Prometheus";
-            # Stable uid so the provisioned re-auth alert can target Prometheus
-            # (see modules/monitoring/tidal-syncer.nix). A provisioned alert rule
-            # must name a real datasourceUid: it cannot resolve one by name or
-            # fall back to the default, and a wrong uid stops grafana starting.
             uid = "prometheus";
             type = "prometheus";
             access = "proxy";
@@ -152,9 +139,6 @@ in
           }
           {
             name = "Loki";
-            # Stable uid so provisioned alert rules can target this datasource by
-            # uid (see modules/monitoring/tidal-syncer.nix). Without it Grafana
-            # assigns a random uid the rules cannot reference.
             uid = "loki";
             type = "loki";
             access = "proxy";
@@ -409,17 +393,11 @@ in
     }
   ];
 
-  # /dev/nvme* is root:root 0600, so the unprivileged smartctl exporter cannot
-  # read NVMe SMART even with CAP_SYS_RAWIO; the nixpkgs module reserves the
-  # smartctl-exporter-access group for exactly this handover.
   services.udev.extraRules = ''
     SUBSYSTEM=="nvme", KERNEL=="nvme[0-9]*", GROUP="smartctl-exporter-access", MODE="0660"
     ACTION=="add", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL!="loop*", KERNEL!="zram*", KERNEL!="dm-*", KERNEL!="sr*", KERNEL!="md*", KERNEL!="zd*", RUN+="${smartctlDispatchScript}"
   '';
 
-  # udev only applies rules to future events, so the rule above leaves the
-  # already-present node at its old ownership until a reboot; re-triggering it
-  # on activation makes a switch enough.
   system.activationScripts.nvmeSmartAccess.text = ''
     ${pkgs.systemd}/bin/udevadm trigger --subsystem-match=nvme --action=add
   '';
@@ -486,14 +464,6 @@ in
     };
   };
 
-  # Grafana Alloy ships logs into Loki so they are viewable/greppable in Grafana.
-  # (services.promtail was removed in NixOS 26.05 — Alloy is the supported replacement.)
-  # Five sources feed a single loki.write sink:
-  #   - nginx/angie access+error files    -> job="nginx"   (see modules/nginx.nix)
-  #   - docker container stdout/stderr    -> job="docker"  (label container=<name>)
-  #   - fail2ban (logs to SYSLOG=journal) -> job="fail2ban"
-  #   - frp-server (journal)                 -> job="frp"
-  #   - pr-review-hook (journal)             -> job="pr-review"
   services.alloy.enable = true;
 
   environment.etc."alloy/config.alloy".text = ''
@@ -574,12 +544,6 @@ in
     }
   '';
 
-  # Alloy runs as a systemd DynamicUser, so it must join the group owning each source or
-  # it silently reads nothing (no error, zero log lines). NixOS concatenates this with the
-  # module's default ["systemd-journal"], yielding ["systemd-journal" "nginx" "docker"]:
-  #   systemd-journal -> read the journal (fail2ban, frp-server)
-  #   nginx           -> read 0640 nginx:nginx files in the 0750 nginx:nginx log dir
-  #   docker          -> read /var/run/docker.sock
   systemd.services.alloy.serviceConfig.SupplementaryGroups = [
     "nginx"
     "docker"

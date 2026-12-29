@@ -198,6 +198,7 @@ hosts = ["pc", "fx516", "notebook", "server"]
 group = "System Modules"
 task = "nix-ld dynamic loader"
 note = "(FHS shim); Libraries for prebuilt Python wheels / ML runtimes"
+doc = "docs/routes-notes.md#nix-ld"
 paths = ["modules/nix-ld.nix"]
 hosts = ["pc", "fx516", "notebook", "server"]
 
@@ -253,6 +254,7 @@ hosts = ["pc", "fx516", "notebook", "server"]
 group = "System Modules"
 task = "Flake registry `dev`"
 note = "(global dev shell access); Added to `commonModules` in `flake.nix`"
+doc = "docs/routes-notes.md#devshells"
 paths = ["modules/shell/registry.nix"]
 hosts = ["pc", "fx516", "notebook", "server"]
 
@@ -401,6 +403,7 @@ hosts = ["pc", "notebook"]
 group = "PC-Specific Modules"
 task = "PC host config entry point"
 aliases = ["Monitor values", "Hardware watchdog sp5100_tco", "belphegor gnupg dconf"]
+doc = "docs/routes-notes.md#pc-host"
 paths = ["hosts/configuration.nix"]
 hosts = ["pc"]
 
@@ -786,6 +789,7 @@ hosts = ["server"]
 group = "Server-Specific Modules"
 task = "Grafana alert:"
 note = "tidal-syncer TIDAL re-login required (Prometheus metric alert)"
+doc = "docs/routes-notes.md#monitoring-tidal-syncer"
 paths = ["modules/monitoring/tidal-syncer.nix"]
 hosts = ["server"]
 
@@ -807,6 +811,7 @@ hosts = ["server"]
 group = "Server-Specific Modules"
 task = "tidal-syncer daemon"
 note = "(native service: config, agenix secret, Prometheus scrape + Grafana dashboard)"
+doc = "docs/routes-notes.md#tidal-syncer"
 paths = ["modules/tidal-syncer.nix"]
 hosts = ["server"]
 
@@ -957,6 +962,7 @@ hosts = ["server"]
 group = "Server-Specific Modules"
 task = "Pull-request reviewer webhook, sweep and sandboxed agent runner"
 note = "Webhook service, review runner, retry sweep and prompt; metrics exporter lives in modules/monitoring/pr-review.nix."
+doc = "docs/routes-notes.md#pr-review"
 paths = ["modules/pr-review/default.nix", "modules/pr-review/review.sh", "modules/pr-review/sweep.sh", "modules/pr-review/prompt.md"]
 hosts = ["server"]
 
@@ -1031,6 +1037,7 @@ hosts = ["pc", "fx516", "notebook", "server"]
 group = "Home Manager Modules"
 task = "Zellij multiplexer"
 note = "(parallel to tmux; direct Ctrl+a/d/x chords)"
+doc = "docs/routes-notes.md#zellij"
 paths = ["home-manager/modules/zellij.nix"]
 hosts = ["pc", "fx516", "notebook", "server"]
 
@@ -1226,12 +1233,14 @@ hosts = ["pc", "fx516", "notebook", "server"]
 group = "Other Files"
 task = "Per-language dev shells"
 note = "(`nix develop dev#<lang>`); imported by `flake.nix` outputs"
+doc = "docs/routes-notes.md#devshells"
 paths = ["modules/shell/devshells.nix"]
 hosts = ["pc", "fx516", "notebook", "server"]
 
 [[route]]
 group = "Other Files"
 task = "Custom package overlays"
+doc = "docs/routes-notes.md#overlays"
 paths = ["overlays.nix"]
 hosts = ["pc", "fx516", "notebook", "server"]
 

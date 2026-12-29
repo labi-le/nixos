@@ -39,7 +39,6 @@
       auto-save.enable = true;
       auto-session.enable = true;
       comment.enable = true;
-      # double shift menu
       web-devicons.enable = true;
       treesitter.enable = true;
       lsp-lines.enable = true;

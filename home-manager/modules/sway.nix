@@ -51,21 +51,12 @@ let
     ${keychronBacklight} "$state"
   '';
 
-  # Started from sway `startup`, not a systemd user unit, to inherit SWAYSOCK:
-  # the startup env import below exports only WAYLAND_DISPLAY.
   idlePower = pkgs.writeShellScript "sway-idle-power" ''
     exec ${pkgs.swayidle}/bin/swayidle -w \
       timeout 1200 '${swayPower} off' \
       resume       '${swayPower} on'
   '';
 
-  # Toggle Scarlett direct monitoring with one key. Enabling monitoring implies
-  # a mic session, so the script also raises 48V phantom (numid=8) if it is not
-  # already on — no separate hotkey needed. Disabling monitoring leaves 48V
-  # untouched; drop it with the hardware button when unplugging the mic.
-  # 48V on a properly wired balanced dynamic mic is harmless (common-mode);
-  # only passive ribbons care — drop 48V by hardware button before using one.
-  # numid=10 = Direct Monitor Playback Switch, numid=8 = Line In 1 Phantom Power.
   toggleDirectMonitor = pkgs.writeShellScript "scarlett-toggle-monitor" ''
     card=$(${pkgs.gawk}/bin/awk '/Scarlett/ {print $1; exit}' /proc/asound/cards)
     [ -n "$card" ] || exit 0
@@ -211,8 +202,6 @@ in
           { class = "steam_app_9420"; }
         ];
         ${workspaces.social} = [
-          # Electron sets its Wayland app_id from desktopName ("equibop" in the
-          # asar); the class form is the XWayland fallback.
           { app_id = "(?i)equibop"; }
           { class = "(?i)equibop"; }
           { app_id = "obsidian"; }

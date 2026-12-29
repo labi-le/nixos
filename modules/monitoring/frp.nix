@@ -1,11 +1,5 @@
 { ... }:
 
-# Alerts on frp-server tunnel drops: a client losing its tunnel logs a burst of
-# EOF/stream-closed lines. Requires the Alloy frp journal source in ../grafana.nix
-# to ship job="frp" logs to Loki; without it this query matches nothing.
-#
-# noDataState = "OK": no matching lines is the healthy state, so an empty result
-# must resolve green instead of paging on every quiet minute.
 {
   services.grafana.provision.alerting.rules.settings = {
     apiVersion = 1;

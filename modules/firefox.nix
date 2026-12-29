@@ -27,8 +27,6 @@
       DisablePocket = true;
       DisableTelemetry = true;
       DisableFirefoxStudies = true;
-
-      # nix run github:tupakkatapa/mozid -- ''
       ExtensionSettings =
         with builtins;
         let

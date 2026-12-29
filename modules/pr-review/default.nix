@@ -48,7 +48,6 @@ let
     PR_REVIEW_PORT = toString cfg.port;
   };
 
-  # The webhook secret never reaches the store: the unit fills it in at start.
   hookTemplate = pkgs.writeText "pr-review-hooks.json" (
     builtins.toJSON [
       {
