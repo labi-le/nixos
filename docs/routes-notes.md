@@ -545,8 +545,10 @@ repository carries an `observers` list naming the automation roles that watch
 it, `firekeeper` for buer and `verifier` for maki/pr-review.
 `repositoriesByObserver` derives the per-role lists; `firekeeper.nix` feeds
 `services.buer.repositories` (the roboomp `repo_allowlist` plus the watchdog
-`WATCH_REPOS`) and `verifier.nix` feeds `services.pr-review.repositories`
-when `mySystem.automation.verifier.enable` is on. `labi-le/belphegor` is
+`WATCH_REPOS`) and `verifier.nix` feeds `services.pr-review.repositories`.
+The base project entries live in `config` with `lib.mkDefault`, so a host can
+add a repository or override an observer list without replacing the whole
+registry. `labi-le/belphegor` is
 verifier-only because `int8-ptr` has read access there and cannot push fixes;
 `labi-le/sub-preprocessor` is watched by both, so it needs its own GitHub
 webhook pointing at the pr-review service for immediate delivery (the sweep

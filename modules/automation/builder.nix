@@ -18,31 +18,36 @@ in
         };
       }
     );
-    default = {
-      "labi-le/maksut" = {
-        observers = roles;
-      };
-      "labi-le/murmur" = {
-        observers = roles;
-      };
-      "labi-le/sub-preprocessor" = {
-        observers = roles;
-      };
-      "labi-le/belphegor" = {
-        observers = [ "verifier" ];
-      };
-    };
+    default = { };
     description = "Repositories watched by automated agents and the observers assigned to each.";
   };
 
   options.mySystem.automation.repositoriesByObserver = lib.mkOption {
     type = lib.types.attrsOf (lib.types.listOf lib.types.str);
-    default = lib.genAttrs roles (
-      role:
-      lib.attrNames (
-        lib.filterAttrs (_: project: lib.elem role project.observers) cfg.projects
-      )
-    );
+    readOnly = true;
+    internal = true;
     description = "Repositories each observer watches, derived from mySystem.automation.projects.";
   };
+
+  config.mySystem.automation.projects = {
+    "labi-le/maksut" = {
+      observers = lib.mkDefault roles;
+    };
+    "labi-le/murmur" = {
+      observers = lib.mkDefault roles;
+    };
+    "labi-le/sub-preprocessor" = {
+      observers = lib.mkDefault roles;
+    };
+    "labi-le/belphegor" = {
+      observers = lib.mkDefault [ "verifier" ];
+    };
+  };
+
+  config.mySystem.automation.repositoriesByObserver = lib.genAttrs roles (
+    role:
+    lib.attrNames (
+      lib.filterAttrs (_: project: lib.elem role project.observers) cfg.projects
+    )
+  );
 }
