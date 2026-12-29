@@ -94,8 +94,9 @@ EDITOR=nvim agenix -e secrets/work/gitlab-work.age -i ~/.ssh/age_pq_identity
 Recipients in `agenix-rules.nix` are post-quantum public keys `age1pq1...`,
 stored in `age-keys/<host>.pub` and read with `builtins.readFile`. `pc`,
 `server` and `notebook` keep their age identity at `~/.ssh/age_pq_identity`,
-and `age.identityPaths` in `modules/base.nix` lists that path on those hosts so
-system activation decrypts with it. `age` refuses to mix post-quantum and SSH
+and `age.identityPaths` in `modules/base.nix` lists only that path on those
+hosts so system activation decrypts with it. Hosts without a post-quantum
+identity still list the SSH host keys. `age` refuses to mix post-quantum and SSH
 recipients in one file, so a secret's recipient list flips from SSH host keys
 to `age1pq1...` keys in one rekey. `agenix -c` in 0.18.0 rejects post-quantum
 recipients with `cannot check non-SSH recipient`.
