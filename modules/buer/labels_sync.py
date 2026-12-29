@@ -10,7 +10,7 @@ import urllib.request
 
 
 def post_labels(base_url: str, token: str, repo: str, dry_run: bool) -> list[dict]:
-    deadline = time.monotonic() + 60
+    deadline = time.monotonic() + 180
     while True:
         request = urllib.request.Request(
             f"{base_url}/api/setup/repos/{repo}/labels",
@@ -26,7 +26,7 @@ def post_labels(base_url: str, token: str, repo: str, dry_run: bool) -> list[dic
                 return json.load(response).get("labels", [])
         except urllib.error.HTTPError:
             raise
-        except urllib.error.URLError:
+        except (urllib.error.URLError, OSError):
             if time.monotonic() >= deadline:
                 raise
             time.sleep(2)

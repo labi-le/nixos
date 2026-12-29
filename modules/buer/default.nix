@@ -454,6 +454,7 @@ in
     requires = [ "buer.service" ];
     serviceConfig = {
       Type = "oneshot";
+      TimeoutStartSec = "240s";
       EnvironmentFile = "/run/buer/replay-token.env";
       ExecStart = "${pkgs.python3}/bin/python3 ${./labels_sync.py} --base-url http://127.0.0.1:${toString bindPort} --repos ${repoAllowlist}";
     };
@@ -463,7 +464,7 @@ in
     description = "Check watched repositories for missing taxonomy labels every 15 minutes";
     wantedBy = [ "timers.target" ];
     timerConfig = {
-      OnBootSec = "2min";
+      OnActiveSec = "15min";
       OnUnitActiveSec = "15min";
       AccuracySec = "1min";
       Persistent = false;
