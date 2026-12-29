@@ -38,6 +38,7 @@ let
 
   commonEnv = {
     PR_REVIEW_STATE_DIR = cfg.stateDir;
+    PR_REVIEW_LLM_ENV = config.age.secrets.pr-review-llm-env.path;
     PR_REVIEW_MODEL = cfg.model;
     MAKI_ALWAYS_THINKING = cfg.thinkingEffort;
     PR_REVIEW_REPOS = lib.concatStringsSep " " cfg.repositories;
@@ -179,6 +180,13 @@ in
   config = lib.mkIf cfg.enable {
     age.secrets.pr-review-env = {
       file = ../../secrets/pr-review-env.age;
+      mode = "0400";
+    };
+
+    age.secrets.pr-review-llm-env = {
+      file = ../../secrets/pr-review-llm-env.age;
+      owner = user.name;
+      group = config.users.users.${user.name}.group;
       mode = "0400";
     };
 

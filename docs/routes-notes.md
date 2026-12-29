@@ -534,6 +534,8 @@ The reauth rule reads the daemon's own re-auth failure counter. `internal/metric
 
 The webhook secret never reaches the Nix store: the unit writes `hooks.json` at start from `PR_REVIEW_WEBHOOK_SECRET` with jq into `$RUNTIME_DIRECTORY`, filling the empty `secret` field of the provisioned hook template.
 
+The reviewer's maki calls use the dedicated LiteLLM key `pr-reviewer` (`opencode-go` models) stored in `secrets/pr-review-llm-env.age` and passed through `PR_REVIEW_LLM_ENV`; `review.sh` bind-mounts that file at `/run/agenix/llm-labile-env` inside bwrap because `modules/maki/lua/llm_labile.lua` hardcodes the path. Using the shared `llm-labile-env` secret instead charged reviewer traffic to the `labile` key, which stayed invisible until `litellm-key keys` showed `pr-reviewer` at zero spend.
+
 ## pc-host
 
 **pc host values**

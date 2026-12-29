@@ -223,7 +223,7 @@ for attempt in $(seq 1 "$attempts"); do
       --ro-bind "$worktree" "$worktree" \
       --ro-bind "$run/base" "$run/base" \
       --ro-bind "$run/maki-config" /maki-config \
-      --ro-bind /run/agenix/llm-labile-env /run/agenix/llm-labile-env \
+      --ro-bind "${PR_REVIEW_LLM_ENV:?PR_REVIEW_LLM_ENV is not set}" /run/agenix/llm-labile-env \
       --chdir "$worktree" \
       --setenv HOME "$sandbox_home" \
       --setenv PATH "$PATH" \

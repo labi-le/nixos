@@ -63,4 +63,5 @@ in
 
   "secrets/buer-env.age".publicKeys = [ server ];
   "secrets/pr-review-env.age".publicKeys = [ server ];
+  "secrets/pr-review-llm-env.age".publicKeys = [ server ];
 }

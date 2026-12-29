@@ -997,7 +997,9 @@ prints anything below `0.0001` in scientific notation, so a live row reads
 Traffic authenticated with the master key (the admin key from
 `litellm-env`, also used for `closerouter`) is logged under the
 alias `master`; omp, maki and jcode authenticate to `llm-labile` with scoped
-keys from `llm-labile-env`, which log under their own alias. A key hash that
+keys from `llm-labile-env`, which log under their own alias. The pull-request
+reviewer authenticates with its own `pr-reviewer` key (`opencode-go` models)
+from `pr-review-llm-env` and logs under alias `pr-reviewer`. A key hash that
 matches no key in the DB shows as `other`; neither is a virtual key.
 
 Prices are sourced per provider and never copied across: the Zen groups take
