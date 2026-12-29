@@ -326,6 +326,7 @@ def main():
     arguments = parser.parse_args()
 
     token = os.environ.get("GITHUB_WATCH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
+    hook_token = os.environ.get("ROBOMP_WEBHOOK_TOKEN") or token
     secret = os.environ.get("GITHUB_WEBHOOK_SECRET") or ""
     endpoint = os.environ.get("WATCH_ENDPOINT", "http://127.0.0.1:6543/webhook/github")
     state_dir = os.environ.get("WATCH_STATE_DIR", "/var/lib/buer-watch")
@@ -362,18 +363,18 @@ def main():
 
     for repo in repos:
         try:
-            hooks = hook_ids(token, repo)
+            hooks = hook_ids(hook_token, repo)
         except OSError as exc:
             if isinstance(exc, urllib.error.HTTPError) and exc.code == 404:
                 print(
-                    f"{repo}: the deliveries list needs a repository admin token; relying on the activity scan"
+                    f"{repo}: the deliveries list needs a webhook token; relying on the activity scan"
                 )
             else:
                 errors.append(f"{repo}: hook listing failed: {describe(exc)}")
             hooks = []
         for hook_id in hooks:
             try:
-                candidates = failed_deliveries(token, repo, hook_id, horizon_from)
+                candidates = failed_deliveries(hook_token, repo, hook_id, horizon_from)
             except OSError as exc:
                 errors.append(
                     f"{repo} hook {hook_id}: delivery listing failed: {describe(exc)}"

@@ -1,0 +1,134 @@
+diff --git a/src/robomp/console.py b/src/robomp/console.py
+index 6b90de4..1246f38 100644
+--- a/src/robomp/console.py
++++ b/src/robomp/console.py
+@@ -1502,6 +1502,7 @@ async def _online_repo_checks(
+ 
+     # access
+     can_admin = False
++    webhook_admin = False
+     try:
+         access = await github.get_repo_access(repo)
+     except Exception as exc:  # forge errors and transport failures (proxy or forge unreachable)
+@@ -1517,6 +1518,7 @@ async def _online_repo_checks(
+         )
+     else:
+         can_admin = access.can_admin
++        webhook_admin = access.webhook_admin
+         if not access.can_push:
+             checks.append(
+                 _check(
+@@ -1528,7 +1530,7 @@ async def _online_repo_checks(
+                     action="accept_invitation" if pending else None,
+                 )
+             )
+-        elif not access.can_admin:
++        elif not access.can_admin and not access.webhook_admin:
+             checks.append(
+                 _check(
+                     "access",
+@@ -1538,11 +1540,13 @@ async def _online_repo_checks(
+                     fix="Grant the bot Admin on the repository, or manage the webhook by hand.",
+                 )
+             )
+-        else:
++        elif access.can_admin:
+             checks.append(_check("access", "Bot access", "ok", "push and admin"))
++        else:
++            checks.append(_check("access", "Bot access", "ok", "push ok; webhook managed by ROBOMP_WEBHOOK_TOKEN"))
+ 
+     # webhook
+-    checks.append(await _webhook_check(github, repo, hook_url, can_admin=can_admin))
++    checks.append(await _webhook_check(github, repo, hook_url, can_admin=can_admin or webhook_admin))
+ 
+     # labels
+     try:
+diff --git a/src/robomp/github_client.py b/src/robomp/github_client.py
+index a33b964..560b0b2 100644
+--- a/src/robomp/github_client.py
++++ b/src/robomp/github_client.py
+@@ -141,6 +141,7 @@ class RepoAccess:
+     private: bool
+     can_push: bool
+     can_admin: bool
++    webhook_admin: bool = False
+ 
+ 
+ @dataclass(slots=True, frozen=True)
+@@ -1125,6 +1126,7 @@ class GitHubClient:
+             private=bool(data.get("private", False)),
+             can_push=bool(permissions.get("push")),
+             can_admin=bool(permissions.get("admin")),
++            webhook_admin=bool(permissions.get("admin")),
+         )
+ 
+     async def list_root_files(self, repo: str) -> frozenset[str]:
+diff --git a/src/robomp/proxy/server.py b/src/robomp/proxy/server.py
+index 21e132a..dc1f377 100644
+--- a/src/robomp/proxy/server.py
++++ b/src/robomp/proxy/server.py
+@@ -476,6 +476,7 @@ def create_proxy_app(settings: Settings) -> FastAPI:
+                 settings.webhook_token.get_secret_value(),
+                 base_url=settings.forge_api_url,
+                 platform=settings.forge_platform,
++                webhook_secret=settings.github_webhook_secret.get_secret_value() or None,
+             )
+             if settings.webhook_token is not None
+             else None
+@@ -777,7 +778,10 @@ def create_proxy_app(settings: Settings) -> FastAPI:
+             info = await github.get_repo_access(repo)
+         except GitHubError as exc:
+             return _gh_error_response(exc)
+-        return JSONResponse(_serialize(info))
++        payload = _serialize(info)
++        if request.app.state.hooks is not None:
++            payload["webhook_admin"] = True
++        return JSONResponse(payload)
+ 
+     @app.get("/gh/v1/hooks")
+     async def list_hooks(request: Request, repo: str) -> JSONResponse:
+@@ -791,7 +795,7 @@ def create_proxy_app(settings: Settings) -> FastAPI:
+         configured = _public_webhook_url(settings)
+         if configured is None:
+             return JSONResponse({"items": []})
+-        github: GitHubClient = request.app.state.github
++        github: GitHubClient = request.app.state.hooks or request.app.state.github
+         try:
+             hooks = await github.list_hooks(repo)
+         except GitHubError as exc:
+@@ -861,7 +865,7 @@ def create_proxy_app(settings: Settings) -> FastAPI:
+             )
+         if url != configured:
+             raise HTTPException(status.HTTP_403_FORBIDDEN, f"webhook url must be {configured}")
+-        github: GitHubClient = request.app.state.github
++        github: GitHubClient = request.app.state.hooks or request.app.state.github
+         try:
+             hook = await github.ensure_webhook(repo, url=configured)
+         except GitHubError as exc:
+diff --git a/src/robomp/proxy_client.py b/src/robomp/proxy_client.py
+index 0f54704..c134fd3 100644
+--- a/src/robomp/proxy_client.py
++++ b/src/robomp/proxy_client.py
+@@ -313,6 +313,7 @@ class GitHubProxyClient:
+             private=bool(data.get("private")),
+             can_push=bool(data.get("can_push")),
+             can_admin=bool(data.get("can_admin")),
++            webhook_admin=bool(data.get("webhook_admin", data.get("can_admin"))),
+         )
+ 
+     async def list_hooks(self, repo: str) -> list[HookInfo]:
+diff --git a/src/robomp/setup_wizard.py b/src/robomp/setup_wizard.py
+index 5a9d1cb..68fd584 100644
+--- a/src/robomp/setup_wizard.py
++++ b/src/robomp/setup_wizard.py
+@@ -433,8 +433,8 @@ def _setup_webhooks(client: GitHubClient, access: Mapping[str, RepoAccess], secr
+             _error(str(exc))
+             continue
+         break
+-    manual = [repo for repo, info in access.items() if not info.can_admin]
+-    for repo in (repo for repo, info in access.items() if info.can_admin):
++    manual = [repo for repo, info in access.items() if not (info.can_admin or info.webhook_admin)]
++    for repo in (repo for repo, info in access.items() if info.can_admin or info.webhook_admin):
+         try:
+             action = asyncio.run(ensure_webhook(client, repo, url=url, secret=secret))
+         except (GitHubError, httpx.HTTPError) as exc:

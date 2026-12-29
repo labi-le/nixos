@@ -46,7 +46,8 @@ unit with the images.
 | `modules/buer/robomp-idle-compaction.patch` | Idle-compaction RPC patch applied to `src/robomp/worker.py` and `config.py` |
 | `modules/buer/robomp-commit-gate.patch` | Commit message and PR title gate in `src/robomp/host_tools.py`, plus the prompt wording update |
 | `modules/buer/robomp-agent-home.patch` | Skip empty stage directories and merge-copy in `_stage_agent_home` so `/config/agent` files survive the first task |
-| `secrets/buer-env.age` | `GITHUB_TOKEN`, `ROBOMP_LITELLM_KEY`, `GITHUB_WEBHOOK_SECRET`, `ROBOMP_GH_PROXY_HMAC_KEY` — recipients in `agenix-rules.nix` (server key) |
+| `modules/buer/robomp-webhook-token.patch` | Make the proxy's hook list and ensure endpoints use `ROBOMP_WEBHOOK_TOKEN` and report `webhook_admin` to the console |
+| `secrets/buer-env.age` | `GITHUB_TOKEN`, `ROBOMP_WEBHOOK_TOKEN`, `ROBOMP_LITELLM_KEY`, `GITHUB_WEBHOOK_SECRET`, `ROBOMP_GH_PROXY_HMAC_KEY` — recipients in `agenix-rules.nix` (server key) |
 
 ## Wiring
 
@@ -142,11 +143,30 @@ unit with the images.
   file last in `EnvironmentFile`, so a missing file fails loudly. A blank token
   disables the lock and leaves the console open behind the nginx whitelist.
 - **Secrets reach the containers only through the compose allowlists**:
-  `GITHUB_TOKEN` appears in `buer-gh-proxy`'s block alone; the orchestrator
-  never sees it. `ROBOMP_GH_PROXY_HMAC_KEY` and `GITHUB_WEBHOOK_SECRET` are in
-  both, as upstream requires. `ROBOMP_LITELLM_KEY` and the per-boot
-  `ROBOMP_REPLAY_TOKEN` reach the orchestrator only; `/config` contains no
-  secrets.
+  `GITHUB_TOKEN` and `ROBOMP_WEBHOOK_TOKEN` appear in `buer-gh-proxy`'s block
+  alone; the orchestrator never sees them. `ROBOMP_GH_PROXY_HMAC_KEY` and
+  `GITHUB_WEBHOOK_SECRET` are in both, as upstream requires.
+  `ROBOMP_LITELLM_KEY` and the per-boot `ROBOMP_REPLAY_TOKEN` reach the
+  orchestrator only; `/config` contains no secrets.
+- **Webhook management**: `ROBOMP_WEBHOOK_TOKEN` is a fine-grained PAT owned by
+  `labi-le` (All repositories, `Webhooks: Read and write`, no expiration),
+  because GitHub refuses to raise `int8-ptr` to repository admin (`422`,
+  verified 2026-10-12) and the hooks API needs admin. A fine-grained token
+  cannot be shared by `int8-ptr` because it only covers repositories its owner
+  owns; All repositories also covers repositories created later, so adding a
+  repo needs only the `repoAllowlist` line in the module. The local
+  `robomp-webhook-token.patch` makes `/gh/v1/hooks`, `/gh/v1/ensure_webhook`,
+  and `/gh/v1/repo_access`'s new `webhook_admin` field use
+  `app.state.hooks` (constructed with `GITHUB_WEBHOOK_SECRET` so it can sign
+  hooks); delivery listing and redelivery already used it. The proxy still
+  gates hook operations by `ROBOMP_REPO_ALLOWLIST` and only writes
+  `<ROBOMP_PUBLIC_URL>/webhook/github`. `buer-watchdog` uses
+  `ROBOMP_WEBHOOK_TOKEN` for hook and delivery listings, while the comment
+  activity scan keeps `GITHUB_TOKEN` because a webhooks-only token cannot read
+  issues or pull requests. `ensure_webhook` subscribes to upstream
+  `WEBHOOK_EVENTS`, which includes `workflow_run`; the console reports
+  `missing events: workflow_run` until its `Ensure webhook` action repairs the
+  hook, and the release sentinel stays off so the extra events are ignored.
 - **External reviewer**: `[bot].reviewer_bots = ["chatgpt-codex-connector", "gemini-code-assist"]`.
   The router matches the login after stripping `[bot]` (`_reviewer_bot_login`), so
   each value is a bare app slug; `[rate_limit].unlimited` carries the same
@@ -192,8 +212,9 @@ unit with the images.
   `X-GitHub-Delivery` (a fresh UUID, or the original GUID when it never
   arrived) and `X-Hub-Signature-256: sha256=<hmac>` to
   `https://buer.labile.cc/webhook/github`. The plain
-  `/deliveries/<id>/attempts` redelivery is cleaner when the token has
-  `admin:repo_hook` — neither the user's nor the proxy's token does today.
+  `/deliveries/<id>/attempts` redelivery works through
+  `ROBOMP_WEBHOOK_TOKEN` (`Webhooks: Read and write`); without it the bot gets
+  `404` because `int8-ptr` cannot be repository admin.
 - **Delivery watchdog**: `buer-watchdog.service` (oneshot, three-minute timer)
   runs `modules/buer/watchdog.py` over two sources. The one that needs no
   privileges does the real work: it lists the repository's recent comments
@@ -203,13 +224,15 @@ unit with the images.
   the router threw away — both are rebuilt from the API object, signed with
   `GITHUB_WEBHOOK_SECRET` and posted to `http://127.0.0.1:6543/webhook/github`,
   loopback so a replay never rides the path that lost the original. The
-  admin-only deliveries list stays as a second source for tokens that can read
-  it: the bot cannot, because GitHub refuses to raise a bot account to repository
-  admin (`422 Cannot assign int8-ptr permission of admin`, verified 2026-10-12),
-  so its `404` is an informational line rather than an error. State lives in
-  `/var/lib/buer-watch/state.json` — one key per delivery and one per comment,
-  with a 30-minute `retry_after` after a rate-limit drop — the per-run budget is
-  five replays, and the unit runs with `--lookback 3900 --retry-after 900`: a
+  deliveries list used to need a repository admin token: the bot cannot get
+  one because GitHub refuses to raise a bot account to repository admin
+  (`422 Cannot assign int8-ptr permission of admin`, verified 2026-10-12).
+  With `ROBOMP_WEBHOOK_TOKEN` set, the watchdog reads hooks and deliveries
+  through it and keeps the bot token for the activity scan; a fine-grained
+  `Webhooks: Read and write` token cannot read issues or pull request comments.
+  State lives in `/var/lib/buer-watch/state.json` — one key per delivery and
+  one per comment, with a 30-minute `retry_after` after a rate-limit drop — the
+  per-run budget is five replays, and the unit runs with `--lookback 3900 --retry-after 900`: a
   replay the router drops for rate limiting is retried every 15 minutes for up to
   65 minutes, because the router's window is an hour wide and an entry older than
   the lookback is never a candidate again. The two numbers only work together,
@@ -424,7 +447,10 @@ event type means a route upstream plus a webhook subscription here.
 3. Repository webhook: payload URL `https://buer.labile.cc/webhook/github`,
    content type `application/json`, secret = `GITHUB_WEBHOOK_SECRET` from the
    agenix secret, events **Issues, Issue comments, Pull requests, Pull request
-   reviews, Pull request review comments**. GitHub's `ping` must return `202`.
+   reviews, Pull request review comments, Workflow runs**. GitHub's `ping` must
+   return `202`. With `ROBOMP_WEBHOOK_TOKEN` set, the console's Repositories
+   page lists the hook and its `Ensure webhook` action creates or repairs it;
+   without that token a repo admin has to create it by hand.
 4. `[bot].maintainers = ["labi-le"]` is what lets your `@int8-ptr <text>`
    comments act as authoritative directives and keeps follow-up comments
    resuming the same session.

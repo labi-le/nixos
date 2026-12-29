@@ -184,6 +184,9 @@ let
     ${pkgs.gnugrep}/bin/grep -q 'ROBOMP_LIGHT_SLOT' $out/src/robomp/worker.py
     ${pkgs.patch}/bin/patch -d $out -p1 < ${./robomp-agent-home.patch}
     ${pkgs.gnugrep}/bin/grep -q 'src.is_dir() and not any(src.iterdir())' $out/src/robomp/worker.py
+    ${pkgs.patch}/bin/patch -d $out -p1 < ${./robomp-webhook-token.patch}
+    ${pkgs.gnugrep}/bin/grep -q 'request.app.state.hooks or request.app.state.github' $out/src/robomp/proxy/server.py
+    ${pkgs.gnugrep}/bin/grep -q 'webhook_admin' $out/src/robomp/console.py
   '';
 
   skills = import ../skills-pins.nix { inherit lib pkgs; };
@@ -261,6 +264,7 @@ let
     ROBOMP_IDLE_COMPACT_THRESHOLD_TOKENS=150000
     ROBOMP_IDLE_COMPACT_TIMEOUT_SECONDS=300
     ROBOMP_PUBLIC_URL=https://buer.labile.cc
+    ROBOMP_REPO_ALLOWLIST=${repoAllowlist}
   '';
 
   compose = "${pkgs.docker-compose}/bin/docker-compose --file ${./docker-compose.yml}";
