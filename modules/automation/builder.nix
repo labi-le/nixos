@@ -30,23 +30,13 @@ in
   };
 
   config.mySystem.automation.projects = {
-    "labi-le/maksut" = {
-      observers = lib.mkDefault roles;
-    };
-    "labi-le/murmur" = {
-      observers = lib.mkDefault roles;
-    };
-    "labi-le/sub-preprocessor" = {
-      observers = lib.mkDefault roles;
-    };
+    "labi-le/maksut" = { };
+    "labi-le/murmur" = { };
+    "labi-le/sub-preprocessor" = { };
+    "labi-le/nixos" = { };
+    "labi-le/ytsteer" = { };
     "labi-le/belphegor" = {
       observers = lib.mkDefault [ "verifier" ];
-    };
-    "labi-le/nixos" = {
-      observers = lib.mkDefault roles;
-    };
-    "labi-le/ytsteer" = {
-      observers = lib.mkDefault roles;
     };
   };
 
