@@ -35,9 +35,7 @@ in
     "labi-le/sub-preprocessor" = { };
     "labi-le/nixos" = { };
     "labi-le/ytsteer" = { };
-    "labi-le/belphegor" = {
-      observers = lib.mkDefault [ "verifier" ];
-    };
+    "labi-le/belphegor" = { };
   };
 
   config.mySystem.automation.repositoriesByObserver = lib.genAttrs roles (
