@@ -20,7 +20,6 @@
     ./network
     ./packages.nix
     ./ssh.nix
-    ./builders.nix
     ./hotkeys.nix
     ./nix-search-tv.nix
     ./nix-ld.nix

@@ -172,7 +172,7 @@ hosts = ["pc", "fx516", "notebook", "server"]
 [[route]]
 group = "System Modules"
 task = "btop user config"
-note = "(full default + show swap, all hosts); Deploys `~/.config/btop/btop.conf` via `systemd.tmpfiles` store symlink; imported + enabled per-host"
+note = "(show swap, all hosts); Deploys `~/.config/btop/btop.conf` via `systemd.tmpfiles` store symlink; imported + enabled per-host"
 paths = ["modules/btop.nix"]
 hosts = ["pc", "fx516", "notebook", "server"]
 
@@ -180,12 +180,6 @@ hosts = ["pc", "fx516", "notebook", "server"]
 group = "System Modules"
 task = "OpenSSH daemon"
 paths = ["modules/ssh.nix"]
-hosts = ["pc", "fx516", "notebook", "server"]
-
-[[route]]
-group = "System Modules"
-task = "Remote Nix builders"
-paths = ["modules/builders.nix"]
 hosts = ["pc", "fx516", "notebook", "server"]
 
 [[route]]

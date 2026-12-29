@@ -52,8 +52,7 @@
           (extension "SteamDB" "firefox-extension@steamdb.info")
           (extension "SponsorBlock" "sponsorBlocker@ajay.app")
           (extension "GitHub Account Switcher" "{4f24a46e-2eb9-42d6-a842-60c410b28b74}")
-          (extension "JSON Formatter" "{db8ff575-504f-4f3d-a910-07702998d21d}
-")
+          (extension "JSON Formatter" "{db8ff575-504f-4f3d-a910-07702998d21d}")
 
         ];
     };
