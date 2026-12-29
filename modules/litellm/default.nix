@@ -88,7 +88,7 @@ in
       ++ lib.optional (config.services ? tts) config.age.secrets.tts-env.path;
       environment = {
         PYTHONPATH = "/app";
-        LITELLM_WORKER_STARTUP_HOOKS = "opencode_go_usage:install_usage_route,opencode_session:install_session_forwarder,reasoning_params:install_reasoning_effort_params,stream_gate:install_stream_gate,stream_cost:install_stream_cost,byesu_provider:install_byesu_provider,chatgpt_guard:install_chatgpt_guard,tts_sampling:install_tts_sampling_params,stt_response:install_stt_response";
+        LITELLM_WORKER_STARTUP_HOOKS = "opencode_go_usage:install_usage_route,opencode_session:install_session_forwarder,pool_affinity:install_pool_affinity,reasoning_params:install_reasoning_effort_params,stream_gate:install_stream_gate,stream_cost:install_stream_cost,byesu_provider:install_byesu_provider,chatgpt_guard:install_chatgpt_guard,tts_sampling:install_tts_sampling_params,stt_response:install_stt_response";
         OPENCODE_USAGE_LIMIT_PERCENT = "100";
         TZ = ":/etc/localtime-host";
       };
@@ -100,6 +100,7 @@ in
         "/tmp/litellm:/tmp/litellm:ro"
         "${./opencode-usage.py}:/app/opencode_go_usage.py:ro"
         "${./opencode-session.py}:/app/opencode_session.py:ro"
+        "${./pool-affinity.py}:/app/pool_affinity.py:ro"
         "${./reasoning-params.py}:/app/reasoning_params.py:ro"
         "${./tts-sampling.py}:/app/tts_sampling.py:ro"
         "${./stt-response.py}:/app/stt_response.py:ro"
@@ -248,7 +249,8 @@ in
     script = ''
       set -euo pipefail
       docker exec litellm-db psql -U litellm -d litellm -v ON_ERROR_STOP=1 \
-        -c "DELETE FROM \"LiteLLM_SpendLogs\" WHERE \"startTime\" < now() - interval '30 days';"
+        -c "DELETE FROM \"LiteLLM_SpendLogs\" WHERE \"startTime\" < now() - interval '30 days';" \
+        -c "UPDATE \"LiteLLM_SpendLogs\" SET proxy_server_request = '{}'::jsonb, messages = '{}'::jsonb, response = '{}'::jsonb WHERE \"startTime\" < now() - interval '7 days' AND (proxy_server_request != '{}'::jsonb OR messages != '{}'::jsonb OR response != '{}'::jsonb);"
     '';
   };
 
