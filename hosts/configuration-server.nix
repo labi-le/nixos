@@ -113,8 +113,6 @@ in
     publicEgress = true;
   };
 
-  mySystem.automation.verifier.enable = true;
-
   systemd.services.maksut-deploy-hook = {
     description = "Maksut GitHub deploy webhook";
     after = [
