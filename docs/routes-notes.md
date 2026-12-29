@@ -536,6 +536,23 @@ The webhook secret never reaches the Nix store: the unit writes `hooks.json` at 
 
 The reviewer's maki calls use the dedicated LiteLLM key `pr-reviewer` (`opencode-go` models) stored in `secrets/pr-review-llm-env.age` and passed through `PR_REVIEW_LLM_ENV`; `review.sh` bind-mounts that file at `/run/agenix/llm-labile-env` inside bwrap because `modules/maki/lua/llm_labile.lua` hardcodes the path. Using the shared `llm-labile-env` secret instead charged reviewer traffic to the `labile` key, which stayed invisible until `litellm-key keys` showed `pr-reviewer` at zero spend.
 
+## automation
+
+**Shared watched repositories for buer and pr-review**
+
+`modules/automation/builder.nix` owns `mySystem.automation.projects`: each
+repository carries an `observers` list naming the automation roles that watch
+it, `firekeeper` for buer and `verifier` for maki/pr-review.
+`repositoriesByObserver` derives the per-role lists; `firekeeper.nix` feeds
+`services.buer.repositories` (the roboomp `repo_allowlist` plus the watchdog
+`WATCH_REPOS`) and `verifier.nix` feeds `services.pr-review.repositories`
+when `mySystem.automation.verifier.enable` is on. `labi-le/belphegor` is
+verifier-only because `int8-ptr` has read access there and cannot push fixes;
+`labi-le/sub-preprocessor` is watched by both, so it needs its own GitHub
+webhook pointing at the pr-review service for immediate delivery (the sweep
+still reconciles open PRs within a minute). Adding a repository means editing
+`mySystem.automation.projects` in `builder.nix`, not either service module.
+
 ## pc-host
 
 **pc host values**

@@ -323,11 +323,14 @@ that `oom-kill` (or a hang with no OOM kill at all, as happened on
 
 The webhook service (`services.pr-review`, `modules/pr-review`) reviews every
 non-bot pull request with `maki` and the `deepseek-v4.1-flash` group at maximum
-reasoning effort. Maki authenticates to LiteLLM with the dedicated `pr-reviewer`
-key (`opencode-go` models) from `secrets/pr-review-llm-env.age`, which `review.sh`
-binds at `/run/agenix/llm-labile-env` because the maki provider plugin reads that
-fixed path; the shared `labile` key from `llm-labile-env` never enters the
-sandbox. Up to five reviews run at once (`services.pr-review.concurrency`);
+reasoning effort. Repositories are selected by the `verifier` observer in
+`mySystem.automation.projects` (`modules/automation/builder.nix`), and
+`mySystem.automation.verifier.enable = true` enables the service. Maki
+authenticates to LiteLLM with the dedicated `pr-reviewer` key (`opencode-go`
+models) from `secrets/pr-review-llm-env.age`, which `review.sh` binds at
+`/run/agenix/llm-labile-env` because the maki provider plugin reads that fixed
+path; the shared `labile` key from `llm-labile-env` never enters the sandbox.
+Up to five reviews run at once (`services.pr-review.concurrency`);
 further dispatches wait for a free slot, and a duplicate dispatch of the same pull
 request exits instead of reviewing it twice. A run
 retries the agent up to ten times with 10/20/30/45/60/90/120/150/180-second
