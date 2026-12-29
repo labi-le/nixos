@@ -162,7 +162,7 @@ in
         }:
         {
           proxyPass = addr;
-          extraConfig = extraConfig;
+          inherit extraConfig;
         }
         // lib.optionalAttrs websockets {
           proxyWebsockets = true;

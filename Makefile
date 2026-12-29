@@ -28,8 +28,10 @@ generate-hardware:
 	@sudo nixos-generate-config --show-hardware-config > $(HARDWARE_FILE)
 	@echo "Hardware configuration saved to $(HARDWARE_FILE)"
 
+DEADNIX_EXCLUDES ?= hosts/hardware-pc.nix hosts/hardware-fx516.nix hosts/hardware-notebook.nix hosts/hardware-server.nix
+
 fmt:
-	nix-shell -p nixfmt --command 'nixfmt .'
+	nix-shell -p nixfmt deadnix --command 'nixfmt . && deadnix --edit . --exclude $(DEADNIX_EXCLUDES)'
 
 gate-matrix:
 	@python3 modules/jcode/gate-matrix.py
@@ -49,7 +51,19 @@ cleanup: boot
 optimise:
 	nix-store --optimise
 
-.PHONY: dump gate-matrix routes-check bootstrap-livecd
+.PHONY: test lint dump gate-matrix routes-check bootstrap-livecd
+
+test:
+	@bun test modules/omp
+	@nix run nixpkgs#lua5_4 -- modules/maki/tests/commit_gate_test.lua
+	@nix run nixpkgs#lua5_4 -- modules/maki/tests/snapcompact_test.lua
+	@bash modules/tmux/test-naming.sh
+	@python3 modules/monitoring/openwrt-murmur-collector-test.py
+	@python3 .omp/nix-control-mcp/routes_test.py
+
+lint:
+	@nix run nixpkgs#deadnix -- -f . --exclude $(DEADNIX_EXCLUDES)
+	@nix run nixpkgs#statix -- check .
 dump:
 	@{ \
 		echo "=== START PROJECT CODE DUMP ==="; \

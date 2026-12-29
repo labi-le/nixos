@@ -1,4 +1,4 @@
-{ lib, pkgs, ... }:
+_:
 
 {
   boot.kernelParams = [

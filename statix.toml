@@ -1,0 +1,10 @@
+disabled = ["repeated_keys"]
+ignore = [
+  ".direnv",
+  ".worktrees",
+  "hosts/hardware-pc.nix",
+  "hosts/hardware-fx516.nix",
+  "hosts/hardware-notebook.nix",
+  "hosts/hardware-server.nix",
+  "modules/awg/compose.nix",
+]

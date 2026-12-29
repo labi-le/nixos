@@ -21,10 +21,7 @@ let
 
   priceOf =
     group:
-    if prices.models ? ${group.name} then
-      prices.models.${group.name}
-    else
-      throw "modules/litellm/models/prices.json carries no entry for ${group.name}; sync-prices.py owns that file";
+    prices.models.${group.name} or (throw "modules/litellm/models/prices.json carries no entry for ${group.name}; sync-prices.py owns that file");
 
   withPrices =
     group:
@@ -82,7 +79,7 @@ let
         ]
       then
         {
-          mode = group.mode;
+          inherit (group) mode;
           cooldown_time = 0;
         }
         // lib.optionalAttrs ((group.mode or null) == "audio_speech") {

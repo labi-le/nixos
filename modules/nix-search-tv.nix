@@ -1,14 +1,8 @@
 { pkgs, ... }:
 {
   environment.systemPackages = with pkgs; [
-    (buildEnv {
-      name = "nix-search-tv-with-fzf";
-      paths = [
-        nix-search-tv
-        fzf
-      ];
-      pathsToLink = [ "/bin" ];
-    })
+    nix-search-tv
+    fzf
   ];
 
   environment.interactiveShellInit = ''

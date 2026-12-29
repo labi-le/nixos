@@ -7,8 +7,6 @@
   ];
   environment.systemPackages = with pkgs; [ bolt ];
 
-  services = {
-    hardware.bolt.enable = true;
-  };
+  services.hardware.bolt.enable = true;
 
 }

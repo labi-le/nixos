@@ -34,7 +34,7 @@ let
     sources.${stdenv.hostPlatform.system}
       or (throw "Unsupported system for omp release binary: ${stdenv.hostPlatform.system}");
 in
-stdenv.mkDerivation (finalAttrs: {
+stdenv.mkDerivation (_finalAttrs: {
   pname = "omp";
   inherit version;
 

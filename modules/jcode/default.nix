@@ -17,7 +17,7 @@ let
   hooks = import ./hooks.nix { inherit pkgs; };
   providerEnv = import ./provider-env.nix {
     inherit pkgs configDir userName;
-    group = userCfg.group;
+    inherit (userCfg) group;
   };
 
   extensionHooks = config.jcode.extensions.hooks;

@@ -214,8 +214,9 @@ CC BY 4.0 for Silver with attribution in `pkgs/snapcompact-render/NOTICE`.
 - Renderer: `cargo test` in `pkgs/snapcompact-render`, 20 tests covering word
   wrap, pagination, Cyrillic, CJK fallback, `max_frames`, manifest and PNG
   output; `nix build` of the package through the overlay.
-- Plugin: `nix run nixpkgs#lua5_1 -- modules/maki/tests/snapcompact_test.lua`,
-  37 tests with a stubbed `maki`, covering the manual command, slot
+- Plugin: `make test` runs `snapcompact_test.lua` and `commit_gate_test.lua`
+  under `lua5_4` (the commit gate uses `utf8`, absent from Lua 5.1); 37 tests
+  with a stubbed `maki`, covering the manual command, slot
   registration, auto and overflow replacement, the vision gate, empty archive,
   budget fallback and renderer fallback.
 - Integration: `make switch`, then run a TUI session until automatic compaction

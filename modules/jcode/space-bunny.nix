@@ -1,7 +1,6 @@
 {
   config,
   lib,
-  pkgs,
   ...
 }:
 
@@ -64,7 +63,7 @@ in
       api_key_env = "OPENCODE_GO_API_KEY";
       default_model = "space-bunny-free";
       supports_reasoning_effort = true;
-      models = models;
+      inherit models;
     };
   };
 }

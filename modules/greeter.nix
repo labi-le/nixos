@@ -18,11 +18,10 @@ let
       providedSessions = [ "sway" ];
     };
 in
+{
+  mySystem.user.autologin = true;
 
- {
-   mySystem.user.autologin = true;
-
-   services.displayManager = {
+  services.displayManager = {
     sessionPackages = [ swaySession ];
 
     ly = {

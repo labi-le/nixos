@@ -31,7 +31,7 @@ with lib;
       default =
         pos:
         let
-          found = filterAttrs (n: v: v.position == pos) config.monitors;
+          found = filterAttrs (_n: v: v.position == pos) config.monitors;
           names = attrNames found;
           allNames = attrNames config.monitors;
         in

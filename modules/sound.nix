@@ -68,7 +68,7 @@ in
 
     services.actkbd =
       let
-        alsa-utils = pkgs.alsa-utils;
+        inherit (pkgs) alsa-utils;
         volumeStep = "1%";
       in
       {
