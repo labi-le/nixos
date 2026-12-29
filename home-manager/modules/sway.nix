@@ -108,9 +108,6 @@ in
           always = true;
         }
         {
-          command = "${pkgs.swaybg}/bin/swaybg -i ~/Pictures/bryan-goff-f7YQo-eYHdM-unsplash.jpg";
-        }
-        {
           command = "${idlePower}";
         }
         {
