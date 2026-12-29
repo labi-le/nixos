@@ -28,8 +28,10 @@ generate-hardware:
 	@sudo nixos-generate-config --show-hardware-config > $(HARDWARE_FILE)
 	@echo "Hardware configuration saved to $(HARDWARE_FILE)"
 
+DEADNIX_EXCLUDES ?= hosts/hardware-pc.nix hosts/hardware-fx516.nix hosts/hardware-notebook.nix hosts/hardware-server.nix
+
 fmt:
-	nix-shell -p nixfmt deadnix --command 'nixfmt . && deadnix --edit modules hosts/configuration.nix hosts/configuration-fx516.nix hosts/configuration-notebook.nix hosts/configuration-server.nix home-manager pkgs flake.nix overlays.nix settings.nix agenix-rules.nix disko.nix shell.nix'
+	nix-shell -p nixfmt deadnix --command 'nixfmt . && deadnix --edit . --exclude $(DEADNIX_EXCLUDES)'
 
 gate-matrix:
 	@python3 modules/jcode/gate-matrix.py
@@ -60,7 +62,7 @@ test:
 	@python3 .omp/nix-control-mcp/routes_test.py
 
 lint:
-	@nix run nixpkgs#deadnix -- -f modules hosts/configuration.nix hosts/configuration-fx516.nix hosts/configuration-notebook.nix hosts/configuration-server.nix home-manager pkgs flake.nix overlays.nix settings.nix agenix-rules.nix disko.nix shell.nix
+	@nix run nixpkgs#deadnix -- -f . --exclude $(DEADNIX_EXCLUDES)
 	@nix run nixpkgs#statix -- check .
 dump:
 	@{ \
