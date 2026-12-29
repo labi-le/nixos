@@ -232,7 +232,7 @@ hosts = ["pc", "fx516", "notebook", "server"]
 group = "System Modules"
 task = "Neovim completion"
 note = "Plugin component files"
-paths = ["modules/nixvim/cmp.nix", "modules/nixvim/blink.nix"]
+paths = ["modules/nixvim/cmp.nix"]
 hosts = ["pc", "fx516", "notebook", "server"]
 
 [[route]]
@@ -1129,12 +1129,6 @@ hosts = ["server"]
 group = "Cross-Cutting Tasks"
 task = "Project context generator"
 paths = ["pkgs/generate-context.nix"]
-hosts = ["pc", "fx516", "notebook", "server"]
-
-[[route]]
-group = "Cross-Cutting Tasks"
-task = "EA App overlay disable"
-paths = ["pkgs/ea-disable-overlay.nix"]
 hosts = ["pc", "fx516", "notebook", "server"]
 
 [[route]]

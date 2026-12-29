@@ -13,7 +13,6 @@
     deal.url = "github:labi-le/deal";
     chaotic.url = "github:chaotic-cx/nyx/nyxpkgs-unstable";
     ayugram-desktop.url = "github:ndfined-crp/ayugram-desktop";
-    flake-utils.url = "github:numtide/flake-utils";
     musnix.url = "github:musnix/musnix";
 
     ide.url = "path:./modules/ide";

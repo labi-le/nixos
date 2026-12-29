@@ -2,7 +2,7 @@
 
 All config is `programs.nixvim.*` (the `nixvim` flake input), NOT raw Neovim/Lua files.
 `default.nix` → `imports [ ./plugins.nix ./keymaps.nix ]`; `plugins.nix` aggregates the component files
-(barbar/telescope/cmp/blink/lsp/conform/dap).
+(barbar/telescope/cmp/lsp/conform/dap).
 
 ## How to add
 

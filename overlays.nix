@@ -92,7 +92,6 @@ final: prev: {
   });
 
   getmyip = prev.callPackage ./pkgs/getmyip.nix { };
-  ea-disable-overlay = prev.callPackage ./pkgs/ea-disable-overlay.nix { };
   generate-context = prev.callPackage ./pkgs/generate-context.nix { };
   tmux-session-switcher = prev.callPackage ./pkgs/tmux-session-switcher.nix { };
   openrgb-profile = prev.callPackage ./pkgs/openrgb-profile.nix { };
