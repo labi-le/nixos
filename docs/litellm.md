@@ -1213,7 +1213,8 @@ Two upstreams, both pull-based, so the series stay fresh without traffic:
   `secrets/opencode-go-pool-env.age`; the usage API exposes no account identity,
   so the mapping is explicit and an account without one keeps its index as the
   label. Add a line per account with
-  `sudo agenix -e secrets/opencode-go-pool-env.age`; the exporter reads the
+  `EDITOR=nvim agenix -e secrets/opencode-go-pool-env.age -i ~/.ssh/age_pq_identity`;
+  the exporter reads the
   decrypted file on its next five-minute run and the dashboard legends follow.
 - `GET https://chatgpt.com/backend-api/wham/usage` — the endpoint the Codex CLI
   itself polls — with the stored access token and `chatgpt-account-id`:

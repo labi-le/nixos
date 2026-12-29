@@ -1,10 +1,9 @@
 let
-  notebook = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPozMe3Gt6UIj00f/PD/vpWGnJvoF1N77GoQjeyBvZCE root@notebook";
-  pc = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMmj4DhtDs5bZhqTK6NiolqRgNCnGWyxty4LRixuU77Z labile@pc";
-  server = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIrOmpc2RqBzvSgNAIr2FFQzteuHu9JsnSocX7tFnYPA labile@server";
+  readKey = name: builtins.head (builtins.split "\n" (builtins.readFile ./age-keys/${name}.pub));
+  pc = readKey "pc";
+  server = readKey "server";
 
   all = [
-    notebook
     pc
     server
   ];
@@ -37,28 +36,13 @@ in
   "secrets/cache-push-key.age".publicKeys = all;
   "secrets/nix-access-tokens.age".publicKeys = all;
 
-  "secrets/work/gitlab-work.age".publicKeys = [
-    pc
-    notebook
-  ];
-  "secrets/work/grafana-mcp.age".publicKeys = [
-    pc
-    notebook
-  ];
-  "secrets/work/google-docs-mcp.age".publicKeys = [
-    pc
-    notebook
-  ];
-  "secrets/work/jira-mcp.age".publicKeys = [
-    pc
-    notebook
-  ];
+  "secrets/work/gitlab-work.age".publicKeys = [ pc ];
+  "secrets/work/grafana-mcp.age".publicKeys = [ pc ];
+  "secrets/work/google-docs-mcp.age".publicKeys = [ pc ];
+  "secrets/work/jira-mcp.age".publicKeys = [ pc ];
   "secrets/mcp/telegram-mcp.age".publicKeys = [ server ];
 
-  "secrets/work/portainer-mcp.age".publicKeys = [
-    pc
-    notebook
-  ];
+  "secrets/work/portainer-mcp.age".publicKeys = [ pc ];
 
   "secrets/buer-env.age".publicKeys = [ server ];
   "secrets/pr-review-env.age".publicKeys = [ server ];

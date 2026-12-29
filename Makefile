@@ -76,23 +76,24 @@ dump:
 
 agenix-rekey:
 	@echo "Rekeying agenix secrets accessible from $(HOSTNAME)..."
-	@failed=0; \
-	for secret in $$(find secrets -name '*.age' -type f ! -path 'secrets/keys/*'); do \
-		output=$$(agenix -r -i /etc/ssh/ssh_host_ed25519_key "$$secret" 2>&1); \
-		status=$$?; \
-		if [ "$$status" -eq 0 ]; then \
-			echo "Rekeyed $$secret"; \
-		elif echo "$$output" | grep -q "no identity matched"; then \
+	@sudo -v || exit 1; \
+	AGENIX=$$(command -v agenix); \
+	AGE=$$(command -v age); \
+	failed=0; \
+	for secret in $$(find secrets -name '*.age' -type f ! -path 'secrets/keys/*' | sort); do \
+		if ! sudo "$$AGE" -d -i /etc/ssh/ssh_host_ed25519_key "$$secret" >/dev/null 2>&1; then \
 			echo "Skipping $$secret (not accessible from $(HOSTNAME))"; \
+			continue; \
+		fi; \
+		if sudo env EDITOR=: "$$AGENIX" -e "$$secret" -i /etc/ssh/ssh_host_ed25519_key; then \
+			sudo chown "$$(id -u):$$(id -g)" "$$secret"; \
+			echo "Rekeyed $$secret"; \
 		else \
 			failed=1; \
 			echo "$$secret:" >&2; \
-			echo "$$output" >&2; \
 		fi; \
 	done; \
-	if [ "$$failed" -ne 0 ]; then \
-		exit 1; \
-	fi
+	exit $$failed
 
 
 restore-keys:
@@ -111,6 +112,13 @@ restore-keys:
 	@sudo chmod 600 /etc/ssh/ssh_host_ed25519_key
 	@sudo chmod 644 /etc/ssh/ssh_host_ed25519_key.pub
 	@sudo chown root:root /etc/ssh/ssh_host_ed25519_key*
+	@if [ -f "secrets/keys/$(HOSTNAME)_age_pq_identity.age" ]; then \
+		mkdir -p "$$HOME/.ssh"; \
+		chmod 700 "$$HOME/.ssh"; \
+		age -d "secrets/keys/$(HOSTNAME)_age_pq_identity.age" > "$$HOME/.ssh/age_pq_identity"; \
+		chmod 600 "$$HOME/.ssh/age_pq_identity"; \
+		echo "age pq identity restored for $(HOSTNAME)"; \
+	fi
 	@echo "key restored for $(HOSTNAME)"
 
 backup-keys:
@@ -122,6 +130,10 @@ backup-keys:
 	@mkdir -p secrets/keys
 	@sudo cat /etc/ssh/ssh_host_ed25519_key | age -p > secrets/keys/$(HOSTNAME)_ssh_host_ed25519_key.age
 	@echo "key for $(HOSTNAME) encrypted and saved"
+	@if [ -f "$$HOME/.ssh/age_pq_identity" ]; then \
+		age -p < "$$HOME/.ssh/age_pq_identity" > secrets/keys/$(HOSTNAME)_age_pq_identity.age; \
+		echo "age pq identity for $(HOSTNAME) encrypted and saved"; \
+	fi
 	@echo "commit: git add secrets/keys/ && git commit -m 'Backup key for $(HOSTNAME)'"
 
 backup-root-keys:
@@ -179,6 +191,18 @@ bootstrap-livecd:
 	@sudo install -m 0600 -o 0 -g 0 /tmp/bootstrap_ssh_key /root/.ssh/id_ed25519
 	@sudo install -m 0644 -o 0 -g 0 /tmp/bootstrap_ssh_key.pub /root/.ssh/id_ed25519.pub
 	@rm -f /tmp/bootstrap_ssh_key /tmp/bootstrap_ssh_key.pub
+	@if [ ! -f "secrets/keys/$(HOST)_age_pq_identity.age" ]; then \
+		echo "age pq identity not found: secrets/keys/$(HOST)_age_pq_identity.age"; \
+		exit 1; \
+	fi
+	@if ! age -d "secrets/keys/$(HOST)_age_pq_identity.age" > /tmp/bootstrap_age_pq_identity; then \
+		rm -f /tmp/bootstrap_age_pq_identity; \
+		exit 1; \
+	fi
+	@chmod 600 /tmp/bootstrap_age_pq_identity
+	@sudo install -d -m 0700 -o 1000 -g 100 "$(ROOT)/home/labile/.ssh"
+	@sudo install -m 0600 -o 1000 -g 100 /tmp/bootstrap_age_pq_identity "$(ROOT)/home/labile/.ssh/age_pq_identity"
+	@rm -f /tmp/bootstrap_age_pq_identity
 	@echo "Generating hosts/hardware-$(HOST).nix from $(ROOT)..."
 	@sudo nixos-generate-config --root "$(ROOT)" --show-hardware-config > "hosts/hardware-$(HOST).nix"
 	@sudo chown -R 1000:100 "$(ROOT)/home/labile"

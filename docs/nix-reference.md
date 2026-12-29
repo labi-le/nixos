@@ -88,12 +88,28 @@ current directory or any parent, so run it inside the repository.
 ### Edit A Secret
 
 ```bash
-sudo EDITOR=nvim agenix -e secrets/work/gitlab-work.age -i /etc/ssh/ssh_host_ed25519_key
+EDITOR=nvim agenix -e secrets/work/gitlab-work.age -i ~/.ssh/age_pq_identity
 ```
 
-The identity must match a recipient in `agenix-rules.nix`. Recipients on `pc`
-and `notebook` are ed25519 keys, so `/etc/ssh/ssh_host_rsa_key` cannot open
-them; `age` fails with `no identity matched any of the recipients`.
+Recipients in `agenix-rules.nix` are post-quantum public keys `age1pq1...`,
+stored in `age-keys/<host>.pub` and read with `builtins.readFile`. `pc` and
+`server` keep their age identity at `~/.ssh/age_pq_identity`, and
+`age.identityPaths` in `modules/base.nix` lists that path on both hosts so
+system activation decrypts with it. `age` refuses to mix post-quantum and SSH
+recipients in one file, so a secret's recipient list flips from SSH host keys
+to `age1pq1...` keys in one rekey. `agenix -c` in 0.18.0 rejects post-quantum
+recipients with `cannot check non-SSH recipient`.
+
+Rekey every secret readable from the current host after changing
+`agenix-rules.nix`: `make agenix-rekey` decrypts with
+`/etc/ssh/ssh_host_ed25519_key` and encrypts to the recipients in the rules.
+Secrets that cannot be decrypted on the current host are skipped.
+
+`make backup-keys` stores `~/.ssh/age_pq_identity` passphrase-encrypted at
+`secrets/keys/<host>_age_pq_identity.age` (`age -p` is post-quantum safe).
+`make restore-keys` restores it to `~/.ssh/age_pq_identity`, and
+`make bootstrap-livecd` installs it into a fresh system root. A host loses
+decryption for its secrets when this file is lost and no backup exists.
 
 ### Encrypt A Secret
 

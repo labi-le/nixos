@@ -3,7 +3,7 @@ import os
 import threading
 from pathlib import Path
 
-from config import AGE, HOST_KEY_PUB, REPO, SECRETS_DIR, SECRETS_RULES
+from config import AGE, AGE_KEYGEN, HOST_KEY_PUB, REPO, SECRETS_DIR, SECRETS_RULES
 from pane import run_in_pane
 from protocol import ToolError
 from shell import nix_noise, run_split
@@ -41,6 +41,18 @@ def local_identities():
             )
         except OSError:
             pass
+    pq_identity = Path.home() / ".ssh" / "age_pq_identity"
+    if pq_identity.exists():
+        code, out, _ = run_split([AGE_KEYGEN, "-y", str(pq_identity)], timeout=30)
+        public = out.strip()
+        if code == 0 and public:
+            found.append(
+                {
+                    "identity": str(pq_identity),
+                    "material": public,
+                    "needs_root": False,
+                }
+            )
     for pub in sorted((Path.home() / ".ssh").glob("*.pub")):
         private = pub.with_suffix("")
         if not private.exists():

@@ -1,4 +1,4 @@
-{ config, user, ... }:
+{ config, user, lib, ... }:
 {
   imports = [
     ./boot.nix
@@ -36,6 +36,7 @@
   age.identityPaths = [
     "/etc/ssh/ssh_host_rsa_key"
     "/etc/ssh/ssh_host_ed25519_key"
-    "${config.users.users.${user.name}.home}/.ssh/id_ed25519"
+  ] ++ lib.optionals (builtins.elem config.networking.hostName [ "pc" "server" ]) [
+    "${config.users.users.${user.name}.home}/.ssh/age_pq_identity"
   ];
 }

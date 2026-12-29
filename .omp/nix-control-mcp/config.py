@@ -10,6 +10,7 @@ LOCK = REPO / "flake.lock"
 SECRETS_RULES = REPO / "agenix-rules.nix"
 SECRETS_DIR = REPO / "secrets"
 AGE = "/run/current-system/sw/bin/age"
+AGE_KEYGEN = "/run/current-system/sw/bin/age-keygen"
 HOST_KEY_PUB = Path("/etc/ssh/ssh_host_ed25519_key.pub")
 SUDO_PANE = os.environ.get("NIX_CONTROL_SUDO_PANE") or "nix-control"
 HOSTS = ("pc", "fx516", "notebook", "server")

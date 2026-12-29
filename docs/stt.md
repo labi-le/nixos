@@ -134,10 +134,10 @@ in 0.379 s and 71 s in 3.10 s on CPU, and the warm ROCm batch did 0.162 s and
 - `ss -ltnp | grep ':8098'` → `0.0.0.0:8098` owned by `naberius`. A
   `127.0.0.1:8098` listener means litellm will time out on
   `host.docker.internal`.
-- `sudo age -d -i /etc/ssh/ssh_host_ed25519_key secrets/naberius-env.age` from
-  the repo root → `NABERIUS_API_KEY=…`. Running `age -d` with a user key fails
-  with `no identity matched` and looks like a corrupt file; the secret is
-  encrypted to the server host key only.
+- `age -d -i ~/.ssh/age_pq_identity secrets/naberius-env.age` from the repo
+  root on `server` → `NABERIUS_API_KEY=…`. The secret is encrypted to the
+  server post-quantum key only, so on another host `age -d` fails with
+  `no identity matched` and looks like a corrupt file.
 - Direct batch:
   `curl -s http://127.0.0.1:8098/v1/audio/transcriptions -H "Authorization:
   Bearer $KEY" -F file=@x.wav -F model=naberius` → `{"text":"…"}`. `401` is a
