@@ -114,6 +114,14 @@ let
             };
           };
         };
+        qwen35 = {
+          baseUrl = "http://pc:8197/v1";
+          api = "openai-completions";
+          auth = "none";
+          discovery = {
+            type = "openai-models-list";
+          };
+        };
       };
     }
   );
