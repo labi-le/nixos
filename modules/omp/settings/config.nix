@@ -14,7 +14,6 @@ let
     modelRoles.dictation =
       if config.age.secrets ? llm-labile-env then "llm-labile/gigaam-v4" else "local/whisper-small";
     composer.tokenRate = true;
-    steeringTarget = "aside";
     tools = {
       commands = true;
       commandDocs = "catalog";
