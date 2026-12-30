@@ -181,8 +181,7 @@ in
   systemd.timers.litellm-byesu-rosters = {
     wantedBy = [ "timers.target" ];
     timerConfig = {
-      OnCalendar = "daily";
-      RandomizedDelaySec = "30min";
+      OnCalendar = "*:0/15";
       Persistent = true;
     };
   };

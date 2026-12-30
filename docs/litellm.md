@@ -835,12 +835,16 @@ alongside chat models.
 The whole byesu roster is one Model Access Group, `byesu`, with no hand-kept
 list behind it. `modules/litellm/byesu-rosters.py` reads
 `https://ru.byesu.com/v1/models` with the `BYESU_API_KEY` from
-`secrets/byesu-env.age`, writes the 92 ids to `/tmp/litellm/byesu-models.json`,
-and `runtime-config.py` renders one deployment per id with
+`secrets/byesu-env.age`, writes the live ids to
+`/tmp/litellm/byesu-models.json`, and `runtime-config.py` renders one deployment
+per id with
 `model_info.access_groups = ["byesu"]` at container start. The unit
-`litellm-byesu-rosters` runs before `docker-litellm` and repeats daily on
-`litellm-byesu-rosters.timer`; a roster change needs no rebuild, only the
-restart the script performs after rewriting the snapshot.
+`litellm-byesu-rosters` runs before `docker-litellm` and repeats every 15
+minutes on `litellm-byesu-rosters.timer`; a roster change needs no rebuild,
+only the restart the script performs after rewriting the snapshot. The
+quarter-hour cadence exists because byesu changed its roster several times on
+2026-12-30 (100, 91, 82 and 97 ids), and a daily refresh left removed ids
+answering upstream `503 No available channel` until the next run.
 
 Two things the roster forces. Four ids already name a group served by another
 provider (`deepseek-v4.1-flash`, `gpt-6-astra`, `gpt-6-luna`,
@@ -1484,15 +1488,17 @@ and host timings for it live in `docs/routes-notes.md` § gigaam.
 - The byesu roster is rendered: `docker exec litellm python3 -c 'import
   yaml,collections; ml=yaml.safe_load(open("/tmp/litellm-config.yaml"))["model_list"];
   print(len({d["model_name"] for d in ml if (d["model_info"] or {}).get("access_groups")==["byesu"]}))'`
-  → the id count in `/tmp/litellm/byesu-models.json` (92 on 2026-12-17). Zero
+  → the id count in `/tmp/litellm/byesu-models.json` (97 on 2026-12-30). Zero
   means `runtime-config.py` did not find the snapshot, and a count below the
   snapshot's means the name-collision prefix (`byesu-<id>`) is no longer unique.
   `systemctl status litellm-byesu-rosters` names the last run; a failed unit
   means byesu answered nothing or the verification restart did not come up.
+  `systemctl list-timers litellm-byesu-rosters.timer` → a next run within 15
+  minutes; a daily schedule or hours away means the cadence reverted.
   `docker exec litellm python3 -c 'import yaml; ml=yaml.safe_load(open("/tmp/litellm-config.yaml"))["model_list"];
   print(sum(1 for d in ml if (d["litellm_params"] or {}).get("api_base")=="https://ru.byesu.com/v1"))'`
-  → 92, and a second render adds none, because deduplication keys on the
-  upstream id under that `api_base`.
+  → the same count, and a second render adds none, because deduplication keys
+  on the upstream id under that `api_base`.
 - Provider limits are published:
   `cat /var/lib/prometheus-node-textfile-collector/litellm-provider-limits.prom`
   → seven pool accounts with three windows each, then the Codex block;
