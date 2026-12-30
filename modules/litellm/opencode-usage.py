@@ -133,6 +133,15 @@ def affinity_counters():
         return {}
 
 
+def publish_deployment_usage(usage_by_deployment, active_ids):
+    try:
+        from pool_affinity import update_deployment_usage
+
+        update_deployment_usage(usage_by_deployment, active_ids=active_ids)
+    except Exception:
+        pass
+
+
 def key_info_for(token):
     if not token:
         return {}
@@ -214,7 +223,13 @@ async def sync_once():
     model_ids = model_ids_by_key()
     if not model_ids:
         return
+    active_ids = [
+        model_id
+        for key_model_ids in model_ids.values()
+        for model_id in key_model_ids
+    ]
     accounts = []
+    usage_by_deployment = {}
     async with httpx.AsyncClient(timeout=10) as client:
         for key in keys.values():
             key_model_ids = model_ids.get(key) or []
@@ -236,6 +251,17 @@ async def sync_once():
                         cooldown_time=COOLDOWN_SECONDS,
                     )
             windows = {window: usage.get(window) or {} for window in WINDOWS}
+            window_percents = {
+                window: (
+                    windows[window].get("percent")
+                    if isinstance(windows[window], dict)
+                    else 0
+                )
+                for window in WINDOWS
+            }
+            for model_id in key_model_ids:
+                usage_by_deployment[model_id] = window_percents
             accounts.append({"limited": limited, "windows": windows})
+    publish_deployment_usage(usage_by_deployment, active_ids)
     if accounts:
         _snapshot = build_snapshot(accounts)

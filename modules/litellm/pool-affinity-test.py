@@ -40,7 +40,24 @@ def _install_stub():
     litellm = types.ModuleType("litellm")
     integrations = types.ModuleType("litellm.integrations")
     custom_logger = types.ModuleType("litellm.integrations.custom_logger")
+    proxy = types.ModuleType("litellm.proxy")
+    proxy_server = types.ModuleType("litellm.proxy.proxy_server")
+    httpx = types.ModuleType("httpx")
     custom_logger.CustomLogger = CustomLogger
+    proxy_server.llm_router = None
+    proxy_server.app = None
+
+    class AsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+    httpx.AsyncClient = AsyncClient
 
     class LoggingCallbackManager:
         def __init__(self):
@@ -52,10 +69,15 @@ def _install_stub():
     litellm.logging_callback_manager = LoggingCallbackManager()
     litellm.Router = FakeRouter
     litellm.integrations = integrations
+    litellm.proxy = proxy
+    proxy.proxy_server = proxy_server
     integrations.custom_logger = custom_logger
     sys.modules["litellm"] = litellm
     sys.modules["litellm.integrations"] = integrations
     sys.modules["litellm.integrations.custom_logger"] = custom_logger
+    sys.modules["litellm.proxy"] = proxy
+    sys.modules["litellm.proxy.proxy_server"] = proxy_server
+    sys.modules.setdefault("httpx", httpx)
     return litellm
 
 
@@ -70,6 +92,7 @@ def _load(name, filename):
 LITELLM = _install_stub()
 OPENCODE_SESSION = _load("opencode_session", "opencode-session.py")
 POOL_AFFINITY = _load("pool_affinity", "pool-affinity.py")
+OPENCODE_USAGE = _load("opencode_go_usage", "opencode-usage.py")
 
 
 def _pool_deployment(model_id, key="k1"):
@@ -306,6 +329,8 @@ class PoolAffinityTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         POOL_AFFINITY.counters.update({"hit": 0, "miss": 0, "rebind": 0})
         POOL_AFFINITY._pins.clear()
+        if hasattr(POOL_AFFINITY, "_usage_by_deployment"):
+            POOL_AFFINITY._usage_by_deployment.clear()
         self.router = FakeRouter(
             [_pool_deployment("d1"), _pool_deployment("d2", "k2"), _pool_deployment("d3", "k3")]
         )
@@ -427,6 +452,184 @@ class PoolAffinityTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotEqual(dep["model_info"]["id"], "d2")
         self.assertEqual(POOL_AFFINITY.counters["hit"], 0)
         self.assertEqual(POOL_AFFINITY.counters["rebind"], 1)
+
+    async def test_new_session_prefers_lowest_quota_and_stays_pinned(self):
+        POOL_AFFINITY.update_deployment_usage(
+            {
+                "d1": {"rolling": 10, "weekly": 36, "monthly": 30},
+                "d2": {"rolling": 2, "weekly": 20, "monthly": 10},
+                "d3": {"rolling": 0, "weekly": 4, "monthly": 2},
+            }
+        )
+        candidates = await self.router.async_get_healthy_deployments(
+            "opencode-go-pool", self._rk(session="s-quota")
+        )
+        self.assertEqual([d["model_info"]["id"] for d in candidates], ["d3"])
+        first = await self._available(self._rk(session="s-quota"))
+        self.assertEqual(first["model_info"]["id"], "d3")
+        POOL_AFFINITY.update_deployment_usage(
+            {
+                "d1": {"rolling": 0, "weekly": 1, "monthly": 1},
+                "d2": {"rolling": 0, "weekly": 1, "monthly": 1},
+                "d3": {"rolling": 40, "weekly": 50, "monthly": 50},
+            }
+        )
+        second = await self._available(self._rk(session="s-quota"))
+        self.assertEqual(second["model_info"]["id"], "d3")
+        self.assertEqual(POOL_AFFINITY.counters["hit"], 1)
+
+    async def test_near_tied_accounts_stay_in_shuffle_band_while_heavy_excluded(self):
+        POOL_AFFINITY.update_deployment_usage(
+            {
+                "d1": {"rolling": 0, "weekly": 36, "monthly": 30},
+                "d2": {"rolling": 0, "weekly": 6, "monthly": 3},
+                "d3": {"rolling": 0, "weekly": 4, "monthly": 2},
+            }
+        )
+        candidates = await self.router.async_get_healthy_deployments(
+            "opencode-go-pool", self._rk(session="s-band")
+        )
+        self.assertEqual([d["model_info"]["id"] for d in candidates], ["d3", "d2"])
+
+    async def test_active_pins_spread_concurrent_sessions_across_equal_accounts(self):
+        POOL_AFFINITY.update_deployment_usage(
+            {
+                "d1": {"rolling": 0, "weekly": 4, "monthly": 2},
+                "d2": {"rolling": 0, "weekly": 4, "monthly": 2},
+                "d3": {"rolling": 0, "weekly": 4, "monthly": 2},
+            }
+        )
+        c1 = await self.router.async_get_healthy_deployments(
+            "opencode-go-pool", self._rk(session="s1")
+        )
+        self.assertEqual([d["model_info"]["id"] for d in c1], ["d1", "d2", "d3"])
+        p1 = await self._available(self._rk(session="s1"))
+        c2 = await self.router.async_get_healthy_deployments(
+            "opencode-go-pool", self._rk(session="s2")
+        )
+        self.assertEqual([d["model_info"]["id"] for d in c2], ["d2", "d3"])
+        p2 = await self._available(self._rk(session="s2"))
+        c3 = await self.router.async_get_healthy_deployments(
+            "opencode-go-pool", self._rk(session="s3")
+        )
+        self.assertEqual([d["model_info"]["id"] for d in c3], ["d3"])
+        p3 = await self._available(self._rk(session="s3"))
+        self.assertEqual(
+            {p1["model_info"]["id"], p2["model_info"]["id"], p3["model_info"]["id"]},
+            {"d1", "d2", "d3"},
+        )
+
+    async def test_expired_pins_do_not_penalize_deployment_score(self):
+        clock = [1000.0]
+        fake_time = types.SimpleNamespace(monotonic=lambda: clock[0])
+        POOL_AFFINITY.update_deployment_usage(
+            {
+                "d1": {"rolling": 0, "weekly": 2, "monthly": 2},
+                "d2": {"rolling": 0, "weekly": 10, "monthly": 10},
+                "d3": {"rolling": 0, "weekly": 12, "monthly": 12},
+            }
+        )
+        with mock.patch.object(POOL_AFFINITY, "time", fake_time):
+            first = await self._available(self._rk(session="s-old"))
+            self.assertEqual(first["model_info"]["id"], "d1")
+            clock[0] += POOL_AFFINITY.AFFINITY_TTL_SECONDS + 1
+            after_expiry = await self._available(self._rk(session="s-new"))
+            self.assertEqual(after_expiry["model_info"]["id"], "d1")
+
+    async def test_failover_rebind_selects_least_loaded_remaining_deployment(self):
+        first = await self._available(self._rk(session="s-rebind"))
+        self.assertEqual(first["model_info"]["id"], "d1")
+        POOL_AFFINITY.update_deployment_usage(
+            {
+                "d1": {"rolling": 0, "weekly": 2, "monthly": 2},
+                "d2": {"rolling": 15, "weekly": 40, "monthly": 35},
+                "d3": {"rolling": 0, "weekly": 3, "monthly": 2},
+            }
+        )
+        failing = self._rk(session="s-rebind")
+        failing["_excluded_deployment_ids"] = ["d1"]
+        second = await self._available(failing)
+        self.assertEqual(second["model_info"]["id"], "d3")
+        self.assertEqual(POOL_AFFINITY.counters["rebind"], 1)
+        third = await self._available(self._rk(session="s-rebind"))
+        self.assertEqual(third["model_info"]["id"], "d3")
+        self.assertEqual(POOL_AFFINITY.counters["hit"], 1)
+
+    async def test_usage_sync_publishes_loads_and_preserves_transient_failures(self):
+        cooldowns = []
+
+        class CooldownCache:
+            def add_deployment_to_cooldown(self, **kwargs):
+                cooldowns.append(kwargs["model_id"])
+
+        free_dep = {
+            "model_name": "free-pool",
+            "model_info": {"id": "f3", "opencode_usage_metered": False},
+            "litellm_params": {"model": "openai/free", "api_key": "k3"},
+        }
+        fake_llm_router = types.SimpleNamespace(
+            model_list=[
+                _pool_deployment("d1", "k1"),
+                _pool_deployment("d2", "k2"),
+                _pool_deployment("d3", "k3"),
+                free_dep,
+            ],
+            cooldown_cache=CooldownCache(),
+        )
+        responses = {
+            "k1": {
+                "rolling": {"percent": 0, "status": "ok"},
+                "weekly": {"percent": 36, "status": "ok"},
+                "monthly": {"percent": 30, "status": "ok"},
+            },
+            "k2": {
+                "rolling": {"percent": 0, "status": "ok"},
+                "weekly": {"percent": 4, "status": "ok"},
+                "monthly": {"percent": 2, "status": "ok"},
+            },
+            "k3": {
+                "rolling": {"percent": 0, "status": "ok"},
+                "weekly": {"percent": 5, "status": "ok"},
+                "monthly": {"percent": 100, "status": "rate-limited"},
+            },
+        }
+
+        async def fake_fetch(_client, key):
+            value = responses[key]
+            if isinstance(value, Exception):
+                raise value
+            return value
+
+        env = {
+            "LITELLM_OPENCODE_GO_KEY_1": "k1",
+            "LITELLM_OPENCODE_GO_KEY_2": "k2",
+            "LITELLM_OPENCODE_GO_KEY_3": "k3",
+        }
+        self.router.cooldown_ids = {"d3"}
+        with (
+            mock.patch.dict(os.environ, env, clear=False),
+            mock.patch.object(LITELLM.proxy.proxy_server, "llm_router", fake_llm_router),
+            mock.patch.object(OPENCODE_USAGE, "fetch_usage", fake_fetch),
+        ):
+            await OPENCODE_USAGE.sync_once()
+            self.assertEqual(cooldowns, ["d3"])
+            chosen = await self._available(self._rk(session="s-sync-1"))
+            self.assertEqual(chosen["model_info"]["id"], "d2")
+
+            POOL_AFFINITY._pins.clear()
+            responses["k1"] = RuntimeError("upstream usage timeout")
+            responses["k2"] = {
+                "rolling": {"percent": 0, "status": "ok"},
+                "weekly": {"percent": 5, "status": "ok"},
+                "monthly": {"percent": 2, "status": "ok"},
+            }
+            await OPENCODE_USAGE.sync_once()
+            chosen_after_timeout = await self._available(self._rk(session="s-sync-2"))
+            self.assertEqual(chosen_after_timeout["model_info"]["id"], "d2")
+
+            fake_llm_router.model_list = [_pool_deployment("d2", "k2")]
+            await OPENCODE_USAGE.sync_once()
+            self.assertNotIn("d1", POOL_AFFINITY._usage_by_deployment)
 
 
 if __name__ == "__main__":

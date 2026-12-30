@@ -288,7 +288,9 @@ the candidate list and aborts failover. `modules/litellm/pool-affinity.py`
 patches `Router.async_get_healthy_deployments` and
 `Router._async_get_available_deployment` after cooldown and exclusion
 filtering, pinning `(model_group, caller, session_id)` for 600 s and rebinding
-on failover.
+on failover. On a miss or rebind it narrows candidates to the lowest-load band
+from per-deployment window percents published by `opencode-usage.py` plus
+active pin counts, while hits stay on the pinned deployment.
 
 The proxy's own response cache is deliberately off: `GET /cache/ping` answers
 `503 Cache not initialized. litellm.cache is None`, because an agent's prompts

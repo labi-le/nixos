@@ -6,6 +6,10 @@ from collections import OrderedDict
 POOL_SESSION_HEADER = "x-opencode-session"
 AFFINITY_TTL_SECONDS = 600.0
 MAX_PINS = 4096
+ROLLING_WEIGHT = 2.0
+LONG_WINDOW_WEIGHT = 0.5
+ACTIVE_PIN_WEIGHT = 3.0
+LOAD_BAND_SLACK = 2.0
 GENERATED_SESSION_KEYS = (
     "litellm_session_id_generated",
     "_litellm_session_id_generated",
@@ -14,6 +18,7 @@ GENERATED_SESSION_KEYS = (
 counters = {"hit": 0, "miss": 0, "rebind": 0}
 
 _pins = OrderedDict()
+_usage_by_deployment = {}
 _original_async_get_healthy_deployments = None
 _original_async_get_available_deployment = None
 
@@ -139,6 +144,68 @@ def _active_pin(key, now):
     return model_id
 
 
+def _percent(value):
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return max(0.0, float(value))
+    return 0.0
+
+
+def update_deployment_usage(usage_by_deployment, active_ids=None):
+    if isinstance(usage_by_deployment, dict):
+        for model_id, windows in usage_by_deployment.items():
+            if not model_id or not isinstance(windows, dict):
+                continue
+            _usage_by_deployment[str(model_id)] = {
+                "rolling": _percent(windows.get("rolling")),
+                "weekly": _percent(windows.get("weekly")),
+                "monthly": _percent(windows.get("monthly")),
+            }
+    if active_ids is not None:
+        keep = {str(model_id) for model_id in active_ids if model_id}
+        stale = [model_id for model_id in _usage_by_deployment if model_id not in keep]
+        for model_id in stale:
+            _usage_by_deployment.pop(model_id, None)
+
+
+def _active_pin_counts(now):
+    _evict(now)
+    counts = {}
+    for model_id, _ in _pins.values():
+        counts[model_id] = counts.get(model_id, 0) + 1
+    return counts
+
+
+def _deployment_load_score(model_id, pin_counts):
+    windows = _usage_by_deployment.get(model_id)
+    quota_score = 0.0
+    if windows:
+        quota_score = (
+            windows["rolling"] * ROLLING_WEIGHT
+            + max(windows["weekly"], windows["monthly"]) * LONG_WINDOW_WEIGHT
+        )
+    return quota_score + pin_counts.get(model_id, 0) * ACTIVE_PIN_WEIGHT
+
+
+def _least_loaded_deployments(healthy, now):
+    if len(healthy) <= 1:
+        return healthy
+    pin_counts = _active_pin_counts(now)
+    if not _usage_by_deployment and not pin_counts:
+        return healthy
+    scored = [
+        (_deployment_load_score(_deployment_id(deployment), pin_counts), index, deployment)
+        for index, deployment in enumerate(healthy)
+    ]
+    lowest = min(score for score, _, _ in scored)
+    band = [
+        item
+        for item in scored
+        if item[0] <= lowest + LOAD_BAND_SLACK
+    ]
+    band.sort(key=lambda item: (item[0], item[1]))
+    return [deployment for _, _, deployment in band]
+
+
 async def _patched_async_get_healthy_deployments(self, model, request_kwargs, *args, **kwargs):
     healthy = await _original_async_get_healthy_deployments(
         self, model, request_kwargs, *args, **kwargs
@@ -168,7 +235,7 @@ async def _patched_async_get_healthy_deployments(self, model, request_kwargs, *a
                     request_kwargs["_pool_affinity_hit"] = True
                     return [deployment]
             request_kwargs["_pool_affinity_rebind"] = True
-            return healthy
+            return _least_loaded_deployments(healthy, now)
     if session_id:
         key = (model, caller_scope, session_id)
         pinned = _active_pin(key, now)
@@ -180,8 +247,8 @@ async def _patched_async_get_healthy_deployments(self, model, request_kwargs, *a
                     request_kwargs["_pool_affinity_hit"] = True
                     return [deployment]
             request_kwargs["_pool_affinity_rebind"] = True
-            return healthy
-    return healthy
+            return _least_loaded_deployments(healthy, now)
+    return _least_loaded_deployments(healthy, now)
 
 
 async def _patched_async_get_available_deployment(self, model, request_kwargs, *args, **kwargs):
