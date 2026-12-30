@@ -347,36 +347,9 @@ in
           )
         );
       gachiRadio =
-        { rewrite, rewritePlain }:
-        {
-          locations."/" = {
-            proxyPass = "https://radio.gachibass.us.to";
-            recommendedProxySettings = false;
-            extraConfig = ''
-              proxy_ssl_server_name on;
-              proxy_ssl_name radio.gachibass.us.to;
-              proxy_set_header Host radio.gachibass.us.to;
-              proxy_set_header X-Real-IP $remote_addr;
-              proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-              proxy_set_header X-Forwarded-Proto $scheme;
-
-              proxy_set_header Accept-Encoding "";
-
-              sub_filter_types
-                application/javascript
-                text/css
-                application/json
-                text/plain;
-
-              sub_filter "https://radio.gachibass.us.to" "${rewrite}";
-              sub_filter "http://radio.gachibass.us.to"  "${rewrite}";
-              sub_filter "radio.gachibass.us.to"         "${rewritePlain}";
-
-              sub_filter_once off;
-            '';
-          };
-
-          locations."/fisting" = {
+        { rewrite, rewritePlain, httpRedirect ? false }:
+        let
+          streamLocation = {
             proxyPass = "https://radio.gachibass.us.to/fisting";
             recommendedProxySettings = false;
             extraConfig = ''
@@ -405,6 +378,45 @@ in
               proxy_set_header Accept-Encoding "";
               proxy_intercept_errors off;
             '';
+          };
+        in
+        {
+          locations = {
+            "/" = {
+              proxyPass = "https://radio.gachibass.us.to";
+              recommendedProxySettings = false;
+              extraConfig =
+                lib.optionalString httpRedirect ''
+                  if ($scheme = http) {
+                    return 301 https://$host$request_uri;
+                  }
+                ''
+                + ''
+              proxy_ssl_server_name on;
+              proxy_ssl_name radio.gachibass.us.to;
+              proxy_set_header Host radio.gachibass.us.to;
+              proxy_set_header X-Real-IP $remote_addr;
+              proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+              proxy_set_header X-Forwarded-Proto $scheme;
+
+              proxy_set_header Accept-Encoding "";
+
+              sub_filter_types
+                application/javascript
+                text/css
+                application/json
+                text/plain;
+
+              sub_filter "https://radio.gachibass.us.to" "${rewrite}";
+              sub_filter "http://radio.gachibass.us.to"  "${rewrite}";
+              sub_filter "radio.gachibass.us.to"         "${rewritePlain}";
+
+              sub_filter_once off;
+            '';
+          };
+
+          "/fisting" = streamLocation;
+          "/ets-stream" = streamLocation;
           };
         };
     in
@@ -477,10 +489,12 @@ in
         (gachiRadio {
           rewrite = "https://gachi-radio.labile.cc";
           rewritePlain = "gachi-radio.labile.cc";
+          httpRedirect = true;
         })
         // {
           enableACME = true;
-          forceSSL = true;
+          addSSL = true;
+          kTLS = true;
         };
       "gachi-radio-38264" =
         (gachiRadio {
