@@ -120,7 +120,7 @@ unit with the images.
 - **Compaction**: `config.yml` is generated from
   `modules/omp/settings/compaction.nix`, shared with the host omp config, and
   staged at `/config/agent/.omp/agent/config.yml`, so buer uses the same
-  `extendedContext = true`, `compaction.thresholdPercent = 25` (250k of the 1M
+  `extendedContext = true`, `compaction.thresholdPercent = 60` (600k of the 1M
   window), `methodOrder = ["snapcompact", "shake", "remote", "soft"]` and
   `keepRecentTokens = 40000`. `eval.js = false` is set alongside the
   compaction settings, matching the host omp config: `file-edit-gate.ts` gates
