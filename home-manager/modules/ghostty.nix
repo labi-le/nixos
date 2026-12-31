@@ -6,6 +6,8 @@
     settings = {
       class = osConfig.terminal.appId;
       confirm-close-surface = false;
+      working-directory = "home";
+      window-inherit-working-directory = false;
     };
   };
 }
