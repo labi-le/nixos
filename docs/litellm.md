@@ -1288,6 +1288,20 @@ Three rules keep the series honest, because each upstream fails on its own:
 - A window whose payload carries no reset time gets no `..._reset_at` sample at
   all, rather than a zero the panels would render as a countdown to 1970.
 
+`modules/litellm/pool-tokens-exporter.py` adds the pool's token totals, which
+the provider usage API does not report: it runs as
+`litellm-pool-tokens-exporter` (oneshot, `wantedBy = multi-user.target`, every
+five minutes through `litellm-pool-tokens-exporter.timer`), queries
+`LiteLLM_SpendLogs` through `docker exec litellm-db psql` for every group in
+`zenGroupsJson`, and writes `litellm_opencode_go_tokens{model_group,window}`
+with `window="day"` and `window="month"` to
+`/var/lib/prometheus-node-textfile-collector/litellm-pool-tokens.prom`. Both
+windows are calendar windows in `Europe/Moscow`, summed from `total_tokens`;
+groups with no traffic in the month are published as 0. The exporter is
+separate from `limits-exporter.py` because it reads the database rather than
+the providers' usage APIs, and a database failure leaves the previous file
+untouched while the failed unit alerts.
+
 The dashboard is `LiteLLM provider limits` (uid `litellm-limits`,
 `modules/monitoring/dashboards/litellm-limits.json`, provisioned like the other
 system dashboards — into the `litellm` Grafana folder, while the disk dashboards
@@ -1296,10 +1310,10 @@ rotation, windows that bench them (provider-reported `rate-limited`, or 100
 percent of a window spent — the poller's own `LIMIT_PERCENT`), worst weekly and
 monthly headroom stats (the monthly pool is the whole subscription budget, so
 it answers whether a dry week is within budget or the subscription itself is
-running out), a per-account table with rotation status, used shares for the
-rolling, weekly and monthly windows, reset countdowns and per-account fetch
-health, a trend of each account's tightest window, the Codex primary-window
-headroom and reset, token expiry,
+running out), pool tokens today and this month, a per-account table with
+rotation status, used shares for the rolling, weekly and monthly windows, reset
+countdowns and per-account fetch health, a trend of each account's tightest
+window, the Codex primary-window headroom and reset, token expiry,
 and a pipeline health table for the exporter, the price sync and the provider
 sources.
 `100 - used_percent` is the headroom in the stats and the trend, because both
@@ -1316,11 +1330,12 @@ writes. The UI at `https://llm.labile.cc/ui` (nginx `ip_whitelist.conf`, then
 login with the master key) shows the request and response under Logs; only
 requests made after the container restarted with this config are stored. Full
 prompts and responses land in `LiteLLM_SpendLogs` in the Postgres volume.
-The daily `litellm-db-retention` timer deletes rows older than 30 days and
+The daily `litellm-db-retention` timer deletes rows older than 31 days and
 strips `proxy_server_request`, `messages` and `response` to `{}` on rows older
-than 7 days while keeping the spend and token columns for 30 days. Measured
-2026-12-30: the table was 21 GB, with `proxy_server_request` averaging 187 KB
-across 221k rows.
+than 7 days while keeping the spend and token columns for 31 days, one more
+than the longest calendar month so the dashboard's month total stays complete.
+Measured 2026-12-30: the table was 21 GB, with `proxy_server_request` averaging
+187 KB across 221k rows.
 The daily `litellm-db-backup` timer writes a compressed `pg_dump` to
 `/hdd4tb/backups/litellm` and keeps seven days; that is a separate local disk,
 not an off-host copy.
@@ -1507,6 +1522,12 @@ and host timings for it live in `docs/routes-notes.md` § gigaam.
   for what Prometheus kept; `cat
   /var/lib/litellm-limits-exporter/state.json` for the empty-run count the unit
   itself fails on.
+- Pool token totals are published:
+  `cat /var/lib/prometheus-node-textfile-collector/litellm-pool-tokens.prom`
+  → one `model_group` with `window="day"` and `window="month"`; a missing file
+  or a failed `systemctl status litellm-pool-tokens-exporter` means the psql
+  query failed, and values frozen to an earlier timestamp mean the timer
+  stopped.
 - The ChatGPT token is alive: `cat
   /var/lib/prometheus-node-textfile-collector/litellm-chatgpt-token.prom` →
   `litellm_codex_token_valid{account="d74f3468"} 1`. A `0` there, or

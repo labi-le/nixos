@@ -2,7 +2,7 @@
   "annotations": {
     "list": []
   },
-  "description": "Provider-side API limits: the OpenCode Go pool (one row per account with used shares, reset countdowns and fetch health), the worst headroom trend, the ChatGPT/Codex subscription windows and the exporter pipeline. Both providers' usage APIs feed these panels; client-key budgets are not part of this dashboard.",
+  "description": "Provider-side API limits: the OpenCode Go pool (one row per account with used shares, reset countdowns and fetch health), token spend for today and this month, the worst headroom trend, the ChatGPT/Codex subscription windows and the exporter pipeline. The providers' usage APIs and LiteLLM_SpendLogs feed these panels; client-key budgets are not part of this dashboard.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -1379,6 +1379,132 @@
       ],
       "title": "Codex window usage",
       "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Tokens spent by the OpenCode Go pool today (calendar day in Europe/Moscow), summed from LiteLLM_SpendLogs.total_tokens across the pool's model groups.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "fixedColor": "blue",
+            "mode": "fixed"
+          },
+          "decimals": 2,
+          "links": [],
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green"
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 12,
+        "h": 6
+      },
+      "id": 13,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "pluginVersion": "11.6.1",
+      "targets": [
+        {
+          "editorMode": "code",
+          "expr": "sum(litellm_opencode_go_tokens{window=\"day\"})",
+          "instant": true,
+          "legendFormat": "tokens",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Pool tokens today",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Tokens spent by the OpenCode Go pool this calendar month in Europe/Moscow, summed from LiteLLM_SpendLogs.total_tokens across the pool's model groups.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "fixedColor": "blue",
+            "mode": "fixed"
+          },
+          "decimals": 2,
+          "links": [],
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green"
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 25,
+        "w": 12,
+        "h": 6
+      },
+      "id": 14,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "pluginVersion": "11.6.1",
+      "targets": [
+        {
+          "editorMode": "code",
+          "expr": "sum(litellm_opencode_go_tokens{window=\"month\"})",
+          "instant": true,
+          "legendFormat": "tokens",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Pool tokens this month",
+      "type": "stat"
     }
   ],
   "refresh": "1m",

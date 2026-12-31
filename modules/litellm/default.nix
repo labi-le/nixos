@@ -237,8 +237,31 @@ in
     };
   };
 
+  systemd.services.litellm-pool-tokens-exporter = {
+    description = "Publish OpenCode Go pool token spend for today and this month as Prometheus metrics";
+    after = [ "docker-litellm-db.service" ];
+    requires = [ "docker-litellm-db.service" ];
+    wantedBy = [ "multi-user.target" ];
+    path = [ pkgs.docker ];
+    serviceConfig = {
+      Type = "oneshot";
+    };
+    script = ''
+      exec ${pkgs.python3}/bin/python3 ${./pool-tokens-exporter.py} \
+        --groups ${zenGroupsJson}
+    '';
+  };
+
+  systemd.timers.litellm-pool-tokens-exporter = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnCalendar = "*:0/5";
+      RandomizedDelaySec = "30s";
+    };
+  };
+
   systemd.services.litellm-db-retention = {
-    description = "Delete LiteLLM spend log rows older than 30 days";
+    description = "Delete LiteLLM spend log rows older than 31 days";
     after = [ "docker-litellm-db.service" ];
     requires = [ "docker-litellm-db.service" ];
     path = [ pkgs.docker ];
@@ -248,7 +271,7 @@ in
     script = ''
       set -euo pipefail
       docker exec litellm-db psql -U litellm -d litellm -v ON_ERROR_STOP=1 \
-        -c "DELETE FROM \"LiteLLM_SpendLogs\" WHERE \"startTime\" < now() - interval '30 days';" \
+        -c "DELETE FROM \"LiteLLM_SpendLogs\" WHERE \"startTime\" < now() - interval '31 days';" \
         -c "UPDATE \"LiteLLM_SpendLogs\" SET proxy_server_request = '{}'::jsonb, messages = '{}'::jsonb, response = '{}'::jsonb WHERE \"startTime\" < now() - interval '7 days' AND (proxy_server_request != '{}'::jsonb OR messages != '{}'::jsonb OR response != '{}'::jsonb);"
     '';
   };
