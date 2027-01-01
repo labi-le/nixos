@@ -27,35 +27,61 @@ let
   );
 
   priceOf =
-    group:
-    prices.models.${group.name} or (throw "modules/litellm/models/prices.json carries no entry for ${group.name}; sync-prices.py owns that file");
+    name:
+    prices.models.${name} or (throw "modules/litellm/models/prices.json carries no entry for ${name}; sync-prices.py owns that file");
+
+  groupOf = name: builtins.head (builtins.filter (group: group.name == name) declaredGroups);
+
+  scalePrice =
+    factor: price:
+    {
+      input = price.input * factor;
+      output = price.output * factor;
+      cacheRead = price.cacheRead * factor;
+      offPeak =
+        if price.offPeak == null then
+          null
+        else
+          {
+            input = price.offPeak.input * factor;
+            output = price.offPeak.output * factor;
+            cacheRead = price.offPeak.cacheRead * factor;
+          };
+    };
+
+  withPrice =
+    group: price: offPeakWindows:
+    group
+    // {
+      inputCostPerToken = price.input;
+      outputCostPerToken = price.output;
+      cacheReadInputTokenCost = price.cacheRead;
+      offPeakPricing =
+        if price.offPeak == null then
+          null
+        else if offPeakWindows == null then
+          throw "${group.name} carries off-peak rates in prices.json but no off-peak windows in its group file"
+        else
+          offPeakWindows
+          // {
+            input_cost_per_token = price.offPeak.input;
+            output_cost_per_token = price.offPeak.output;
+            cache_read_input_token_cost = price.offPeak.cacheRead;
+          };
+    };
 
   withPrices =
     group:
-    if group.provider != "opencode-go" then
-      group
-    else
+    if group.provider == "opencode-go" then
+      withPrice group (priceOf group.name) (group.offPeakPricing or null)
+    else if group.provider == "tokenharbor" && builtins.hasAttr "discountFrom" group then
       let
-        price = priceOf group;
+        source = groupOf group.discountFrom;
+        price = scalePrice (group.discountFactor or 1) (priceOf group.discountFrom);
       in
-      group
-      // {
-        inputCostPerToken = price.input;
-        outputCostPerToken = price.output;
-        cacheReadInputTokenCost = price.cacheRead;
-        offPeakPricing =
-          if price.offPeak == null then
-            null
-          else if group.offPeakPricing == null then
-            throw "${group.name} carries off-peak rates in prices.json but no off-peak windows in its group file"
-          else
-            group.offPeakPricing
-            // {
-              input_cost_per_token = price.offPeak.input;
-              output_cost_per_token = price.offPeak.output;
-              cache_read_input_token_cost = price.offPeak.cacheRead;
-            };
-      };
+      withPrice group price (source.offPeakPricing or null)
+    else
+      group;
 
   groups = map withPrices declaredGroups;
 
@@ -105,6 +131,10 @@ let
     )
     // lib.optionalAttrs (group ? accessGroups) {
       access_groups = group.accessGroups;
+    }
+    // lib.optionalAttrs (builtins.hasAttr "discountFrom" group) {
+      price_source = group.discountFrom;
+      price_discount = group.discountFactor or 1.0;
     };
 
   poolDeployment = group: index: {
@@ -143,6 +173,9 @@ let
       // {
         access_groups = [ "tokenharbor" ];
         pool = true;
+      }
+      // lib.optionalAttrs ((group.offPeakPricing or null) != null) {
+        off_peak_pricing = group.offPeakPricing;
       };
     litellm_params = {
       model = group.upstream;

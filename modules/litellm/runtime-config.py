@@ -10,6 +10,7 @@ import tempfile
 import yaml
 
 POOL_API_BASE = "https://opencode.ai/zen/go/v1"
+TOKENHARBOR_API_BASE = "https://tokenharbor.ai/v1"
 POOL_SESSION_HEADER = "x-opencode-session"
 POOL_KEY_PREFIX = "LITELLM_OPENCODE_GO_KEY_"
 BYESU_API_BASE = "https://ru.byesu.com/v1"
@@ -64,6 +65,19 @@ def is_pool_deployment(params):
     )
 
 
+def pricing_rule(deployment):
+    params = (deployment.get("litellm_params") or {})
+    info = deployment.get("model_info") or {}
+    if is_pool_deployment(params):
+        return deployment.get("model_name"), 1.0
+    source = info.get("price_source")
+    if params.get("api_base") == TOKENHARBOR_API_BASE and isinstance(source, str):
+        factor = info.get("price_discount")
+        if isinstance(factor, (int, float)) and not isinstance(factor, bool):
+            return source, float(factor)
+    return None
+
+
 def apply_prices(config, prices):
     models = (prices or {}).get("models")
     if not isinstance(models, dict):
@@ -71,21 +85,25 @@ def apply_prices(config, prices):
     applied = 0
     for deployment in config.get("model_list") or []:
         params = deployment.get("litellm_params") or {}
-        if not is_pool_deployment(params):
+        rule = pricing_rule(deployment)
+        if rule is None:
             continue
-        entry = models.get(deployment.get("model_name"))
+        name, factor = rule
+        entry = models.get(name)
         if not isinstance(entry, dict):
             continue
         for price_key, param_key in PRICE_FIELDS:
-            if price_key in entry:
-                params[param_key] = entry[price_key]
+            value = entry.get(price_key)
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                params[param_key] = value * factor
         off_peak = entry.get("offPeak")
         if isinstance(off_peak, dict):
             info = deployment.setdefault("model_info", {})
             pricing = info.setdefault("off_peak_pricing", {})
             for price_key, param_key in PRICE_FIELDS:
-                if price_key in off_peak:
-                    pricing[param_key] = off_peak[price_key]
+                value = off_peak.get(price_key)
+                if isinstance(value, (int, float)) and not isinstance(value, bool):
+                    pricing[param_key] = value * factor
         applied += 1
     return applied
 
