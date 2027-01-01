@@ -310,6 +310,86 @@ def tokenharbor_lines(accounts, failed):
     return lines
 
 
+def pool_lines(zen, zen_failed, emails, tokenharbor, th_failed):
+    lines = [
+        "# HELP litellm_pool_fetch_ok 1 when this pool account answered the usage API.",
+        "# TYPE litellm_pool_fetch_ok gauge",
+    ]
+    for index in sorted(zen):
+        lines.append(
+            f'litellm_pool_fetch_ok{{pool="opencode-go",{account_label(index, emails)}}} 1'
+        )
+    for index in sorted(zen_failed):
+        lines.append(
+            f'litellm_pool_fetch_ok{{pool="opencode-go",{account_label(index, emails)}}} 0'
+        )
+    for index in sorted(tokenharbor):
+        lines.append(
+            f'litellm_pool_fetch_ok{{pool="tokenharbor",account="{escaped(index)}",email="th-{escaped(index)}"}} 1'
+        )
+    for index in sorted(th_failed):
+        lines.append(
+            f'litellm_pool_fetch_ok{{pool="tokenharbor",account="{escaped(index)}",email="th-{escaped(index)}"}} 0'
+        )
+    lines += [
+        "# HELP litellm_pool_used_percent Share of the window this pool account has spent.",
+        "# TYPE litellm_pool_used_percent gauge",
+    ]
+    for index in sorted(zen):
+        for window, data in zen[index].items():
+            if "percent" in data:
+                lines.append(
+                    f'litellm_pool_used_percent{{pool="opencode-go",{account_label(index, emails)},window="{window}"}} {data["percent"]}'
+                )
+    for index in sorted(tokenharbor):
+        data = tokenharbor[index]
+        used_pct = data.get("used_pct")
+        if not isinstance(used_pct, (int, float)) or isinstance(used_pct, bool):
+            used_pct = 100 if data.get("exhausted") or data.get("free_unavailable") else 0
+        lines.append(
+            f'litellm_pool_used_percent{{pool="tokenharbor",account="{escaped(index)}",email="th-{escaped(index)}",window="weekly"}} {used_pct}'
+        )
+    lines += [
+        "# HELP litellm_pool_window_status 1 when this pool window reports a limited or unavailable state.",
+        "# TYPE litellm_pool_window_status gauge",
+    ]
+    for index in sorted(zen):
+        for window, data in zen[index].items():
+            limited = 1 if data.get("status") == "rate-limited" else 0
+            lines.append(
+                f'litellm_pool_window_status{{pool="opencode-go",{account_label(index, emails)},window="{window}"}} {limited}'
+            )
+    for index in sorted(tokenharbor):
+        data = tokenharbor[index]
+        limited = (
+            1
+            if data.get("exhausted")
+            or data.get("free_unavailable")
+            or data.get("models_enabled") is False
+            else 0
+        )
+        lines.append(
+            f'litellm_pool_window_status{{pool="tokenharbor",account="{escaped(index)}",email="th-{escaped(index)}",window="weekly"}} {limited}'
+        )
+    lines += [
+        "# HELP litellm_pool_reset_at When this pool account's window resets, unix seconds.",
+        "# TYPE litellm_pool_reset_at gauge",
+    ]
+    for index in sorted(zen):
+        for window, data in zen[index].items():
+            if data.get("resetsAt"):
+                lines.append(
+                    f'litellm_pool_reset_at{{pool="opencode-go",{account_label(index, emails)},window="{window}"}} {epoch(data["resetsAt"])}'
+                )
+    for index in sorted(tokenharbor):
+        reset_at = tokenharbor[index].get("reset_at")
+        if reset_at:
+            lines.append(
+                f'litellm_pool_reset_at{{pool="tokenharbor",account="{escaped(index)}",email="th-{escaped(index)}",window="weekly"}} {epoch(reset_at)}'
+            )
+    return lines
+
+
 def render(now, zen, codex, errors, failed, emails, tokenharbor=None, tokenharbor_failed=None):
     tokenharbor = tokenharbor or {}
     tokenharbor_failed = tokenharbor_failed or set()
@@ -328,6 +408,7 @@ def render(now, zen, codex, errors, failed, emails, tokenharbor=None, tokenharbo
     ]
     lines += zen_lines(now, zen, failed, emails)
     lines += tokenharbor_lines(tokenharbor, tokenharbor_failed)
+    lines += pool_lines(zen, failed, emails, tokenharbor, tokenharbor_failed)
     if codex is not None:
         lines += codex_lines(codex)
     lines.append("")

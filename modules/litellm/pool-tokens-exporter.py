@@ -79,7 +79,7 @@ def query_totals(groups):
     return totals
 
 
-def render(groups, totals):
+def render(groups, tokenharbor_groups, totals):
     lines = [
         "# HELP litellm_opencode_go_tokens Tokens spent by the OpenCode Go pool in the current calendar window in Europe/Moscow.",
         "# TYPE litellm_opencode_go_tokens gauge",
@@ -89,6 +89,16 @@ def render(groups, totals):
         label = f'model_group="{escaped(group)}"'
         lines.append(f'litellm_opencode_go_tokens{{{label},window="day"}} {day}')
         lines.append(f'litellm_opencode_go_tokens{{{label},window="month"}} {month}')
+    lines += [
+        "# HELP litellm_pool_tokens Tokens spent by a provider pool in the current calendar window in Europe/Moscow.",
+        "# TYPE litellm_pool_tokens gauge",
+    ]
+    for pool, pool_groups in (("opencode-go", groups), ("tokenharbor", tokenharbor_groups)):
+        for group in pool_groups:
+            day, month = totals.get(group, (0, 0))
+            label = f'pool="{pool}",model_group="{escaped(group)}"'
+            lines.append(f'litellm_pool_tokens{{{label},window="day"}} {day}')
+            lines.append(f'litellm_pool_tokens{{{label},window="month"}} {month}')
     lines.append("")
     return "\n".join(lines)
 
@@ -111,6 +121,11 @@ def main():
         help="JSON file with the opencode-go model group names",
     )
     parser.add_argument(
+        "--tokenharbor-groups",
+        default=None,
+        help="JSON file with the tokenharbor model group names",
+    )
+    parser.add_argument(
         "--stdout",
         action="store_true",
         help="print the exposition instead of writing it",
@@ -119,8 +134,12 @@ def main():
 
     try:
         groups = load_groups(args.groups)
-        totals = query_totals(groups)
-        text = render(groups, totals)
+        tokenharbor_groups = (
+            load_groups(args.tokenharbor_groups) if args.tokenharbor_groups else []
+        )
+        all_groups = list(dict.fromkeys(groups + tokenharbor_groups))
+        totals = query_totals(all_groups)
+        text = render(groups, tokenharbor_groups, totals)
         if args.stdout:
             print(text, end="")
         else:

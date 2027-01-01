@@ -16,6 +16,8 @@ let
 
   zenGroupsJson = pkgs.writeText "litellm-zen-groups.json" (builtins.toJSON catalog.zenGroupNames);
 
+  tokenharborGroupsJson = pkgs.writeText "litellm-tokenharbor-groups.json" (builtins.toJSON catalog.tokenharborGroupNames);
+
   runtimeEntrypoint = pkgs.writeTextFile {
     name = "litellm-runtime-entrypoint.sh";
     executable = true;
@@ -255,7 +257,8 @@ in
     };
     script = ''
       exec ${pkgs.python3}/bin/python3 ${./pool-tokens-exporter.py} \
-        --groups ${zenGroupsJson}
+        --groups ${zenGroupsJson} \
+        --tokenharbor-groups ${tokenharborGroupsJson}
     '';
   };
 

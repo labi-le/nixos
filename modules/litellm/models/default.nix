@@ -22,6 +22,10 @@ let
     builtins.filter (group: group.provider == "opencode-go") declaredGroups
   );
 
+  tokenharborGroupNames = map (group: group.name) (
+    builtins.filter (group: group.provider == "tokenharbor") declaredGroups
+  );
+
   priceOf =
     group:
     prices.models.${group.name} or (throw "modules/litellm/models/prices.json carries no entry for ${group.name}; sync-prices.py owns that file");
@@ -200,6 +204,7 @@ in
   inherit poolSize;
   inherit groups;
   inherit zenGroupNames;
+  inherit tokenharborGroupNames;
 
   modelList = lib.concatMap deploymentsOf groups;
 }

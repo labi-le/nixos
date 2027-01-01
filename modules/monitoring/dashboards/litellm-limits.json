@@ -68,7 +68,7 @@
       "targets": [
         {
           "editorMode": "code",
-          "expr": "count(count by (account) (litellm_opencode_go_window_status) unless count by (account) (litellm_opencode_go_window_status == 1 or litellm_opencode_go_used_percent >= 100)) or vector(0)",
+          "expr": "count(count by (account) (litellm_pool_window_status{pool=\"$pool\"}) unless count by (account) (litellm_pool_window_status{pool=\"$pool\"} == 1 or litellm_pool_used_percent{pool=\"$pool\"} >= 100)) or vector(0)",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -133,7 +133,7 @@
       "targets": [
         {
           "editorMode": "code",
-          "expr": "count(litellm_opencode_go_window_status == 1 or litellm_opencode_go_used_percent >= 100) or vector(0)",
+          "expr": "count(litellm_pool_window_status{pool=\"$pool\"} == 1 or litellm_pool_used_percent{pool=\"$pool\"} >= 100) or vector(0)",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -202,7 +202,7 @@
       "targets": [
         {
           "editorMode": "code",
-          "expr": "min(100 - litellm_opencode_go_used_percent{window=\"weekly\"})",
+          "expr": "min(100 - litellm_pool_used_percent{pool=\"$pool\",window=\"weekly\"})",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -271,7 +271,7 @@
       "targets": [
         {
           "editorMode": "code",
-          "expr": "min(100 - litellm_opencode_go_used_percent{window=\"monthly\"})",
+          "expr": "min(100 - litellm_pool_used_percent{pool=\"$pool\",window=\"monthly\"})",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -844,7 +844,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "label_replace((max by (account, email) (clamp_max((litellm_opencode_go_window_status{email!=\"\"} == bool 1) + (litellm_opencode_go_used_percent{email!=\"\"} >= bool 100), 1)) == bool 0) * on(account, email) litellm_opencode_go_fetch_ok{email!=\"\"} or on(account, email) (litellm_opencode_go_fetch_ok{email!=\"\"} * 0), \"col\", \"in rotation\", \"__name__\", \".*\") or label_replace(litellm_opencode_go_used_percent{email!=\"\"}, \"col\", \"used $1\", \"window\", \"(.*)\") or label_replace(litellm_opencode_go_reset_at{email!=\"\",window!=\"monthly\"} - time(), \"col\", \"reset $1\", \"window\", \"(.*)\") or label_replace(floor((litellm_opencode_go_reset_at{email!=\"\",window=\"monthly\"} - time()) / 86400), \"col\", \"reset $1\", \"window\", \"(.*)\") or label_replace(litellm_opencode_go_fetch_ok{email!=\"\"}, \"col\", \"fetch\", \"__name__\", \".*\")",
+          "expr": "label_replace((max by (account, email) (clamp_max((litellm_pool_window_status{pool=\"$pool\",email!=\"\"} == bool 1) + (litellm_pool_used_percent{pool=\"$pool\",email!=\"\"} >= bool 100), 1)) == bool 0) * on(account, email) litellm_pool_fetch_ok{pool=\"$pool\",email!=\"\"} or on(account, email) (litellm_pool_fetch_ok{pool=\"$pool\",email!=\"\"} * 0), \"col\", \"in rotation\", \"__name__\", \".*\") or label_replace(litellm_pool_used_percent{pool=\"$pool\",email!=\"\"}, \"col\", \"used $1\", \"window\", \"(.*)\") or label_replace(litellm_pool_reset_at{pool=\"$pool\",email!=\"\",window!=\"monthly\"} - time(), \"col\", \"reset $1\", \"window\", \"(.*)\") or label_replace(floor((litellm_pool_reset_at{pool=\"$pool\",email!=\"\",window=\"monthly\"} - time()) / 86400), \"col\", \"reset $1\", \"window\", \"(.*)\") or label_replace(litellm_pool_fetch_ok{pool=\"$pool\",email!=\"\"}, \"col\", \"fetch\", \"__name__\", \".*\")",
           "format": "table",
           "instant": true,
           "range": false,
@@ -989,7 +989,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "min by (email) (100 - litellm_opencode_go_used_percent{email!=\"\"})",
+          "expr": "min by (email) (100 - litellm_pool_used_percent{pool=\"$pool\",email!=\"\"})",
           "legendFormat": "{{email}}",
           "range": true,
           "refId": "A"
@@ -1433,7 +1433,7 @@
       "targets": [
         {
           "editorMode": "code",
-          "expr": "sum(litellm_opencode_go_tokens{window=\"day\"})",
+          "expr": "sum(litellm_pool_tokens{pool=\"$pool\",window=\"day\"}) or vector(0)",
           "instant": true,
           "legendFormat": "tokens",
           "range": false,
@@ -1496,7 +1496,7 @@
       "targets": [
         {
           "editorMode": "code",
-          "expr": "sum(litellm_opencode_go_tokens{window=\"month\"})",
+          "expr": "sum(litellm_pool_tokens{pool=\"$pool\",window=\"month\"}) or vector(0)",
           "instant": true,
           "legendFormat": "tokens",
           "range": false,
@@ -1513,6 +1513,37 @@
     "litellm",
     "limits"
   ],
+  "templating": {
+    "list": [
+      {
+        "current": {
+          "selected": true,
+          "text": "opencode-go",
+          "value": "opencode-go"
+        },
+        "hide": 0,
+        "includeAll": false,
+        "label": "Pool",
+        "multi": false,
+        "name": "pool",
+        "options": [
+          {
+            "selected": true,
+            "text": "opencode-go",
+            "value": "opencode-go"
+          },
+          {
+            "selected": false,
+            "text": "tokenharbor",
+            "value": "tokenharbor"
+          }
+        ],
+        "query": "opencode-go,tokenharbor",
+        "skipUrlSync": false,
+        "type": "custom"
+      }
+    ]
+  },
   "time": {
     "from": "now-7d",
     "to": "now"
