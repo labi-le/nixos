@@ -3,7 +3,7 @@
 let
   poolSize = 7;
   apiBase = "https://opencode.ai/zen/go/v1";
-  tokenharborPoolSize = 11;
+  tokenharborPoolSize = 12;
   tokenharborApiBase = "https://tokenharbor.ai/v1";
   prices = builtins.fromJSON (builtins.readFile ./prices.json);
 
