@@ -3,8 +3,9 @@
 Research against maki 0.8.2 (`github:tontinton/maki`) and omp 19.0.1
 (`github:can1357/oh-my-pi`). Current state of this repo: `modules/maki/init.lua`
 sets `agent.compaction_buffer = "75%"` (250k usable of the 1M window); omp uses
-`compaction.methodOrder = [ "snapcompact" "shake" "remote" "soft" ]` in
-`modules/omp/settings/config.nix:23`.
+`compaction.methodOrder = [ "snapcompact" "remote" "soft" ]` in
+`modules/omp/settings/compaction.nix`, with `shake` removed from the automatic
+and idle method orders so compaction stops breaking the prompt cache.
 
 ## Verdict
 

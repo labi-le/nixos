@@ -4,7 +4,6 @@
     enabled = true;
     methodOrder = [
       "snapcompact"
-      "shake"
       "remote"
       "soft"
     ];
@@ -13,6 +12,7 @@
     thresholdPercent = 60;
     keepRecentTokens = 40000;
     idleEnabled = true;
+    idleMethodOrder = [ "spotlight" ];
     idleThresholdTokens = 100000;
     idleTimeoutSeconds = 180;
   };

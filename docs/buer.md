@@ -121,8 +121,9 @@ unit with the images.
   `modules/omp/settings/compaction.nix`, shared with the host omp config, and
   staged at `/config/agent/.omp/agent/config.yml`, so buer uses the same
   `extendedContext = true`, `compaction.thresholdPercent = 60` (600k of the 1M
-  window), `methodOrder = ["snapcompact", "shake", "remote", "soft"]` and
-  `keepRecentTokens = 40000`. `eval.js = false` is set alongside the
+  window), `methodOrder = ["snapcompact", "remote", "soft"]`,
+  `idleMethodOrder = ["spotlight"]` and `keepRecentTokens = 40000`.
+  `eval.js = false` is set alongside the
   compaction settings, matching the host omp config: `file-edit-gate.ts` gates
   `eval` language `py` but leaves JS eval to the runtime, so disabling JS eval
   closes that bypass of the edit and comment gates. Snapcompact needs one
