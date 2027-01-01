@@ -9,7 +9,7 @@
     ];
     midTurnEnabled = true;
     dropUseless = true;
-    thresholdPercent = 60;
+    thresholdPercent = 70;
     keepRecentTokens = 40000;
     idleEnabled = true;
     idleMethodOrder = [ "spotlight" ];

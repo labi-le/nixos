@@ -120,7 +120,7 @@ unit with the images.
 - **Compaction**: `config.yml` is generated from
   `modules/omp/settings/compaction.nix`, shared with the host omp config, and
   staged at `/config/agent/.omp/agent/config.yml`, so buer uses the same
-  `extendedContext = true`, `compaction.thresholdPercent = 60` (600k of the 1M
+  `extendedContext = true`, `compaction.thresholdPercent = 70` (700k of the 1M
   window), `methodOrder = ["snapcompact", "remote", "soft"]`,
   `idleMethodOrder = ["spotlight"]` and `keepRecentTokens = 40000`.
   `eval.js = false` is set alongside the
