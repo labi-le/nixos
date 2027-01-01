@@ -1,5 +1,6 @@
 import asyncio
 import os
+import time
 
 import httpx
 
@@ -12,8 +13,14 @@ SYNC_INTERVAL_SECONDS = int(os.environ.get("TOKENHARBOR_USAGE_SYNC_SECONDS", "12
 COOLDOWN_SECONDS = int(os.environ.get("TOKENHARBOR_USAGE_COOLDOWN_SECONDS", "600"))
 LIMIT_PERCENT = float(os.environ.get("TOKENHARBOR_USAGE_LIMIT_PERCENT", "100"))
 USER_AGENT = os.environ.get("TOKENHARBOR_USAGE_USER_AGENT", "litellm")
+MIN_INTERVAL_SECONDS = float(
+    os.environ.get("TOKENHARBOR_USAGE_MIN_INTERVAL_SECONDS", "5")
+)
+MAX_ATTEMPTS = int(os.environ.get("TOKENHARBOR_USAGE_MAX_ATTEMPTS", "5"))
 
 _task = None
+_last_allowance_at = 0.0
+_allowance_lock = asyncio.Lock()
 
 
 def pool_env_keys():
@@ -44,16 +51,43 @@ def exhausted_reason(allowance):
     return None
 
 
+def retry_after_seconds(value, default=5.0):
+    try:
+        return max(float(value), 1.0)
+    except (TypeError, ValueError):
+        return default
+
+
 async def fetch_allowance(client, key):
-    response = await client.get(
-        USAGE_URL,
-        headers={
-            "Authorization": f"Bearer {key}",
-            "User-Agent": USER_AGENT,
-        },
-    )
-    response.raise_for_status()
-    return response.json() or {}
+    global _last_allowance_at
+    async with _allowance_lock:
+        for attempt in range(MAX_ATTEMPTS):
+            wait = MIN_INTERVAL_SECONDS - (time.monotonic() - _last_allowance_at)
+            if wait > 0:
+                await asyncio.sleep(wait)
+            try:
+                response = await client.get(
+                    USAGE_URL,
+                    headers={
+                        "Authorization": f"Bearer {key}",
+                        "User-Agent": USER_AGENT,
+                    },
+                )
+            except Exception:
+                _last_allowance_at = time.monotonic()
+                if attempt + 1 < MAX_ATTEMPTS:
+                    await asyncio.sleep(2)
+                    continue
+                raise
+            _last_allowance_at = time.monotonic()
+            if response.status_code == 429 and attempt + 1 < MAX_ATTEMPTS:
+                await asyncio.sleep(
+                    retry_after_seconds(response.headers.get("Retry-After"))
+                )
+                continue
+            response.raise_for_status()
+            return response.json() or {}
+        raise RuntimeError("tokenharbor allowance retries exhausted")
 
 
 def model_ids_by_key():

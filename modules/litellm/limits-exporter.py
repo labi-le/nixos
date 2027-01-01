@@ -4,6 +4,7 @@ import os
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.request
 from datetime import datetime
 
@@ -29,6 +30,13 @@ TOKENHARBOR_USAGE_URL = os.environ.get(
 )
 TOKENHARBOR_KEY_ENV_PREFIX = "LITELLM_TOKENHARBOR_KEY_"
 TOKENHARBOR_EMAIL_ENV_PREFIX = "LITELLM_TOKENHARBOR_EMAIL_"
+TOKENHARBOR_MIN_INTERVAL_SECONDS = float(
+    os.environ.get("TOKENHARBOR_USAGE_MIN_INTERVAL_SECONDS", "5")
+)
+TOKENHARBOR_MAX_ATTEMPTS = int(
+    os.environ.get("TOKENHARBOR_USAGE_MAX_ATTEMPTS", "5")
+)
+_last_tokenharbor_allowance_at = None
 ZEN_WINDOWS = ("rolling", "weekly", "monthly")
 CODEX_WINDOWS = ("primary", "secondary")
 TIMEOUT_SECONDS = 15
@@ -161,15 +169,50 @@ def codex_account():
     }
 
 
+def retry_after_seconds(value, default=5.0):
+    try:
+        return max(float(value), 1.0)
+    except (TypeError, ValueError):
+        return default
+
+
 def tokenharbor_account(key):
-    return fetch_json(
-        TOKENHARBOR_USAGE_URL,
-        {
-            "Authorization": f"Bearer {key}",
-            "accept": "application/json",
-            "user-agent": ZEN_USER_AGENT,
-        },
-    ) or {}
+    global _last_tokenharbor_allowance_at
+    last = None
+    for attempt in range(TOKENHARBOR_MAX_ATTEMPTS):
+        now = time.monotonic()
+        if _last_tokenharbor_allowance_at is not None:
+            wait = TOKENHARBOR_MIN_INTERVAL_SECONDS - (
+                now - _last_tokenharbor_allowance_at
+            )
+            if wait > 0:
+                time.sleep(wait)
+        request = urllib.request.Request(
+            TOKENHARBOR_USAGE_URL,
+            headers={
+                "Authorization": f"Bearer {key}",
+                "accept": "application/json",
+                "user-agent": ZEN_USER_AGENT,
+            },
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+                return json.load(response) or {}
+        except urllib.error.HTTPError as failure:
+            last = failure
+            if failure.code == 429 and attempt + 1 < TOKENHARBOR_MAX_ATTEMPTS:
+                time.sleep(retry_after_seconds(failure.headers.get("Retry-After")))
+                continue
+            raise
+        except Exception as failure:
+            last = failure
+            if attempt + 1 < TOKENHARBOR_MAX_ATTEMPTS:
+                time.sleep(2)
+                continue
+            raise
+        finally:
+            _last_tokenharbor_allowance_at = time.monotonic()
+    raise last
 
 
 def escaped(value):

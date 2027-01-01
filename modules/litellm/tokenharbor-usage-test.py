@@ -220,6 +220,83 @@ class SyncOnceTest(unittest.IsolatedAsyncioTestCase):
             TOKENHARBOR_USAGE.LIMIT_PERCENT + 5,
         )
 
+    async def test_fetch_allowance_retries_429_after_retry_after(self):
+        sleeps = []
+
+        async def fake_sleep(delay):
+            sleeps.append(delay)
+
+        class FakeResponse:
+            def __init__(self, status_code, headers, body):
+                self.status_code = status_code
+                self.headers = headers
+                self._body = body
+
+            def raise_for_status(self):
+                if self.status_code >= 400:
+                    raise RuntimeError(f"HTTP {self.status_code}")
+
+            def json(self):
+                return self._body
+
+        class FakeClient:
+            def __init__(self):
+                self.responses = [
+                    FakeResponse(429, {"Retry-After": "3"}, {}),
+                    FakeResponse(200, {}, {"used_pct": 7}),
+                ]
+                self.calls = 0
+
+            async def get(self, url, headers=None):
+                self.calls += 1
+                return self.responses.pop(0)
+
+        client = FakeClient()
+        TOKENHARBOR_USAGE._last_allowance_at = 0.0
+        with mock.patch.object(TOKENHARBOR_USAGE, "MIN_INTERVAL_SECONDS", 0), mock.patch.object(
+            TOKENHARBOR_USAGE.asyncio, "sleep", new=fake_sleep
+        ):
+            result = await TOKENHARBOR_USAGE.fetch_allowance(client, "key")
+        self.assertEqual(result, {"used_pct": 7})
+        self.assertEqual(client.calls, 2)
+        self.assertEqual(sleeps, [3.0])
+
+    async def test_fetch_allowance_spaces_requests(self):
+        sleeps = []
+
+        async def fake_sleep(delay):
+            sleeps.append(delay)
+
+        class FakeResponse:
+            status_code = 200
+            headers = {}
+
+            def raise_for_status(self):
+                return None
+
+            def json(self):
+                return {"used_pct": 1}
+
+        class FakeClient:
+            def __init__(self):
+                self.calls = 0
+
+            async def get(self, url, headers=None):
+                self.calls += 1
+                return FakeResponse()
+
+        client = FakeClient()
+        TOKENHARBOR_USAGE._last_allowance_at = 0.0
+        with mock.patch.object(TOKENHARBOR_USAGE, "MIN_INTERVAL_SECONDS", 5), mock.patch.object(
+            TOKENHARBOR_USAGE.time, "monotonic", side_effect=[100.0, 100.0, 101.0, 101.0]
+        ), mock.patch.object(
+            TOKENHARBOR_USAGE.asyncio, "sleep", new=fake_sleep
+        ):
+            await TOKENHARBOR_USAGE.fetch_allowance(client, "key-a")
+            await TOKENHARBOR_USAGE.fetch_allowance(client, "key-b")
+        self.assertEqual(client.calls, 2)
+        self.assertEqual(sleeps, [4.0])
+
     def test_model_ids_by_key_filters_and_resolves(self):
         self.deployments.append(
             {
