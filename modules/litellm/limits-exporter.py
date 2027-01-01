@@ -28,6 +28,7 @@ TOKENHARBOR_USAGE_URL = os.environ.get(
     "TOKENHARBOR_USAGE_URL", "https://tokenharbor.ai/api/cli/free-tier"
 )
 TOKENHARBOR_KEY_ENV_PREFIX = "LITELLM_TOKENHARBOR_KEY_"
+TOKENHARBOR_EMAIL_ENV_PREFIX = "LITELLM_TOKENHARBOR_EMAIL_"
 ZEN_WINDOWS = ("rolling", "weekly", "monthly")
 CODEX_WINDOWS = ("primary", "secondary")
 TIMEOUT_SECONDS = 15
@@ -88,6 +89,22 @@ def tokenharbor_keys():
         for name, value in os.environ.items()
         if name.startswith(TOKENHARBOR_KEY_ENV_PREFIX) and value
     }
+
+
+def tokenharbor_emails():
+    emails = {}
+    try:
+        with open(TOKENHARBOR_POOL_ENV_PATH, encoding="utf-8") as handle:
+            for line in handle:
+                name, _, value = line.strip().partition("=")
+                if name.startswith(TOKENHARBOR_EMAIL_ENV_PREFIX) and value:
+                    emails[name[len(TOKENHARBOR_EMAIL_ENV_PREFIX) :]] = value
+    except OSError:
+        pass
+    for name, value in os.environ.items():
+        if name.startswith(TOKENHARBOR_EMAIL_ENV_PREFIX) and value:
+            emails.setdefault(name[len(TOKENHARBOR_EMAIL_ENV_PREFIX) :], value)
+    return emails
 
 
 def fetch_json(url, headers):
@@ -310,7 +327,12 @@ def tokenharbor_lines(accounts, failed):
     return lines
 
 
-def pool_lines(zen, zen_failed, emails, tokenharbor, th_failed):
+def tokenharbor_account_label(index, emails):
+    return f'account="{escaped(index)}",email="{escaped(emails.get(index, f"th-{index}"))}"'
+
+
+def pool_lines(zen, zen_failed, emails, tokenharbor, th_failed, th_emails=None):
+    th_emails = th_emails or {}
     lines = [
         "# HELP litellm_pool_fetch_ok 1 when this pool account answered the usage API.",
         "# TYPE litellm_pool_fetch_ok gauge",
@@ -325,11 +347,11 @@ def pool_lines(zen, zen_failed, emails, tokenharbor, th_failed):
         )
     for index in sorted(tokenharbor):
         lines.append(
-            f'litellm_pool_fetch_ok{{pool="tokenharbor",account="{escaped(index)}",email="th-{escaped(index)}"}} 1'
+            f'litellm_pool_fetch_ok{{pool="tokenharbor",{tokenharbor_account_label(index, th_emails)}}} 1'
         )
     for index in sorted(th_failed):
         lines.append(
-            f'litellm_pool_fetch_ok{{pool="tokenharbor",account="{escaped(index)}",email="th-{escaped(index)}"}} 0'
+            f'litellm_pool_fetch_ok{{pool="tokenharbor",{tokenharbor_account_label(index, th_emails)}}} 0'
         )
     lines += [
         "# HELP litellm_pool_used_percent Share of the window this pool account has spent.",
@@ -347,7 +369,7 @@ def pool_lines(zen, zen_failed, emails, tokenharbor, th_failed):
         if not isinstance(used_pct, (int, float)) or isinstance(used_pct, bool):
             used_pct = 100 if data.get("exhausted") or data.get("free_unavailable") else 0
         lines.append(
-            f'litellm_pool_used_percent{{pool="tokenharbor",account="{escaped(index)}",email="th-{escaped(index)}",window="weekly"}} {used_pct}'
+            f'litellm_pool_used_percent{{pool="tokenharbor",{tokenharbor_account_label(index, th_emails)},window="weekly"}} {used_pct}'
         )
     lines += [
         "# HELP litellm_pool_window_status 1 when this pool window reports a limited or unavailable state.",
@@ -369,7 +391,7 @@ def pool_lines(zen, zen_failed, emails, tokenharbor, th_failed):
             else 0
         )
         lines.append(
-            f'litellm_pool_window_status{{pool="tokenharbor",account="{escaped(index)}",email="th-{escaped(index)}",window="weekly"}} {limited}'
+            f'litellm_pool_window_status{{pool="tokenharbor",{tokenharbor_account_label(index, th_emails)},window="weekly"}} {limited}'
         )
     lines += [
         "# HELP litellm_pool_reset_at When this pool account's window resets, unix seconds.",
@@ -385,12 +407,22 @@ def pool_lines(zen, zen_failed, emails, tokenharbor, th_failed):
         reset_at = tokenharbor[index].get("reset_at")
         if reset_at:
             lines.append(
-                f'litellm_pool_reset_at{{pool="tokenharbor",account="{escaped(index)}",email="th-{escaped(index)}",window="weekly"}} {epoch(reset_at)}'
+                f'litellm_pool_reset_at{{pool="tokenharbor",{tokenharbor_account_label(index, th_emails)},window="weekly"}} {epoch(reset_at)}'
             )
     return lines
 
 
-def render(now, zen, codex, errors, failed, emails, tokenharbor=None, tokenharbor_failed=None):
+def render(
+    now,
+    zen,
+    codex,
+    errors,
+    failed,
+    emails,
+    tokenharbor=None,
+    tokenharbor_failed=None,
+    th_emails=None,
+):
     tokenharbor = tokenharbor or {}
     tokenharbor_failed = tokenharbor_failed or set()
     lines = [
@@ -408,7 +440,7 @@ def render(now, zen, codex, errors, failed, emails, tokenharbor=None, tokenharbo
     ]
     lines += zen_lines(now, zen, failed, emails)
     lines += tokenharbor_lines(tokenharbor, tokenharbor_failed)
-    lines += pool_lines(zen, failed, emails, tokenharbor, tokenharbor_failed)
+    lines += pool_lines(zen, failed, emails, tokenharbor, tokenharbor_failed, th_emails)
     if codex is not None:
         lines += codex_lines(codex)
     lines.append("")
@@ -467,6 +499,7 @@ def main():
     tokenharbor = {}
     tokenharbor_failed = set()
     tokenharbor_key_map = tokenharbor_keys()
+    th_emails = tokenharbor_emails()
     for index, key in sorted(tokenharbor_key_map.items()):
         try:
             tokenharbor[index] = tokenharbor_account(key)
@@ -496,6 +529,7 @@ def main():
         emails,
         tokenharbor,
         tokenharbor_failed,
+        th_emails,
     )
     published = True
     if args.stdout:
