@@ -19,6 +19,7 @@ let
       commandDocs = "catalog";
     };
     hideThinkingBlock = false;
+    display.shellVisualization = false;
     title.icons = "boring";
     mnemopi = {
       scoping = "per-project";
