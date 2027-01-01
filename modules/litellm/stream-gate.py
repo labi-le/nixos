@@ -104,8 +104,25 @@ def _is_pool_group(router, model_group):
     return False
 
 
+def _error_status_code(error):
+    raw = getattr(error, "status_code", None)
+    if isinstance(raw, bool) or raw is None:
+        return None
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        return None
+
+
 def _retryable(error):
     if isinstance(error, FATAL_ERRORS):
+        return False
+    status_code = _error_status_code(error)
+    if (
+        status_code is not None
+        and 400 <= status_code < 500
+        and status_code not in (408, 429)
+    ):
         return False
     return isinstance(error, RETRYABLE_ERRORS)
 

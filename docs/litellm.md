@@ -166,8 +166,8 @@ do not scale with the prompt: a typical first byte sits far inside them
 (10.3 s at 40k), and the slow tail in production is usually a stalled
 connection. A cold 160k prompt measured 26.0 s, past the 25 s cap, so it is
 retried; if every account stays that slow the request never finishes, as noted
-below. Fatal upstream errors (`400`, context window, auth) stop the request
-instead of starting another round.
+below. Fatal upstream errors (4xx except `408` and `429`, context window, auth)
+stop the request instead of starting another round.
 
 Two resolution points need patching, and missing either one leaves most traffic
 ungated: the chat route goes through `Router._get_stream_timeout`, while

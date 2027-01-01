@@ -60,6 +60,7 @@ test:
 	@bash modules/tmux/test-naming.sh
 	@python3 modules/monitoring/openwrt-murmur-collector-test.py
 	@python3 modules/litellm/pool-affinity-test.py
+	@python3 modules/litellm/stream-gate-test.py
 	@python3 .omp/nix-control-mcp/routes_test.py
 
 lint:
