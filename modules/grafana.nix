@@ -193,7 +193,10 @@ in
                 mkdir -p $out
                 jq 'del(.__inputs, .__requires)' \
                   ${./monitoring/dashboards/litellm-limits.json} \
-                  > $out/litellm-limits.json
+                  >$out/litellm-limits.json
+                jq 'del(.__inputs, .__requires)' \
+                  ${./monitoring/dashboards/litellm-codex.json} \
+                  >$out/litellm-codex.json
               '';
             };
           }
