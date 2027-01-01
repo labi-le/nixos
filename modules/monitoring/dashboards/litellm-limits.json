@@ -160,7 +160,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Headroom left in the tightest account's weekly window: 100 minus the largest share of the weekly window any account has spent.",
+      "description": "Headroom left in the tightest account per window: 100 minus the largest share of each available window any account has spent.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -192,7 +192,7 @@
       "gridPos": {
         "x": 12,
         "y": 0,
-        "w": 6,
+        "w": 12,
         "h": 4
       },
       "id": 3,
@@ -200,7 +200,7 @@
         "colorMode": "value",
         "graphMode": "none",
         "justifyMode": "auto",
-        "orientation": "auto",
+        "orientation": "horizontal",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
@@ -208,90 +208,21 @@
           "fields": "",
           "values": false
         },
-        "textMode": "auto",
+        "textMode": "value_and_name",
         "wideLayout": true
       },
       "pluginVersion": "11.6.1",
       "targets": [
         {
           "editorMode": "code",
-          "expr": "min(100 - litellm_pool_used_percent{pool=\"$pool\",window=\"weekly\"})",
+          "expr": "min by (window) (100 - litellm_pool_used_percent{pool=\"$pool\",window=~\"weekly|monthly\"})",
           "instant": true,
           "range": false,
-          "refId": "A"
+          "refId": "A",
+          "legendFormat": "{{window}}"
         }
       ],
-      "title": "Worst weekly headroom",
-      "type": "stat"
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "description": "Headroom left in the tightest account's monthly window. The monthly pool is the whole subscription budget, so this is the number that matters when the week looks fine but the month does not.",
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "links": [],
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red"
-              },
-              {
-                "color": "yellow",
-                "value": 20
-              },
-              {
-                "color": "green",
-                "value": 40
-              }
-            ]
-          },
-          "unit": "percent",
-          "decimals": 0,
-          "noValue": "n/a"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "x": 18,
-        "y": 0,
-        "w": 6,
-        "h": 4
-      },
-      "id": 15,
-      "options": {
-        "colorMode": "value",
-        "graphMode": "none",
-        "justifyMode": "auto",
-        "orientation": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "textMode": "auto",
-        "wideLayout": true
-      },
-      "pluginVersion": "11.6.1",
-      "targets": [
-        {
-          "editorMode": "code",
-          "expr": "min(100 - litellm_pool_used_percent{pool=\"$pool\",window=\"monthly\"})",
-          "instant": true,
-          "range": false,
-          "refId": "A"
-        }
-      ],
-      "title": "Worst monthly headroom",
+      "title": "Worst headroom",
       "type": "stat"
     },
     {
