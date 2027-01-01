@@ -6,7 +6,20 @@
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
-  "links": [],
+  "links": [
+    {
+      "asDropdown": false,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": true,
+      "tags": [
+        "litellm"
+      ],
+      "targetBlank": false,
+      "title": "LiteLLM",
+      "type": "dashboards"
+    }
+  ],
   "panels": [
     {
       "datasource": {
@@ -147,7 +160,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "label_replace(label_replace(litellm_limits_exporter_success, \"check\", \"exporter\", \"__name__\", \".*\"), \"kind\", \"status\", \"__name__\", \".*\") or label_replace(label_replace(time() - litellm_limits_exporter_last_run_timestamp_seconds, \"check\", \"exporter\", \"__name__\", \".*\"), \"kind\", \"age\", \"__name__\", \".*\") or label_replace(label_replace(1 - litellm_price_sync_anomaly, \"check\", \"price sync\", \"__name__\", \".*\"), \"kind\", \"status\", \"__name__\", \".*\") or label_replace(label_replace(time() - litellm_price_sync_last_success_timestamp_seconds, \"check\", \"price sync\", \"__name__\", \".*\"), \"kind\", \"age\", \"__name__\", \".*\") or label_replace(label_replace(litellm_limits_source_up, \"check\", \"source $1\", \"source\", \"(.*)\"), \"kind\", \"status\", \"__name__\", \".*\")\n",
+          "expr": "label_replace(label_replace(litellm_limits_exporter_success, \"check\", \"exporter\", \"__name__\", \".*\"), \"kind\", \"status\", \"__name__\", \".*\") or label_replace(label_replace(clamp_min(time() - litellm_limits_exporter_last_run_timestamp_seconds, 0), \"check\", \"exporter\", \"__name__\", \".*\"), \"kind\", \"age\", \"__name__\", \".*\") or label_replace(label_replace(1 - litellm_price_sync_anomaly, \"check\", \"price sync\", \"__name__\", \".*\"), \"kind\", \"status\", \"__name__\", \".*\") or label_replace(label_replace(clamp_min(time() - litellm_price_sync_last_success_timestamp_seconds, 0), \"check\", \"price sync\", \"__name__\", \".*\"), \"kind\", \"age\", \"__name__\", \".*\") or label_replace(label_replace(litellm_codex_token_valid, \"check\", \"codex token\", \"__name__\", \".*\"), \"kind\", \"status\", \"__name__\", \".*\") or label_replace(label_replace(clamp_min(time() - litellm_codex_token_check_timestamp_seconds, 0), \"check\", \"codex token\", \"__name__\", \".*\"), \"kind\", \"age\", \"__name__\", \".*\") or label_replace(label_replace(litellm_limits_source_up, \"check\", \"source $1\", \"source\", \"(.*)\"), \"kind\", \"status\", \"__name__\", \".*\")\n",
           "format": "table",
           "instant": true,
           "range": false,
@@ -189,6 +202,130 @@
         }
       ],
       "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Up/down history of the limits exporter, price sync, Codex token check, and provider sources over the selected time range.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "fillOpacity": 80,
+            "lineWidth": 0,
+            "spanNulls": false
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "down",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "up",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 24,
+        "h": 9
+      },
+      "id": 5,
+      "options": {
+        "mergeValues": true,
+        "rowHeight": 0.8,
+        "showValue": "never",
+        "alignValue": "left",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "litellm_limits_exporter_success",
+          "instant": false,
+          "legendFormat": "exporter",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "1 - litellm_price_sync_anomaly",
+          "instant": false,
+          "legendFormat": "price sync",
+          "range": true,
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "litellm_codex_token_valid",
+          "instant": false,
+          "legendFormat": "codex token",
+          "range": true,
+          "refId": "C"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "litellm_limits_source_up",
+          "instant": false,
+          "legendFormat": "source {{source}}",
+          "range": true,
+          "refId": "D"
+        }
+      ],
+      "title": "Pipeline check history",
+      "type": "state-timeline"
     }
   ],
   "refresh": "1m",

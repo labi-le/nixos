@@ -6,7 +6,20 @@
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
-  "links": [],
+  "links": [
+    {
+      "asDropdown": false,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": true,
+      "tags": [
+        "litellm"
+      ],
+      "targetBlank": false,
+      "title": "LiteLLM",
+      "type": "dashboards"
+    }
+  ],
   "panels": [
     {
       "datasource": {
@@ -45,7 +58,7 @@
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 6,
+        "w": 5,
         "h": 4
       },
       "id": 8,
@@ -104,9 +117,9 @@
         "overrides": []
       },
       "gridPos": {
-        "x": 6,
+        "x": 5,
         "y": 0,
-        "w": 6,
+        "w": 5,
         "h": 4
       },
       "id": 9,
@@ -129,7 +142,7 @@
       "targets": [
         {
           "editorMode": "code",
-          "expr": "litellm_codex_reset_at{window=\"primary\"} - time()",
+          "expr": "clamp_min(litellm_codex_reset_at{window=\"primary\"} - time(), 0)",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -143,7 +156,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "The OAuth access token litellm stores for the subscription. The exporter only reads it; litellm refreshes it on the next request. A token revoked early still counts down here, so a 401 in the proxy log is the signal, not this panel.",
+      "description": "Time until the stored OAuth access token expires. Live token validity against the usage API is shown in the Codex token valid panel.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -173,9 +186,9 @@
         "overrides": []
       },
       "gridPos": {
-        "x": 12,
+        "x": 10,
         "y": 0,
-        "w": 6,
+        "w": 5,
         "h": 4
       },
       "id": 10,
@@ -198,13 +211,97 @@
       "targets": [
         {
           "editorMode": "code",
-          "expr": "litellm_codex_token_expires_at - time()",
+          "expr": "clamp_min(litellm_codex_token_expires_at - time(), 0)",
           "instant": true,
           "range": false,
           "refId": "A"
         }
       ],
       "title": "Codex token expires in",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Whether the stored ChatGPT OAuth token answered the usage API on the last check.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "links": [],
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "invalid",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "valid",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red"
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 15,
+        "y": 0,
+        "w": 5,
+        "h": 4
+      },
+      "id": 16,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "pluginVersion": "11.6.1",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "litellm_codex_token_valid",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Codex token valid",
       "type": "stat"
     },
     {
@@ -251,9 +348,9 @@
         "overrides": []
       },
       "gridPos": {
-        "x": 18,
+        "x": 20,
         "y": 0,
-        "w": 6,
+        "w": 4,
         "h": 4
       },
       "id": 11,

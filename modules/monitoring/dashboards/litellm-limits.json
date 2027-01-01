@@ -2,18 +2,31 @@
   "annotations": {
     "list": []
   },
-  "description": "Provider-side API limits: the OpenCode Go pool (one row per account with used shares, reset countdowns and fetch health), token spend for today and this month, the worst headroom trend, the ChatGPT/Codex subscription windows and the exporter pipeline. The providers' usage APIs and LiteLLM_SpendLogs feed these panels; client-key budgets are not part of this dashboard.",
+  "description": "Provider-side API limits for the selected pool ($pool): rotation and bench status, per-account window usage and reset countdowns, worst headroom trend, and pool token spend. Client-key budgets are not part of this dashboard.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
-  "links": [],
+  "links": [
+    {
+      "asDropdown": false,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": true,
+      "tags": [
+        "litellm"
+      ],
+      "targetBlank": false,
+      "title": "LiteLLM",
+      "type": "dashboards"
+    }
+  ],
   "panels": [
     {
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "OpenCode Go pool accounts with no window that takes them out of rotation: neither reported rate-limited by the provider nor at 100 percent of a window, the poller's own bench threshold. Five means the whole subscription is available.",
+      "description": "Pool accounts with no window that takes them out of rotation: neither reported rate-limited by the provider nor at 100 percent of a window, the poller's own bench threshold.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -635,7 +648,7 @@
         "x": 0,
         "y": 4,
         "w": 13,
-        "h": 7
+        "h": 8
       },
       "id": 6,
       "options": {
@@ -717,7 +730,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Each line is the account's tightest window. The table above splits rolling, weekly and monthly. The router benches an account at 100 percent used, so the whole allowance is available.",
+      "description": "Each line is the account's tightest window. The table to the left splits rolling, weekly and monthly. The router benches an account at 100 percent used, so the whole allowance is available.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -781,7 +794,7 @@
         "x": 13,
         "y": 4,
         "w": 11,
-        "h": 7
+        "h": 8
       },
       "id": 7,
       "options": {
@@ -822,7 +835,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Tokens spent by the OpenCode Go pool today (calendar day in Europe/Moscow), summed from LiteLLM_SpendLogs.total_tokens across the pool's model groups.",
+      "description": "Tokens spent by the selected pool today (calendar day in Europe/Moscow), summed from LiteLLM_SpendLogs.total_tokens across the pool's model groups.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -846,14 +859,14 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 11,
+        "y": 12,
         "w": 12,
-        "h": 6
+        "h": 4
       },
       "id": 13,
       "options": {
         "colorMode": "value",
-        "graphMode": "none",
+        "graphMode": "area",
         "justifyMode": "auto",
         "orientation": "auto",
         "reduceOptions": {
@@ -871,9 +884,9 @@
         {
           "editorMode": "code",
           "expr": "sum(litellm_pool_tokens{pool=\"$pool\",window=\"day\"}) or vector(0)",
-          "instant": true,
+          "instant": false,
           "legendFormat": "tokens",
-          "range": false,
+          "range": true,
           "refId": "A"
         }
       ],
@@ -885,7 +898,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Tokens spent by the OpenCode Go pool this calendar month in Europe/Moscow, summed from LiteLLM_SpendLogs.total_tokens across the pool's model groups.",
+      "description": "Tokens spent by the selected pool this calendar month in Europe/Moscow, summed from LiteLLM_SpendLogs.total_tokens across the pool's model groups.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -909,14 +922,14 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 11,
+        "y": 12,
         "w": 12,
-        "h": 6
+        "h": 4
       },
       "id": 14,
       "options": {
         "colorMode": "value",
-        "graphMode": "none",
+        "graphMode": "area",
         "justifyMode": "auto",
         "orientation": "auto",
         "reduceOptions": {
@@ -934,9 +947,9 @@
         {
           "editorMode": "code",
           "expr": "sum(litellm_pool_tokens{pool=\"$pool\",window=\"month\"}) or vector(0)",
-          "instant": true,
+          "instant": false,
           "legendFormat": "tokens",
-          "range": false,
+          "range": true,
           "refId": "A"
         }
       ],
@@ -958,26 +971,24 @@
           "text": "opencode-go",
           "value": "opencode-go"
         },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
         "hide": 0,
         "includeAll": false,
         "label": "Pool",
         "multi": false,
         "name": "pool",
-        "options": [
-          {
-            "selected": true,
-            "text": "opencode-go",
-            "value": "opencode-go"
-          },
-          {
-            "selected": false,
-            "text": "tokenharbor",
-            "value": "tokenharbor"
-          }
-        ],
-        "query": "opencode-go,tokenharbor",
+        "query": {
+          "qryType": 1,
+          "query": "label_values(litellm_pool_used_percent, pool)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "refresh": 1,
         "skipUrlSync": false,
-        "type": "custom"
+        "sort": 1,
+        "type": "query"
       }
     ]
   },
