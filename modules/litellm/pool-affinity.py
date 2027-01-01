@@ -19,6 +19,7 @@ counters = {"hit": 0, "miss": 0, "rebind": 0}
 
 _pins = OrderedDict()
 _usage_by_deployment = {}
+_usage_source = {}
 _original_async_get_healthy_deployments = None
 _original_async_get_available_deployment = None
 
@@ -26,6 +27,8 @@ _original_async_get_available_deployment = None
 def _is_pool_deployment(deployment):
     if not isinstance(deployment, dict):
         return False
+    if (deployment.get("model_info") or {}).get("pool") is True:
+        return True
     headers = (deployment.get("litellm_params") or {}).get("extra_headers")
     if not isinstance(headers, dict):
         return False
@@ -150,21 +153,28 @@ def _percent(value):
     return 0.0
 
 
-def update_deployment_usage(usage_by_deployment, active_ids=None):
+def update_deployment_usage(usage_by_deployment, active_ids=None, source=None):
     if isinstance(usage_by_deployment, dict):
         for model_id, windows in usage_by_deployment.items():
             if not model_id or not isinstance(windows, dict):
                 continue
-            _usage_by_deployment[str(model_id)] = {
+            key = str(model_id)
+            _usage_by_deployment[key] = {
                 "rolling": _percent(windows.get("rolling")),
                 "weekly": _percent(windows.get("weekly")),
                 "monthly": _percent(windows.get("monthly")),
             }
+            _usage_source[key] = source
     if active_ids is not None:
         keep = {str(model_id) for model_id in active_ids if model_id}
-        stale = [model_id for model_id in _usage_by_deployment if model_id not in keep]
+        stale = [
+            model_id
+            for model_id in _usage_by_deployment
+            if model_id not in keep and _usage_source.get(model_id) == source
+        ]
         for model_id in stale:
             _usage_by_deployment.pop(model_id, None)
+            _usage_source.pop(model_id, None)
 
 
 def _active_pin_counts(now):

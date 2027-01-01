@@ -107,6 +107,18 @@ def _pool_deployment(model_id, key="k1"):
     }
 
 
+def _model_info_pool_deployment(model_id, key="k1"):
+    return {
+        "model_name": "th/deepseek-v4.1-flash",
+        "model_info": {"id": model_id, "pool": True},
+        "litellm_params": {
+            "model": "openai/deepseek",
+            "api_base": "https://tokenharbor.ai/v1",
+            "api_key": key,
+        },
+    }
+
+
 def _non_pool_deployment(model_id):
     return {
         "model_name": "other",
@@ -331,6 +343,8 @@ class PoolAffinityTest(unittest.IsolatedAsyncioTestCase):
         POOL_AFFINITY._pins.clear()
         if hasattr(POOL_AFFINITY, "_usage_by_deployment"):
             POOL_AFFINITY._usage_by_deployment.clear()
+        if hasattr(POOL_AFFINITY, "_usage_source"):
+            POOL_AFFINITY._usage_source.clear()
         self.router = FakeRouter(
             [_pool_deployment("d1"), _pool_deployment("d2", "k2"), _pool_deployment("d3", "k3")]
         )
@@ -630,6 +644,81 @@ class PoolAffinityTest(unittest.IsolatedAsyncioTestCase):
             fake_llm_router.model_list = [_pool_deployment("d2", "k2")]
             await OPENCODE_USAGE.sync_once()
             self.assertNotIn("d1", POOL_AFFINITY._usage_by_deployment)
+
+    async def test_model_info_pool_pins_hits_balances_and_rebinds(self):
+        router = FakeRouter(
+            [
+                _model_info_pool_deployment("p1"),
+                _model_info_pool_deployment("p2", "k2"),
+                _model_info_pool_deployment("p3", "k3"),
+            ]
+        )
+        rk = {"metadata": {"user_api_key_hash": "caller-1"}, "litellm_session_id": "th-s1"}
+        first = await router._async_get_available_deployment("th/deepseek-v4.1-flash", dict(rk))
+        self.assertEqual(first["model_info"]["id"], "p1")
+        self.assertEqual(POOL_AFFINITY.counters["miss"], 1)
+        second = await router._async_get_available_deployment("th/deepseek-v4.1-flash", dict(rk))
+        self.assertEqual(second["model_info"]["id"], "p1")
+        self.assertEqual(POOL_AFFINITY.counters["hit"], 1)
+
+        POOL_AFFINITY.update_deployment_usage(
+            {
+                "p1": {"rolling": 20, "weekly": 40, "monthly": 35},
+                "p2": {"rolling": 0, "weekly": 3, "monthly": 2},
+                "p3": {"rolling": 10, "weekly": 30, "monthly": 25},
+            }
+        )
+        candidates = await router.async_get_healthy_deployments(
+            "th/deepseek-v4.1-flash", {"metadata": {"user_api_key_hash": "caller-1"}}
+        )
+        self.assertEqual([d["model_info"]["id"] for d in candidates], ["p2"])
+
+        failing = dict(rk)
+        failing["_excluded_deployment_ids"] = ["p1"]
+        rebound = await router._async_get_available_deployment("th/deepseek-v4.1-flash", failing)
+        self.assertEqual(rebound["model_info"]["id"], "p2")
+        self.assertEqual(POOL_AFFINITY.counters["rebind"], 1)
+        third = await router._async_get_available_deployment("th/deepseek-v4.1-flash", dict(rk))
+        self.assertEqual(third["model_info"]["id"], "p2")
+        self.assertEqual(POOL_AFFINITY.counters["hit"], 2)
+
+    def test_usage_sources_preserve_each_others_entries(self):
+        POOL_AFFINITY.update_deployment_usage(
+            {
+                "op1": {"rolling": 1, "weekly": 2, "monthly": 3},
+                "op2": {"rolling": 4, "weekly": 5, "monthly": 6},
+            },
+            source="opencode-go",
+        )
+        POOL_AFFINITY.update_deployment_usage(
+            {
+                "th1": {"rolling": 10, "weekly": 20, "monthly": 30},
+                "th2": {"rolling": 0, "weekly": 1, "monthly": 1},
+            },
+            source="tokenharbor",
+        )
+        for model_id in ("op1", "op2", "th1", "th2"):
+            self.assertIn(model_id, POOL_AFFINITY._usage_by_deployment)
+        self.assertEqual(POOL_AFFINITY._usage_source["op1"], "opencode-go")
+        self.assertEqual(POOL_AFFINITY._usage_source["op2"], "opencode-go")
+        self.assertEqual(POOL_AFFINITY._usage_source["th1"], "tokenharbor")
+        self.assertEqual(POOL_AFFINITY._usage_source["th2"], "tokenharbor")
+
+        POOL_AFFINITY.update_deployment_usage(
+            {}, active_ids=["op1"], source="opencode-go"
+        )
+        self.assertIn("op1", POOL_AFFINITY._usage_by_deployment)
+        self.assertNotIn("op2", POOL_AFFINITY._usage_by_deployment)
+        self.assertIn("th1", POOL_AFFINITY._usage_by_deployment)
+        self.assertIn("th2", POOL_AFFINITY._usage_by_deployment)
+
+        POOL_AFFINITY.update_deployment_usage(
+            {}, active_ids=["th1"], source="tokenharbor"
+        )
+        self.assertIn("th1", POOL_AFFINITY._usage_by_deployment)
+        self.assertNotIn("th2", POOL_AFFINITY._usage_by_deployment)
+        self.assertIn("op1", POOL_AFFINITY._usage_by_deployment)
+        self.assertNotIn("op2", POOL_AFFINITY._usage_by_deployment)
 
 
 if __name__ == "__main__":

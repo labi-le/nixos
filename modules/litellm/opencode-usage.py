@@ -137,7 +137,9 @@ def publish_deployment_usage(usage_by_deployment, active_ids):
     try:
         from pool_affinity import update_deployment_usage
 
-        update_deployment_usage(usage_by_deployment, active_ids=active_ids)
+        update_deployment_usage(
+            usage_by_deployment, active_ids=active_ids, source="opencode-go"
+        )
     except Exception:
         pass
 

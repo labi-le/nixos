@@ -11,6 +11,7 @@ _original_resolve_passthrough_timeout = timeout_utils.resolve_llm_passthrough_ti
 _original_async_function_with_fallbacks = Router.async_function_with_fallbacks
 
 POOL_SESSION_HEADER = "x-opencode-session"
+POOL_API_BASES = ("https://tokenharbor.ai/v1",)
 ATTEMPT_BUDGETS_SECONDS = (15.0, 15.0, 20.0, 20.0, 25.0)
 MAX_FALLBACKS_PER_ROUND = 32
 ROUND_PAUSE_SECONDS = 0.2
@@ -49,8 +50,11 @@ def first_byte_gate(_request=None):
 
 
 def _is_pool_deployment(params):
-    headers = (params or {}).get("extra_headers") or {}
-    return POOL_SESSION_HEADER in headers
+    params = params or {}
+    headers = params.get("extra_headers") or {}
+    if POOL_SESSION_HEADER in headers:
+        return True
+    return params.get("api_base") in POOL_API_BASES
 
 
 def _caps_applied(request, params):
@@ -100,6 +104,8 @@ def _is_pool_group(router, model_group):
         if deployment.get("model_name") != model_group:
             continue
         if _is_pool_deployment(deployment.get("litellm_params")):
+            return True
+        if (deployment.get("model_info") or {}).get("pool") is True:
             return True
     return False
 

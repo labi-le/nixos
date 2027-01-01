@@ -8,6 +8,9 @@ import urllib.request
 from datetime import datetime
 
 POOL_ENV_PATH = os.environ.get("LITELLM_POOL_ENV_PATH", "/run/agenix/opencode-go-pool-env")
+TOKENHARBOR_POOL_ENV_PATH = os.environ.get(
+    "LITELLM_TOKENHARBOR_POOL_ENV_PATH", "/run/agenix/tokenharbor-pool-env"
+)
 CODEX_AUTH_PATH = os.environ.get("LITELLM_CODEX_AUTH_PATH", "/var/lib/litellm-chatgpt/auth.json")
 METRIC_PATH = os.environ.get(
     "LITELLM_LIMITS_METRIC_PATH",
@@ -21,6 +24,10 @@ ZEN_USAGE_URL = os.environ.get("OPENCODE_USAGE_URL", "https://opencode.ai/zen/go
 CODEX_USAGE_URL = os.environ.get("CHATGPT_USAGE_URL", "https://chatgpt.com/backend-api/wham/usage")
 KEY_ENV_PREFIX = "LITELLM_OPENCODE_GO_KEY_"
 EMAIL_ENV_PREFIX = "LITELLM_OPENCODE_GO_EMAIL_"
+TOKENHARBOR_USAGE_URL = os.environ.get(
+    "TOKENHARBOR_USAGE_URL", "https://tokenharbor.ai/api/cli/free-tier"
+)
+TOKENHARBOR_KEY_ENV_PREFIX = "LITELLM_TOKENHARBOR_KEY_"
 ZEN_WINDOWS = ("rolling", "weekly", "monthly")
 CODEX_WINDOWS = ("primary", "secondary")
 TIMEOUT_SECONDS = 15
@@ -62,6 +69,25 @@ def pool_emails():
         if name.startswith(EMAIL_ENV_PREFIX) and value:
             emails.setdefault(name[len(EMAIL_ENV_PREFIX) :], value)
     return emails
+
+
+def tokenharbor_keys():
+    keys = {}
+    try:
+        with open(TOKENHARBOR_POOL_ENV_PATH, encoding="utf-8") as handle:
+            for line in handle:
+                name, _, value = line.strip().partition("=")
+                if name.startswith(TOKENHARBOR_KEY_ENV_PREFIX) and value:
+                    keys[name[len(TOKENHARBOR_KEY_ENV_PREFIX) :]] = value
+    except OSError:
+        keys = {}
+    if keys:
+        return keys
+    return {
+        name[len(TOKENHARBOR_KEY_ENV_PREFIX) :]: value
+        for name, value in os.environ.items()
+        if name.startswith(TOKENHARBOR_KEY_ENV_PREFIX) and value
+    }
 
 
 def fetch_json(url, headers):
@@ -116,6 +142,17 @@ def codex_account():
         "expires_at": epoch(auth.get("expires_at")),
         "body": body,
     }
+
+
+def tokenharbor_account(key):
+    return fetch_json(
+        TOKENHARBOR_USAGE_URL,
+        {
+            "Authorization": f"Bearer {key}",
+            "accept": "application/json",
+            "user-agent": ZEN_USER_AGENT,
+        },
+    ) or {}
 
 
 def escaped(value):
@@ -222,7 +259,60 @@ def codex_lines(account):
     return lines
 
 
-def render(now, zen, codex, errors, failed, emails):
+def tokenharbor_lines(accounts, failed):
+    lines = [
+        "# HELP litellm_tokenharbor_fetch_ok 1 when this key answered the allowance API.",
+        "# TYPE litellm_tokenharbor_fetch_ok gauge",
+    ]
+    for index in sorted(accounts):
+        lines.append(f'litellm_tokenharbor_fetch_ok{{account="{escaped(index)}"}} 1')
+    for index in sorted(failed):
+        lines.append(f'litellm_tokenharbor_fetch_ok{{account="{escaped(index)}"}} 0')
+    lines += [
+        "# HELP litellm_tokenharbor_used_percent Share of the free allowance this key has spent.",
+        "# TYPE litellm_tokenharbor_used_percent gauge",
+    ]
+    for index in sorted(accounts):
+        used_pct = accounts[index].get("used_pct")
+        if isinstance(used_pct, (int, float)) and not isinstance(used_pct, bool):
+            lines.append(
+                f'litellm_tokenharbor_used_percent{{account="{escaped(index)}"}} {used_pct}'
+            )
+    lines += [
+        "# HELP litellm_tokenharbor_exhausted 1 when the key reports the allowance as exhausted.",
+        "# TYPE litellm_tokenharbor_exhausted gauge",
+    ]
+    for index in sorted(accounts):
+        data = accounts[index]
+        exhausted = 1 if data.get("exhausted") or data.get("free_unavailable") else 0
+        lines.append(
+            f'litellm_tokenharbor_exhausted{{account="{escaped(index)}"}} {exhausted}'
+        )
+    lines += [
+        "# HELP litellm_tokenharbor_models_enabled 1 when the key reports models as enabled.",
+        "# TYPE litellm_tokenharbor_models_enabled gauge",
+    ]
+    for index in sorted(accounts):
+        enabled = 1 if accounts[index].get("models_enabled") is not False else 0
+        lines.append(
+            f'litellm_tokenharbor_models_enabled{{account="{escaped(index)}"}} {enabled}'
+        )
+    lines += [
+        "# HELP litellm_tokenharbor_reset_at When this key's allowance resets, unix seconds.",
+        "# TYPE litellm_tokenharbor_reset_at gauge",
+    ]
+    for index in sorted(accounts):
+        reset_at = accounts[index].get("reset_at")
+        if reset_at:
+            lines.append(
+                f'litellm_tokenharbor_reset_at{{account="{escaped(index)}"}} {epoch(reset_at)}'
+            )
+    return lines
+
+
+def render(now, zen, codex, errors, failed, emails, tokenharbor=None, tokenharbor_failed=None):
+    tokenharbor = tokenharbor or {}
+    tokenharbor_failed = tokenharbor_failed or set()
     lines = [
         "# HELP litellm_limits_exporter_last_run_timestamp_seconds When the limits exporter last ran.",
         "# TYPE litellm_limits_exporter_last_run_timestamp_seconds gauge",
@@ -233,9 +323,11 @@ def render(now, zen, codex, errors, failed, emails):
         "# HELP litellm_limits_source_up 1 when this upstream answered the usage API this run.",
         "# TYPE litellm_limits_source_up gauge",
         f'litellm_limits_source_up{{source="opencode-go"}} {1 if zen else 0}',
+        f'litellm_limits_source_up{{source="tokenharbor"}} {1 if tokenharbor else 0}',
         f'litellm_limits_source_up{{source="codex"}} {1 if codex is not None else 0}',
     ]
     lines += zen_lines(now, zen, failed, emails)
+    lines += tokenharbor_lines(tokenharbor, tokenharbor_failed)
     if codex is not None:
         lines += codex_lines(codex)
     lines.append("")
@@ -291,14 +383,39 @@ def main():
         codex = codex_account()
     except Exception as failure:
         errors.append(f"codex: {type(failure).__name__}: {failure}")
+    tokenharbor = {}
+    tokenharbor_failed = set()
+    tokenharbor_key_map = tokenharbor_keys()
+    for index, key in sorted(tokenharbor_key_map.items()):
+        try:
+            tokenharbor[index] = tokenharbor_account(key)
+        except Exception as failure:
+            tokenharbor_failed.add(index)
+            errors.append(
+                f"tokenharbor account {index}: {type(failure).__name__}: {failure}"
+            )
 
-    empty = bool(errors) and not zen and codex is None
+    empty = (
+        bool(errors)
+        and not zen
+        and codex is None
+        and not tokenharbor
+    )
     streak = 0
     if not args.stdout:
         previous = read_state().get("empty_runs")
         streak = (previous if isinstance(previous, int) else 0) + 1 if empty else 0
 
-    text = render(now, zen, codex, errors, failed, emails)
+    text = render(
+        now,
+        zen,
+        codex,
+        errors,
+        failed,
+        emails,
+        tokenharbor,
+        tokenharbor_failed,
+    )
     published = True
     if args.stdout:
         print(text, end="")

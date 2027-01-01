@@ -3,7 +3,7 @@
 let
   poolSize = 7;
   apiBase = "https://opencode.ai/zen/go/v1";
-  tokenharborPoolSize = 3;
+  tokenharborPoolSize = 4;
   tokenharborApiBase = "https://tokenharbor.ai/v1";
   prices = builtins.fromJSON (builtins.readFile ./prices.json);
 
@@ -110,6 +110,7 @@ let
       // {
         access_groups = [ "opencode-go" ];
         opencode_usage_metered = group.metered;
+        pool = true;
       }
       // lib.optionalAttrs (group.offPeakPricing != null) {
         off_peak_pricing = group.offPeakPricing;
@@ -137,6 +138,7 @@ let
       metadata group
       // {
         access_groups = [ "tokenharbor" ];
+        pool = true;
       };
     litellm_params = {
       model = group.upstream;

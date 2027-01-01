@@ -94,7 +94,7 @@ in
       ++ lib.optional (config.services ? tts) config.age.secrets.tts-env.path;
       environment = {
         PYTHONPATH = "/app";
-        LITELLM_WORKER_STARTUP_HOOKS = "opencode_go_usage:install_usage_route,opencode_session:install_session_forwarder,pool_affinity:install_pool_affinity,reasoning_params:install_reasoning_effort_params,stream_gate:install_stream_gate,stream_cost:install_stream_cost,byesu_provider:install_byesu_provider,chatgpt_guard:install_chatgpt_guard,tts_sampling:install_tts_sampling_params,stt_response:install_stt_response";
+        LITELLM_WORKER_STARTUP_HOOKS = "opencode_go_usage:install_usage_route,tokenharbor_usage:install_tokenharbor_usage,opencode_session:install_session_forwarder,pool_affinity:install_pool_affinity,reasoning_params:install_reasoning_effort_params,stream_gate:install_stream_gate,stream_cost:install_stream_cost,byesu_provider:install_byesu_provider,chatgpt_guard:install_chatgpt_guard,tts_sampling:install_tts_sampling_params,stt_response:install_stt_response";
         OPENCODE_USAGE_LIMIT_PERCENT = "100";
         TZ = ":/etc/localtime-host";
       };
@@ -105,6 +105,7 @@ in
         "${runtimeEntrypoint}:/app/docker/prod_entrypoint.sh:ro"
         "/tmp/litellm:/tmp/litellm:ro"
         "${./opencode-usage.py}:/app/opencode_go_usage.py:ro"
+        "${./tokenharbor-usage.py}:/app/tokenharbor_usage.py:ro"
         "${./opencode-session.py}:/app/opencode_session.py:ro"
         "${./pool-affinity.py}:/app/pool_affinity.py:ro"
         "${./reasoning-params.py}:/app/reasoning_params.py:ro"
@@ -224,7 +225,7 @@ in
   };
 
   systemd.services.litellm-limits-exporter = {
-    description = "Publish provider-side API limits (OpenCode Go pool, ChatGPT Codex) as Prometheus metrics";
+    description = "Publish provider-side API limits (OpenCode Go, Token Harbor pools, ChatGPT Codex) as Prometheus metrics";
     after = [ "docker-litellm.service" ];
     wantedBy = [ "multi-user.target" ];
     serviceConfig = {

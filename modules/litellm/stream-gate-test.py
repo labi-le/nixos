@@ -135,6 +135,15 @@ STREAM_GATE = _load("stream_gate", "stream-gate.py")
 STREAM_GATE.install_stream_gate()
 
 
+def _tokenharbor_model(name="th/deepseek-v4.1-flash"):
+    return {
+        "model_name": name,
+        "litellm_params": {
+            "api_base": "https://tokenharbor.ai/v1",
+        },
+    }
+
+
 def _pool_model(name="beam-contributor"):
     return {
         "model_name": name,
@@ -187,6 +196,22 @@ class StreamGateRetryTest(unittest.IsolatedAsyncioTestCase):
         router = FakeRouter([_pool_model()], outcomes=[err, "ok"])
         with mock.patch.object(STREAM_GATE.asyncio, "sleep", new=mock.AsyncMock()) as sleep_mock:
             result = await router.async_function_with_fallbacks(model="beam-contributor")
+        self.assertEqual(result, "ok")
+        self.assertEqual(len(router.calls), 2)
+        sleep_mock.assert_awaited_once()
+
+    def test_tokenharbor_api_base_caps_first_byte_timeout(self):
+        model = _tokenharbor_model()
+        router = FakeRouter([model])
+        STREAM_GATE._attempt.set(0)
+        capped = router._get_stream_timeout({}, model["litellm_params"])
+        self.assertEqual(capped, STREAM_GATE.ATTEMPT_BUDGETS_SECONDS[0])
+
+    async def test_tokenharbor_api_base_retries_retryable_round_failure(self):
+        err = APIError("transient 502", status_code=502)
+        router = FakeRouter([_tokenharbor_model()], outcomes=[err, "ok"])
+        with mock.patch.object(STREAM_GATE.asyncio, "sleep", new=mock.AsyncMock()) as sleep_mock:
+            result = await router.async_function_with_fallbacks(model="th/deepseek-v4.1-flash")
         self.assertEqual(result, "ok")
         self.assertEqual(len(router.calls), 2)
         sleep_mock.assert_awaited_once()
