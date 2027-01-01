@@ -3,6 +3,8 @@
 let
   poolSize = 7;
   apiBase = "https://opencode.ai/zen/go/v1";
+  tokenharborPoolSize = 3;
+  tokenharborApiBase = "https://tokenharbor.ai/v1";
   prices = builtins.fromJSON (builtins.readFile ./prices.json);
 
   declaredGroups = [
@@ -13,6 +15,7 @@ let
     (import ./mimo-v2.6-pro.nix)
     (import ./stt.nix)
     (import ./tts.nix)
+    (import ./th-deepseek-v4.1-flash.nix)
   ];
 
   zenGroupNames = map (group: group.name) (
@@ -128,6 +131,27 @@ let
     };
   };
 
+  tokenharborPoolDeployment = group: index: {
+    model_name = group.name;
+    model_info =
+      metadata group
+      // {
+        access_groups = [ "tokenharbor" ];
+      };
+    litellm_params = {
+      model = group.upstream;
+      api_base = tokenharborApiBase;
+      api_key = "os.environ/LITELLM_TOKENHARBOR_KEY_${toString (index + 1)}";
+      timeout = 900;
+      stream_timeout = 120;
+      max_retries = 0;
+      num_retries = 0;
+      input_cost_per_token = group.inputCostPerToken;
+      output_cost_per_token = group.outputCostPerToken;
+      cache_read_input_token_cost = group.cacheReadInputTokenCost;
+    };
+  };
+
   directDeployment =
     group:
     let
@@ -165,6 +189,8 @@ let
     group:
     if group.provider == "opencode-go" then
       lib.imap0 (index: _: poolDeployment group index) (lib.range 1 poolSize)
+    else if group.provider == "tokenharbor" then
+      lib.imap0 (index: _: tokenharborPoolDeployment group index) (lib.range 1 tokenharborPoolSize)
     else
       [ (directDeployment group) ];
 in
