@@ -197,6 +197,9 @@ in
                 jq 'del(.__inputs, .__requires)' \
                   ${./monitoring/dashboards/litellm-codex.json} \
                   >$out/litellm-codex.json
+                jq 'del(.__inputs, .__requires)' \
+                  ${./monitoring/dashboards/litellm-pipeline.json} \
+                  >$out/litellm-pipeline.json
               '';
             };
           }
