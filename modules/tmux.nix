@@ -28,7 +28,7 @@
       set -g mouse on
       set-option -g window-size latest
 
-      bind x kill-window
+      bind x if-shell -F '#{pane_floating_flag}' 'kill-pane' 'kill-window'
 
       bind r command-prompt -I "#W" { rename-window "%%" }
 
