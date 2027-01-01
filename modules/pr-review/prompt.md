@@ -36,19 +36,22 @@ document text that proves the claim — plain text with its original indentation
 markdown fences, no backticks and no `>` quote markers; the publisher wraps it in a
 code block itself.
 
+Write every `summary` and `claim` in English, regardless of the language used in
+the repository's code, prompts, comments or documentation.
+
 Write exactly one JSON object to the path in the `PR_REVIEW_FINDINGS` environment
 variable (an absolute path outside the checkout):
 
 ```json
 {
-  "summary": "one short paragraph in Russian",
+  "summary": "one short paragraph in English",
   "verdict": "approve" | "request_changes",
   "findings": [
     {
       "severity": "P0" | "P1" | "P2" | "P3",
       "file": "src/chat.rs",
       "line": 42,
-      "claim": "what is wrong, in Russian",
+      "claim": "what is wrong, in English",
       "evidence": "the exact line or paragraph that proves it"
     }
   ]

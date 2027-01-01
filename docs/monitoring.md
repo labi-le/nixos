@@ -362,12 +362,22 @@ The per-repository outcome lands in
   upstream response collapsed to one line and stripped of angle brackets, so
   the alert summary shows the actual reason instead of only the class.
 
-The webhook only reacts to pushes, so a failed run or a lost delivery would
-leave a pull request unreviewed until the next push. `pr-review-sweep.timer`
-therefore checks every open pull request every minute and re-delivers a signed
-`pull_request` payload to the webhook for any head without a reviewer review;
-the head, reviewed-at-head, per-PR lock and failure-backoff checks make the
-sweep idempotent and safe to run while a review is in progress. A run whose head
+Before launching `maki`, `review.sh` fetches the live target branch tip and runs
+`git merge-tree --write-tree` against the PR head. If the branch does not merge
+cleanly, it skips the LLM agent and posts a `REQUEST_CHANGES` review (`COMMENT`
+for self-authored PRs) naming the conflicting files, plus an `@int8-ptr` issue
+comment when `int8-ptr` authored the PR. Reviews and conflict notices are
+written in English.
+
+The webhook only reacts to pushes, so a failed run, a lost delivery or a base
+branch advance that introduces a conflict after approval would leave a pull
+request stale until the next push. `pr-review-sweep.timer` therefore checks
+every open pull request every minute and re-delivers a signed `pull_request`
+payload to the webhook for any head without a reviewer review, or any
+already-approved head where GitHub reports `mergeable == false` without an
+active `CHANGES_REQUESTED` or conflict notice; the head, reviewed-at-head,
+conflict-reported, per-PR lock and failure-backoff checks make the sweep
+idempotent and safe to run while a review is in progress. A run whose head
 moved while the agent was working drops the result instead of posting it against
 the old commit, so the next tick reviews the new head. The sweep
 finishes in seconds and never runs a review itself, so a busy reviewer does not

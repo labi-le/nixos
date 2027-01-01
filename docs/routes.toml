@@ -969,9 +969,9 @@ hosts = ["server"]
 [[route]]
 group = "Server-Specific Modules"
 task = "Pull-request reviewer webhook, sweep and sandboxed agent runner"
-note = "Webhook service, review runner, retry sweep and prompt; metrics exporter lives in modules/monitoring/pr-review.nix."
+note = "Webhook service, review runner, merge-conflict check, retry sweep and prompt; metrics exporter lives in modules/monitoring/pr-review.nix. Verification: bash modules/pr-review/test.sh."
 doc = "docs/routes-notes.md#pr-review"
-paths = ["modules/pr-review/default.nix", "modules/pr-review/review.sh", "modules/pr-review/sweep.sh", "modules/pr-review/prompt.md"]
+paths = ["modules/pr-review/default.nix", "modules/pr-review/review.sh", "modules/pr-review/sweep.sh", "modules/pr-review/prompt.md", "modules/pr-review/test.sh"]
 hosts = ["server"]
 
 [[route]]

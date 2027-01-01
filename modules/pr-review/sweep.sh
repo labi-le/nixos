@@ -39,11 +39,20 @@ login=$(github "$api/user" | jq -r '.login // empty')
 for repo in ${PR_REVIEW_REPOS:-}; do
   slug=${repo//\//-}
   while IFS=$'\t' read -r number head base author author_type; do
-    reviewed=$(github "$api/repos/$repo/pulls/$number/reviews?per_page=100" |
-      jq -r --arg sha "$head" --arg login "$login" \
-        'any(.[]; .commit_id == $sha
-                 and ((.user.login // "") | ascii_downcase) == ($login | ascii_downcase))')
-    [[ $reviewed == true ]] && continue
+    reviews_json=$(github "$api/repos/$repo/pulls/$number/reviews?per_page=100")
+    reviewed=$(jq -r --arg sha "$head" --arg login "$login" '
+      any(.[]; .commit_id == $sha
+               and ((.user.login // "") | ascii_downcase) == ($login | ascii_downcase))' <<<"$reviews_json")
+    if [ "$reviewed" = true ]; then
+      conflict_reported=$(jq -r --arg sha "$head" --arg login "$login" '
+        [ .[] | select(.commit_id == $sha
+                       and ((.user.login // "") | ascii_downcase) == ($login | ascii_downcase)) ] as $mine
+        | (([$mine[] | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED") ] | last.state // "") == "CHANGES_REQUESTED")
+          or any($mine[]; (.body // "") | (contains("merge conflicts with") or contains("cannot be merged cleanly into")))' <<<"$reviews_json")
+      [ "$conflict_reported" = true ] && continue
+      mergeable=$(github "$api/repos/$repo/pulls/$number" | jq -r 'if .mergeable == false then "false" else "true" end')
+      [ "$mergeable" = false ] || continue
+    fi
 
     lock=$runtime/pr-$slug-$number.lock
     if [[ -d $runtime ]]; then
