@@ -30,9 +30,16 @@ let
     };
     autolearn.enabled = true;
     task = {
-      eager = "default";
-      enableLsp = true;
+      eager = "always";
+      autoParallel = "on";
+      maxConcurrency = 16;
+      maxRecursionDepth = -1;
+      maxIdleAgents = 0;
       maxRuntimeMs = 0;
+      softRequestBudget = 0;
+      enableEffort = true;
+      prewalk = true;
+      enableLsp = true;
       isolation.enabled = true;
     };
     secrets.enabled = "on";
