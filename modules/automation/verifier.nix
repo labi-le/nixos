@@ -36,6 +36,7 @@ in
       stateDir = "/drive/state/pr-review";
       envFile = config.age.secrets.pr-review-env.path;
       llmEnvFile = config.age.secrets.pr-review-llm-env.path;
+      thinkingEffort = "swarm";
       extraPackages = with pkgs; [ jcode maki ];
     };
   };
