@@ -321,53 +321,67 @@ that `oom-kill` (or a hang with no OOM kill at all, as happened on
 
 ## Pull-request reviewer (`modules/monitoring/pr-review.nix`)
 
-The webhook service (`services.pr-review`, `modules/pr-review`) reviews every
-non-bot pull request with `maki` and the `deepseek-v4.1-flash` group at maximum
-reasoning effort. Repositories are selected by the `verifier` observer in
-`mySystem.automation.projects` (`modules/automation/builder.nix`); importing
-`modules/automation` enables the service through `services.pr-review.enable`.
-Maki authenticates to LiteLLM with the dedicated `pr-reviewer` key
-(`opencode-go` models) from `secrets/pr-review-llm-env.age`, which `review.sh`
-binds at
+The webhook daemon (`andromalius serve`) and its sweep timer
+(`andromalius sweep`) from `modules/pr-review` review every non-bot pull
+request through a pluggable harness adapter; `maki` is the default. Repositories
+are selected by the `verifier` observer in `mySystem.automation.projects`
+(`modules/automation/builder.nix`); importing `modules/automation` enables the
+service through `services.pr-review.enable`. Maki authenticates to LiteLLM with
+the dedicated `pr-reviewer` key (`opencode-go` models) from
+`secrets/pr-review-llm-env.age`, which `andromalius` binds inside the sandbox at
 `/run/agenix/llm-labile-env` because the maki provider plugin reads that fixed
 path; the shared `labile` key from `llm-labile-env` never enters the sandbox.
-Up to five reviews run at once (`services.pr-review.concurrency`);
-further dispatches wait for a free slot, and a duplicate dispatch of the same pull
-request exits instead of reviewing it twice. A run
-retries the agent up to ten times with 10/20/30/45/60/90/120/150/180-second
-waits and a 900-second retry budget, because the upstream intermittently
-answers `400 Invalid request parameter` for the first request of a session.
-Maki exits 0 on that API error, so a run counts as failed when no
-`findings.json` appears; a rejected publication POST is a failure too. Every
-attempt (exit code, error class, upstream text, duration) and the final
-`run=success` / `run=failed` line go to journald and, through Alloy, to Loki as
-`job="pr-review"`.
+Up to five reviews run at once (`services.pr-review.concurrency`); further
+dispatches wait for a free slot, and a duplicate dispatch of the same pull
+request exits instead of reviewing it twice. A new push for a pull request with
+a review in flight preempts the running review and waits for it to stop before
+starting the new head.
+
+A run retries the agent up to ten times with
+10/20/30/45/60/90/120/150/180-second waits and a 900-second retry budget,
+because the upstream intermittently answers `400 Invalid request parameter` for
+the first request of a session. Maki exits 0 on that API error, so a run counts
+as failed when no `findings.json` appears; a rejected publication POST is a
+failure too. Every attempt (exit code, error class, upstream text, duration) and
+the final `run=success` / `run=failed` line go to journald and, through Alloy,
+to Loki as `job="pr-review"`.
+
+Each pull request keeps a persistent review session under
+`/drive/state/pr-review/sessions/`. A follow-up push resumes the same harness
+session and points the agent at `.pr.delta.diff`; the session state is committed
+only after the review is published. Sessions older than
+`services.pr-review.sessionTtlSeconds` are removed by the sweep.
 
 The per-repository outcome lands in
-`/drive/state/pr-review/metrics/<repo>.json`. A oneshot
+`/drive/state/pr-review/metrics/<repo-slug>.json`. A oneshot
 `pr-review-metrics.service` plus a one-minute timer renders it atomically into
 `/var/lib/prometheus-node-textfile-collector/pr-review.prom`:
 
 - `pr_review_last_run_timestamp_seconds{repo}`;
-- `pr_review_last_success_timestamp_seconds{repo}` — omitted until the first
+- `pr_review_last_success_timestamp_seconds{repo}` (omitted until the first
   successful publication, so the dashboard shows No data instead of an age
-  measured from the epoch;
+  measured from the epoch);
 - `pr_review_last_run_duration_seconds{repo}`;
 - `pr_review_last_run_attempts{repo}`;
 - `pr_review_consecutive_failures{repo}`;
-- `pr_review_failed_last_run{repo}` — 1 when the last run failed to publish;
-- `pr_review_last_error_info{repo,error,head,upstream}` — present only while the
+- `pr_review_failed_last_run{repo}`: 1 when the last run failed to publish;
+- `pr_review_last_error_info{repo,error,head,upstream}`: present only while the
   last run failed; carries the error class (`api_400`, `timeout`,
-  `publish_500`, …), the reviewed head, and up to 200 characters of the
+  `publish_500`, ...), the reviewed head, and up to 200 characters of the
   upstream response collapsed to one line and stripped of angle brackets, so
   the alert summary shows the actual reason instead of only the class.
 
-Before launching `maki`, `review.sh` fetches the live target branch tip and runs
-`git merge-tree --write-tree` against the PR head. If the branch does not merge
-cleanly, it skips the LLM agent and posts a `REQUEST_CHANGES` review (`COMMENT`
-for self-authored PRs) naming the conflicting files, plus an `@int8-ptr` issue
-comment when `int8-ptr` authored the PR. Reviews and conflict notices are
-written in English.
+Before launching the harness, `andromalius` fetches the live target branch tip
+and runs `git merge-tree --write-tree` against the PR head. If the branch does
+not merge cleanly, it skips the LLM agent and posts a `REQUEST_CHANGES` review
+(`COMMENT` for self-authored PRs) naming the conflicting files, plus an
+`@int8-ptr` issue comment when `int8-ptr` authored the PR. Reviews and conflict
+notices are written in English. Findings have severities `P0` through `P3`;
+`P0`, `P1` and `P2` are blocking and drive `REQUEST_CHANGES`, while `P3` is a
+non-blocking note that never triggers `REQUEST_CHANGES` or bot directive pings.
+After `services.pr-review.maxRounds` consecutive `REQUEST_CHANGES` rounds the
+bot circuit breaker pauses automated reviews and bot fix directives until a
+human maintainer review appears after the bot's latest review.
 
 The webhook only reacts to pushes, so a failed run, a lost delivery or a base
 branch advance that introduces a conflict after approval would leave a pull
@@ -378,20 +392,21 @@ already-approved head where GitHub reports `mergeable == false` without an
 active `CHANGES_REQUESTED` or conflict notice; the head, reviewed-at-head,
 conflict-reported, per-PR lock and failure-backoff checks make the sweep
 idempotent and safe to run while a review is in progress. A run whose head
-moved while the agent was working drops the result instead of posting it against
-the old commit, so the next tick reviews the new head. The sweep
+moved while the agent was working drops the result instead of posting it
+against the old commit, so the next tick reviews the new head. The sweep
 finishes in seconds and never runs a review itself, so a busy reviewer does not
 delay the next reconciliation, and a missed delivery is retried within about a
 minute of the hook coming back.
 
 A head whose run exhausted its retries is not dispatched again for 15 minutes:
-`review.sh` writes `backoff/<repo>-<number>.json` on failure and removes it on
-success, and the sweep honours that marker. The sweep only lists the first 100
-open pull requests per repository.
+`andromalius` writes `backoff/<repo>-<number>.json` on failure and removes it
+on success, and the sweep honours that marker. The sweep also removes expired
+sessions and stale run directories.
 
 `pr-review-exhausted` (warning, `telegram-admin`, `for = 2m`) fires on
-`max by (repo, error, head) (pr_review_last_error_info) > 0`, so the summary
-names the repository, head and error class; it resolves when a run publishes.
+`max by (repo, error, head, upstream) (pr_review_last_error_info) > 0`, so the
+summary names the repository, head, error class and upstream detail; it
+resolves when a run publishes.
 The `PR review` dashboard (`/d/pr-review`) shows the last successful
 publication, the failure streak, the last run's status and attempts, a
 last-failure label table, duration and attempts over time, and the journal

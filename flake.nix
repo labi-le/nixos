@@ -9,6 +9,10 @@
     };
     nixvim.url = "github:nix-community/nixvim";
     belphegor.url = "github:labi-le/belphegor";
+    andromalius = {
+      url = "github:labi-le/andromalius";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     wl-uploader.url = "github:labi-le/wl-paste-uploader";
     deal.url = "github:labi-le/deal";
     chaotic.url = "github:chaotic-cx/nyx/nyxpkgs-unstable";

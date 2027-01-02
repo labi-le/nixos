@@ -18,6 +18,26 @@
         "type": "github"
       }
     },
+    "andromalius": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798862862,
+        "narHash": "sha256-cTR+DiMZi6sOqiRRv6cVAsNicXUqcQrQBfd6bEH+zH4=",
+        "owner": "labi-le",
+        "repo": "andromalius",
+        "rev": "4ee342115cbd111c1a0bdd2a9cb08f2f4f8f712b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "labi-le",
+        "repo": "andromalius",
+        "type": "github"
+      }
+    },
     "apple-fonts": {
       "inputs": {
         "ci": "ci",
@@ -1220,6 +1240,7 @@
     "root": {
       "inputs": {
         "agenix": "agenix",
+        "andromalius": "andromalius",
         "apple-fonts": "apple-fonts",
         "ayugram-desktop": "ayugram-desktop",
         "belphegor": "belphegor",

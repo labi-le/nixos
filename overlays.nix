@@ -3,6 +3,7 @@
 final: prev: {
   naberius = prev.callPackage ./pkgs/naberius.nix { src = inputs.naberius; };
   belphegor = inputs.belphegor.packages.${system}.default;
+  andromalius = inputs.andromalius.packages.${system}.default;
   deal = inputs.deal.packages.${system}.default;
   ayugram-desktop = inputs.ayugram-desktop.packages.${system}.default;
 
