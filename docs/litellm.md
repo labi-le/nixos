@@ -1293,14 +1293,21 @@ the provider usage API does not report: it runs as
 `litellm-pool-tokens-exporter` (oneshot, `wantedBy = multi-user.target`, every
 five minutes through `litellm-pool-tokens-exporter.timer`), queries
 `LiteLLM_SpendLogs` through `docker exec litellm-db psql` for every group in
-`zenGroupsJson`, and writes `litellm_opencode_go_tokens{model_group,window}`
-with `window="day"` and `window="month"` to
+`zenGroupsJson` and `tokenharborGroupsJson`, and writes
+`litellm_opencode_go_tokens{model_group,window}` and
+`litellm_pool_tokens{pool,model_group,window}` with `window="day"` and
+`window="month"` to
 `/var/lib/prometheus-node-textfile-collector/litellm-pool-tokens.prom`. Both
-windows are calendar windows in `Europe/Moscow`, summed from `total_tokens`;
-groups with no traffic in the month are published as 0. The exporter is
-separate from `limits-exporter.py` because it reads the database rather than
-the providers' usage APIs, and a database failure leaves the previous file
-untouched while the failed unit alerts.
+windows are calendar windows in `Europe/Moscow` and count processed tokens:
+`prompt_tokens` minus the `cached_tokens` from
+`metadata.usage_object.prompt_tokens_details`, plus `completion_tokens`.
+`total_tokens` is not used because it includes cached prompt reads, which on
+the pool's workloads are most of the traffic: for `th/deepseek-v4.1-flash`
+over 2027-01-01…02, 19.85M `total_tokens` against 1.05M processed, 94.7 %
+cached (measured 2027-01-02). Groups with no traffic in the month are
+published as 0. The exporter is separate from `limits-exporter.py` because it
+reads the database rather than the providers' usage APIs, and a database
+failure leaves the previous file untouched while the failed unit alerts.
 
 The dashboard is `LiteLLM provider limits` (uid `litellm-limits`,
 `modules/monitoring/dashboards/litellm-limits.json`, provisioned like the other
@@ -1524,10 +1531,11 @@ and host timings for it live in `docs/routes-notes.md` § gigaam.
   itself fails on.
 - Pool token totals are published:
   `cat /var/lib/prometheus-node-textfile-collector/litellm-pool-tokens.prom`
-  → one `model_group` with `window="day"` and `window="month"`; a missing file
-  or a failed `systemctl status litellm-pool-tokens-exporter` means the psql
-  query failed, and values frozen to an earlier timestamp mean the timer
-  stopped.
+  → `litellm_pool_tokens{pool="opencode-go"|"tokenharbor",model_group=…}`
+  with `window="day"` and `window="month"`, values counting uncached prompt
+  plus completion. A missing file or a failed `systemctl status
+  litellm-pool-tokens-exporter` means the psql query failed, and values frozen
+  to an earlier timestamp mean the timer stopped.
 - The ChatGPT token is alive: `cat
   /var/lib/prometheus-node-textfile-collector/litellm-chatgpt-token.prom` →
   `litellm_codex_token_valid{account="d74f3468"} 1`. A `0` there, or

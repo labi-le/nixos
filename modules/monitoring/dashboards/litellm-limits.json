@@ -766,7 +766,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Tokens spent by the selected pool today (calendar day in Europe/Moscow), summed from LiteLLM_SpendLogs.total_tokens across the pool's model groups.",
+      "description": "Tokens processed by the selected pool today (calendar day in Europe/Moscow): uncached prompt tokens plus completion tokens from LiteLLM_SpendLogs across the pool's model groups. Cached prompt reads are excluded.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -829,7 +829,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Tokens spent by the selected pool this calendar month in Europe/Moscow, summed from LiteLLM_SpendLogs.total_tokens across the pool's model groups.",
+      "description": "Tokens processed by the selected pool this calendar month in Europe/Moscow: uncached prompt tokens plus completion tokens from LiteLLM_SpendLogs across the pool's model groups. Cached prompt reads are excluded.",
       "fieldConfig": {
         "defaults": {
           "color": {

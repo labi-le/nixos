@@ -36,13 +36,23 @@ def spend_query(groups):
     names = ", ".join(sql_literal(name) for name in groups)
     return f"""
 SELECT model_group,
-       COALESCE(sum(total_tokens) FILTER (
+       COALESCE(sum(processed) FILTER (
          WHERE "startTime" >= date_trunc('day', now() AT TIME ZONE 'Europe/Moscow') AT TIME ZONE 'Europe/Moscow'
        ), 0),
-       COALESCE(sum(total_tokens), 0)
-FROM "LiteLLM_SpendLogs"
-WHERE model_group IN ({names})
-  AND "startTime" >= date_trunc('month', now() AT TIME ZONE 'Europe/Moscow') AT TIME ZONE 'Europe/Moscow'
+       COALESCE(sum(processed), 0)
+FROM (
+  SELECT model_group,
+         "startTime",
+         GREATEST(
+           prompt_tokens - COALESCE(
+             (metadata->'usage_object'->'prompt_tokens_details'->>'cached_tokens')::bigint, 0
+           ),
+           0
+         ) + completion_tokens AS processed
+  FROM "LiteLLM_SpendLogs"
+  WHERE model_group IN ({names})
+    AND "startTime" >= date_trunc('month', now() AT TIME ZONE 'Europe/Moscow') AT TIME ZONE 'Europe/Moscow'
+) AS spend
 GROUP BY model_group;
 """
 
@@ -81,7 +91,7 @@ def query_totals(groups):
 
 def render(groups, tokenharbor_groups, totals):
     lines = [
-        "# HELP litellm_opencode_go_tokens Tokens spent by the OpenCode Go pool in the current calendar window in Europe/Moscow.",
+        "# HELP litellm_opencode_go_tokens Tokens processed by the OpenCode Go pool in the current calendar window in Europe/Moscow: uncached prompt plus completion.",
         "# TYPE litellm_opencode_go_tokens gauge",
     ]
     for group in groups:
@@ -90,7 +100,7 @@ def render(groups, tokenharbor_groups, totals):
         lines.append(f'litellm_opencode_go_tokens{{{label},window="day"}} {day}')
         lines.append(f'litellm_opencode_go_tokens{{{label},window="month"}} {month}')
     lines += [
-        "# HELP litellm_pool_tokens Tokens spent by a provider pool in the current calendar window in Europe/Moscow.",
+        "# HELP litellm_pool_tokens Tokens processed by a provider pool in the current calendar window in Europe/Moscow: uncached prompt plus completion.",
         "# TYPE litellm_pool_tokens gauge",
     ]
     for pool, pool_groups in (("opencode-go", groups), ("tokenharbor", tokenharbor_groups)):
