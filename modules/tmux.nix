@@ -29,6 +29,7 @@
       set-option -g window-size latest
 
       bind x if-shell -F '#{pane_floating_flag}' 'kill-pane' 'kill-window'
+      bind X kill-pane
 
       bind r command-prompt -I "#W" { rename-window "%%" }
 
