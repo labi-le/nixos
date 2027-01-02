@@ -36,6 +36,7 @@ in
     "labi-le/nixos" = { };
     "labi-le/ytsteer" = { };
     "labi-le/belphegor" = { };
+    "labi-le/andromalius" = { observers = [ "verifier" ]; };
   };
 
   config.mySystem.automation.repositoriesByObserver = lib.genAttrs roles (
