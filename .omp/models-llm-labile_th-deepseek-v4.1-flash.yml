@@ -1,0 +1,24 @@
+advisor:
+  enabled: false
+defaultThinkingLevel: auto
+providers:
+  autoThinkingMaxEffort: high
+modelRoles:
+  advisor: llm-labile/th/deepseek-v4.1-flash:high
+  default: llm-labile/th/deepseek-v4.1-flash
+  smol: llm-labile/th/deepseek-v4.1-flash:low
+  slow: llm-labile/th/deepseek-v4.1-flash:high
+  vision: llm-labile/th/deepseek-v4.1-flash:low
+  plan: llm-labile/th/deepseek-v4.1-flash:high
+  commit: llm-labile/th/deepseek-v4.1-flash:low
+  tiny: llm-labile/th/deepseek-v4.1-flash:low
+  task: llm-labile/th/deepseek-v4.1-flash
+  judge: llm-labile/th/deepseek-v4.1-flash
+task:
+  eager: default
+  agentModelOverrides:
+    task: "@task"
+    sonic: "@smol"
+    scout: llm-labile/th/deepseek-v4.1-flash:low
+    reviewer: llm-labile/th/deepseek-v4.1-flash:high
+    security-reviewer: llm-labile/th/deepseek-v4.1-flash:high
