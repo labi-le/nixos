@@ -38,8 +38,8 @@ class Registry(unittest.TestCase):
 
     def test_host_closures_follow_unquoted_imports(self):
         closures = routes.host_closures()
-        self.assertIn("modules/pr-review/default.nix", closures["server"])
-        self.assertNotIn("modules/pr-review/default.nix", closures["pc"])
+        self.assertIn("modules/monitoring/pr-review.nix", closures["server"])
+        self.assertNotIn("modules/monitoring/pr-review.nix", closures["pc"])
 
     def test_host_scope_drift_detects_wrong_hosts(self):
         rows = [
@@ -47,7 +47,7 @@ class Registry(unittest.TestCase):
                 "task": "wrong scope",
                 "steps": [],
                 "hosts": ["pc"],
-                "paths": [{"path": "modules/pr-review/default.nix"}],
+                "paths": [{"path": "modules/monitoring/pr-review.nix"}],
             }
         ]
         drift = routes.host_drift(rows)

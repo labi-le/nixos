@@ -322,8 +322,10 @@ that `oom-kill` (or a hang with no OOM kill at all, as happened on
 ## Pull-request reviewer (`modules/monitoring/pr-review.nix`)
 
 The webhook daemon (`andromalius serve`) and its sweep timer
-(`andromalius sweep`) from `modules/pr-review` review every non-bot pull
-request through a harness adapter selected by `services.pr-review.harness`:
+(`andromalius sweep`) from the `andromalius` flake NixOS module
+(`inputs.andromalius.nixosModules.default`, option `services.pr-review`) review
+every non-bot pull request through a harness adapter selected by
+`services.pr-review.harness`:
 `jcode` (default) or `maki`. Repositories
 are selected by the `verifier` observer in `mySystem.automation.projects`
 (`modules/automation/builder.nix`); importing `modules/automation` enables the

@@ -532,6 +532,8 @@ The reauth rule reads the daemon's own re-auth failure counter. `internal/metric
 
 **Pull-request reviewer**
 
+The service module lives in the external `andromalius` flake (`inputs.andromalius.nixosModules.default`, options under `services.pr-review`); host-specific wiring and the agenix secrets live in `modules/automation/verifier.nix`.
+
 The webhook secret never reaches the Nix store: `andromalius` reads `PR_REVIEW_WEBHOOK_SECRET` from the unit `EnvironmentFile` and verifies `X-Hub-Signature-256` in memory, so there is no `hooks.json` file in `$RUNTIME_DIRECTORY`.
 
 The reviewer's harness calls use the dedicated LiteLLM key `pr-reviewer` (`opencode-go` models) stored in `secrets/pr-review-llm-env.age` and passed through `PR_REVIEW_LLM_ENV`; `services.pr-review.harness` selects `jcode` (default) or `maki`, and both adapters authenticate with that key from `/run/agenix/llm-labile-env`, which `andromalius` bind-mounts inside `bwrap` because `modules/maki/lua/llm_labile.lua` hardcodes the path. Using the shared `llm-labile-env` secret instead charged reviewer traffic to the `labile` key, which stayed invisible until `litellm-key keys` showed `pr-reviewer` at zero spend.
