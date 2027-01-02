@@ -534,7 +534,7 @@ The reauth rule reads the daemon's own re-auth failure counter. `internal/metric
 
 The webhook secret never reaches the Nix store: `andromalius` reads `PR_REVIEW_WEBHOOK_SECRET` from the unit `EnvironmentFile` and verifies `X-Hub-Signature-256` in memory, so there is no `hooks.json` file in `$RUNTIME_DIRECTORY`.
 
-The reviewer's maki calls use the dedicated LiteLLM key `pr-reviewer` (`opencode-go` models) stored in `secrets/pr-review-llm-env.age` and passed through `PR_REVIEW_LLM_ENV`; `andromalius` bind-mounts that file at `/run/agenix/llm-labile-env` inside `bwrap` for the `maki` adapter because `modules/maki/lua/llm_labile.lua` hardcodes the path. Using the shared `llm-labile-env` secret instead charged reviewer traffic to the `labile` key, which stayed invisible until `litellm-key keys` showed `pr-reviewer` at zero spend.
+The reviewer's harness calls use the dedicated LiteLLM key `pr-reviewer` (`opencode-go` models) stored in `secrets/pr-review-llm-env.age` and passed through `PR_REVIEW_LLM_ENV`; `services.pr-review.harness` selects `jcode` (default) or `maki`, and both adapters authenticate with that key from `/run/agenix/llm-labile-env`, which `andromalius` bind-mounts inside `bwrap` because `modules/maki/lua/llm_labile.lua` hardcodes the path. Using the shared `llm-labile-env` secret instead charged reviewer traffic to the `labile` key, which stayed invisible until `litellm-key keys` showed `pr-reviewer` at zero spend.
 
 Each pull request keeps a persistent review session under `$PR_REVIEW_STATE_DIR/sessions/`: follow-up pushes resume the same harness context with `.pr.delta.diff`, and the sweep removes sessions older than `PR_REVIEW_SESSION_TTL_SECS`.
 

@@ -323,12 +323,13 @@ that `oom-kill` (or a hang with no OOM kill at all, as happened on
 
 The webhook daemon (`andromalius serve`) and its sweep timer
 (`andromalius sweep`) from `modules/pr-review` review every non-bot pull
-request through a pluggable harness adapter; `maki` is the default. Repositories
+request through a harness adapter selected by `services.pr-review.harness`:
+`jcode` (default) or `maki`. Repositories
 are selected by the `verifier` observer in `mySystem.automation.projects`
 (`modules/automation/builder.nix`); importing `modules/automation` enables the
-service through `services.pr-review.enable`. Maki authenticates to LiteLLM with
+service through `services.pr-review.enable`. Both adapters authenticate to LiteLLM with
 the dedicated `pr-reviewer` key (`opencode-go` models) from
-`secrets/pr-review-llm-env.age`, which `andromalius` binds inside the sandbox at
+`secrets/pr-review-llm-env.age`, which `andromalius` bind-mounts inside the sandbox at
 `/run/agenix/llm-labile-env` because the maki provider plugin reads that fixed
 path; the shared `labile` key from `llm-labile-env` never enters the sandbox.
 Up to five reviews run at once (`services.pr-review.concurrency`); further

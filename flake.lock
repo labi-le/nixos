@@ -25,11 +25,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798862862,
-        "narHash": "sha256-cTR+DiMZi6sOqiRRv6cVAsNicXUqcQrQBfd6bEH+zH4=",
+        "lastModified": 1798892032,
+        "narHash": "sha256-JF9oXZlrW9WU/t0sm24wsPABmSTv3dNQFnqTBnrLm6k=",
         "owner": "labi-le",
         "repo": "andromalius",
-        "rev": "4ee342115cbd111c1a0bdd2a9cb08f2f4f8f712b",
+        "rev": "d6c46f2327fef2d2f8a2bb39f5760e9167d29281",
         "type": "github"
       },
       "original": {

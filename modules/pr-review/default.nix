@@ -8,6 +8,14 @@
 let
   cfg = config.services.pr-review;
 
+  servicePath = [
+    pkgs.bubblewrap
+    pkgs.git
+    pkgs.jcode
+    pkgs.maki
+    pkgs.ripgrep
+  ];
+
   commonEnv = {
     HOME = config.users.users.${user.name}.home;
     PR_REVIEW_STATE_DIR = cfg.stateDir;
@@ -111,10 +119,9 @@ in
     harness = lib.mkOption {
       type = lib.types.enum [
         "maki"
-        "claude"
-        "command"
+        "jcode"
       ];
-      default = "maki";
+      default = "jcode";
       description = "Coding agent adapter.";
     };
     harnessBin = lib.mkOption {
@@ -148,13 +155,6 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    assertions = [
-      {
-        assertion = cfg.harness == "maki" || cfg.harnessBin != null;
-        message = "services.pr-review.harnessBin must be set when services.pr-review.harness is not maki.";
-      }
-    ];
-
     age.secrets.pr-review-env = {
       file = ../../secrets/pr-review-env.age;
       mode = "0400";
@@ -171,12 +171,7 @@ in
       description = "GitHub pull-request review webhook";
       after = [ "network-online.target" ];
       wants = [ "network-online.target" ];
-      path = [
-        pkgs.bubblewrap
-        pkgs.git
-        pkgs.maki
-        pkgs.ripgrep
-      ];
+      path = servicePath;
       environment = commonEnv;
       serviceConfig = {
         User = user.name;
@@ -208,6 +203,7 @@ in
         "pr-review-hook.service"
       ];
       wants = [ "network-online.target" ];
+      path = servicePath;
       environment = commonEnv;
       serviceConfig = {
         Type = "oneshot";
